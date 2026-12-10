@@ -237,6 +237,27 @@ test('GM percussion accents and the original kick alias reference bundled sample
   }
 });
 
+test('tom fills use the SFZ recording and tuning in previews and playback', async () => {
+  const { engine, sources, nextDecode } = createHarness();
+  const state = engine as unknown as { drumSampleMap: Map<number, unknown>; sampleBuffers: Map<string, unknown> };
+  for (const [key, name, semitones] of [
+    [41, 'LowTom', -2], [43, 'LowTom', 0], [45, 'MidTom', -2],
+    [47, 'MidTom', 0], [48, 'HighTom', -2], [50, 'HighTom', 0],
+  ] as const) {
+    const sampleUrl = DRUM_SAMPLE_MAP[key];
+    assert.equal(sampleUrl, `${name}.ogg`);
+    state.drumSampleMap.set(key, { type: 'drum', midiNote: key, sampleUrl });
+    state.sampleBuffers.set(sampleUrl, BUFFER);
+    engine.scheduleNote({ ...scheduledNote, midi: key, instrument: 'drum' });
+    assert.equal(sources.at(-1)?.playbackRate.value, 2 ** (semitones / 12));
+    const preview = engine.previewNote(key, 100, 'drum');
+    await flush();
+    nextDecode().resolve(BUFFER);
+    await preview;
+    assert.equal(sources.at(-1)?.playbackRate.value, 2 ** (semitones / 12));
+  }
+});
+
 test('unknown instrument previews piano', async () => {
   const { engine, sources, nextDecode } = createHarness();
   const preview = engine.previewNote(60, 100, 'legacy');

@@ -27,6 +27,12 @@
 - Result: 35 and 36 use the same acoustic kick. Keys 41 and 43 share LowTom, and 45 uses MidTom. Keys 37, 39, 54, 56 and 58 trigger side stick, hand clap, tambourine, cowbell and vibraslap, respectively.
 - Test: `scripts/unit-tests/audio-engine-lifecycle-tests.ts` checks the mapping and the presence of its files. Listening is a manual check.
 
+## Descending tom fill
+
+- Input: Drum notes 50, 48, 47, 45, 43 and 41.
+- Steps: Preview each key and schedule the fill.
+- Result: High, Mid and Low tom recordings each play at root pitch then two semitones below root, in both paths.
+
 ## Project Compatibility
 
 - Input: A shared project with a pad track and a track with an unrecognized instrument ID.

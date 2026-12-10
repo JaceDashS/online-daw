@@ -10,6 +10,12 @@ type DrumSample = {
   type: 'drum';
 };
 
+function getSamplePlaybackRate(sample: PianoKeySample | DrumSample, midi: number): number {
+  if (sample.type === 'piano') return 2 ** ((midi - sample.root) / 12);
+  // These three GM toms use the next tom's recording two semitones below its root.
+  return [41, 45, 48].includes(sample.midiNote) ? 2 ** (-2 / 12) : 1;
+}
+
 type SfzRegion = {
   lokey?: number;
   hikey?: number;
@@ -48,8 +54,8 @@ export const DRUM_SAMPLE_MAP: Readonly<Record<number, string>> = {
   44: 'PedalHiHat.ogg',
   45: 'MidTom.ogg', // Low Tom
   46: 'OpenHi-Hat.ogg',
-  47: 'LowTom.ogg', // Low Mid Tom
-  48: 'MidTom.ogg', // Hi Mid Tom
+  47: 'MidTom.ogg', // Low Mid Tom
+  48: 'HighTom.ogg', // Hi Mid Tom
   49: 'CrashCymbal1.ogg',
   50: 'HighTom.ogg',
   51: 'RideCymbal1.ogg',
@@ -650,9 +656,7 @@ export class AudioEngine {
       this.scheduleAfterSampleLoad(note, keySample.sampleUrl);
       return;
     }
-    const playbackRate = keySample.type === 'piano'
-      ? Math.pow(2, (note.midi - keySample.root) / 12)
-      : 1.0;
+    const playbackRate = getSamplePlaybackRate(keySample, note.midi);
     const bufferOffset = playbackWindow.skipTime * playbackRate;
     if (bufferOffset >= buffer.duration) return;
     const trackNodes = this.getScheduledTrackNodes(note);
@@ -821,9 +825,7 @@ export class AudioEngine {
     this.fadeOutPreviewSource(midi, 10);
 
     // 드럼은 피치 변경 없이 재생, 피아노는 피치 변경
-    const playbackRate = keySample.type === 'piano'
-      ? Math.pow(2, (midi - keySample.root) / 12)
-      : 1.0;
+    const playbackRate = getSamplePlaybackRate(keySample, midi);
 
     const source = this.context.createBufferSource();
     source.buffer = buffer;
