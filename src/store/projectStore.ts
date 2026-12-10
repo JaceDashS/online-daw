@@ -48,6 +48,7 @@ export type { MidiPartLevelAction, MidiPartLevelHistory } from './history/partHi
  * Publisher-Subscriber 패턴을 사용하여 프로젝트 변경을 구독자에게 알립니다.
  */
 export type ProjectChangeEvent = 
+  | { type: 'locator' }
   | { type: 'bpm'; bpm: number }
   | { type: 'timeSignature'; timeSignature: [number, number] }
   | { type: 'master'; changes: { volume?: number; pan?: number; effects?: Effect[] } }

@@ -6,6 +6,9 @@
 
 import { CollaborationManager } from './CollaborationManager';
 import { ConflictResolver } from './ConflictResolver';
+import { updateTrack } from '../../store/actions/trackActions';
+import { setMasterEffects, updateMasterPan } from '../../store/projectActions';
+import { notifyProjectChange } from '../../store/projectEvents';
 import { getProject, setProject } from '../../store/projectState';
 import { migrateProjectAtLoad } from '../../store/projectMigration';
 import { subscribeToProjectChanges, subscribeToTrackChanges, subscribeToMidiPartChanges, subscribeToMidiNoteChanges } from '../../store/projectEvents';
@@ -15,7 +18,7 @@ import { clearTimingCache } from '../../domain/timing/timingCache';
 import type { P2PMessage, RemoteChange, InitialStateMessage, ChangeMessage } from './types/p2p';
 import { getP2PMessageIdentity } from './messageIdentity';
 import { generateUUID } from './utils/uuid';
-import type { MidiNote, MidiPart, Project } from '../../types/project';
+import type { Effect, MidiNote, MidiPart, Project } from '../../types/project';
 import { addMidiPart, removeMidiPart, updateMidiPart, findMidiPart, trimMidiPartStart } from '../../store/midiPartActions';
 import { addNoteToMidiPart, updateNoteInMidiPart, removeNoteFromMidiPart, addMultipleNotesToMidiPart, removeMultipleNotesFromMidiPart } from '../../store/actions/noteActions';
 
@@ -399,30 +402,15 @@ export class SyncManager {
 
       switch (change.type) {
         case 'channel-volume':
-          if (change.trackId) {
-            const track = project.tracks.find(t => t.id === change.trackId);
-            if (track) {
-              track.volume = change.value as number;
-            }
-          }
+          if (change.trackId && typeof change.value === 'number') updateTrack(change.trackId, { volume: change.value });
           break;
 
         case 'channel-pan':
-          if (change.trackId) {
-            const track = project.tracks.find(t => t.id === change.trackId);
-            if (track) {
-              track.pan = change.value as number;
-            }
-          }
+          if (change.trackId && typeof change.value === 'number') updateTrack(change.trackId, { pan: change.value });
           break;
 
         case 'channel-effect':
-          if (change.trackId) {
-            const track = project.tracks.find(t => t.id === change.trackId);
-            if (track) {
-              track.effects = change.value as typeof track.effects;
-            }
-          }
+          if (change.trackId && Array.isArray(change.value)) updateTrack(change.trackId, { effects: change.value });
           break;
 
         case 'midi-part': {
@@ -538,6 +526,7 @@ export class SyncManager {
           }
           // 타임 시그니처 변경 시 시간 변환 캐시 클리어
           clearTimingCache();
+          notifyProjectChange({ type: 'timeSignature', timeSignature });
           break;
         }
 
@@ -557,23 +546,22 @@ export class SyncManager {
           }
           // BPM 변경 시 시간 변환 캐시 클리어
           clearTimingCache();
+          notifyProjectChange({ type: 'bpm', bpm });
           break;
         }
 
         case 'master-pan': {
           // 마스터 패닝 변경
-          project.masterPan = change.value as number;
+          if (typeof change.value === 'number') updateMasterPan(change.value);
           break;
         }
 
         case 'master-effect': {
           // 마스터 이펙트 변경
-          project.masterEffects = change.value as typeof project.masterEffects;
+          if (Array.isArray(change.value)) setMasterEffects(change.value as Effect[]);
           break;
         }
       }
-
-      setProject(project);
 
       // 콜백 호출
       this.changeCallbacks.forEach(cb => cb(change));

@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { mock as clock } from 'node:test';
 
 import { SyncManager } from '../../src/core/sync/SyncManager';
+import { playbackController } from '../../src/core/audio/PlaybackController';
 import { CollaborationManager } from '../../src/core/sync/CollaborationManager';
 import { WebRTCManager } from '../../src/core/sync/WebRTCManager';
 import type { ChangeMessage, P2PMessage, RemoteChange } from '../../src/core/sync/types/p2p';
@@ -20,6 +21,8 @@ import {
   notifyMidiPartChange,
   notifyProjectChange,
   notifyTrackChange,
+  subscribeToProjectChanges,
+  subscribeToTrackChanges,
 } from '../../src/store/projectEvents';
 import type { Project, Track } from '../../src/types/project';
 
@@ -300,6 +303,35 @@ test('rapid MIDI edits arrive in order and mixer keys deliver trailing values', 
       receiver.disconnect();
     }
   } finally { clock.timers.reset(); }
+});
+
+test('remote mixer deltas update the mixer graph without false timing events or echo', () => {
+  setProject(createTestProject(), true);
+  const mock = createMockCollaborationManager({ clientId: 'guest', isHost: false });
+  const manager = new SyncManager(mock.manager);
+  const projects: string[] = [];
+  const tracks: string[] = [];
+  const graph: string[] = [];
+  const engine = playbackController.getEngine();
+  const trackEffects = engine.updateTrackEffects;
+  const masterEffects = engine.updateMasterEffects;
+  const offP = subscribeToProjectChanges(e => projects.push(e.type));
+  const offT = subscribeToTrackChanges(e => tracks.push(...Object.keys(e.changes)));
+  try {
+    engine.updateTrackEffects = id => { graph.push(id); };
+    engine.updateMasterEffects = () => { graph.push('master'); };
+    for (const [type, value] of [['channel-pan', -0.9], ['channel-effect', []], ['master-effect', []]] as const) {
+      manager.applyChange({ type, trackId: 'track-1', value, timestamp: 1, clientId: 'host' });
+    }
+    assert.deepEqual(projects, ['master']);
+    assert.deepEqual(tracks, ['pan', 'effects']);
+    assert.deepEqual(graph, ['track-1', 'master']);
+    assert.equal(mock.sentToHost.length, 0);
+  } finally {
+    engine.updateTrackEffects = trackEffects;
+    engine.updateMasterEffects = masterEffects;
+    offP(); offT(); manager.disconnect();
+  }
 });
 
 test('SyncManager: master volume changes remain local', () => {

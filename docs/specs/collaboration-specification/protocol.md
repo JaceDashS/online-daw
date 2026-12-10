@@ -136,3 +136,4 @@ interface TransportMessage extends P2PMessage {
 ---
 `midi-part/trimStart` carries `newStartTick` and `newDurationTicks`. Unlike a move, it keeps current note and controller positions fixed in absolute project ticks, including on history replay.
 MIDI mutations are sequential operations: both roles send every edit immediately over an ordered, reliable data channel. Mixer values are absolute states with per-target leading and trailing delivery (100 ms); disconnect cancels pending timer callbacks.
+Received mixer deltas emit only the corresponding track/master property notification. Applying a delta neither reloads the project nor emits unrelated meter/tempo changes; master volume and locator positions remain local.
