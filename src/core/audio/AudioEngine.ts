@@ -164,8 +164,8 @@ export class AudioEngine {
   private bpm: number = 120;
   private timeSignature: [number, number] = [4, 4];
   private masterVolume: number = 1;
-  // 마스터 패닝은 현재 마스터 레벨에서 적용되지 않지만, 나중을 위해 저장
-  // private masterPan: number = 0;
+  private masterPan = 0;
+  private masterPanner: StereoPannerNode | null = null;
   private pitchOffsetMaxMs: number = 0; // 같은 음계 간섭 방지를 위한 최대 시간 오프셋 (밀리초)
   private desiredLatencyHintSeconds: number | null = null;
   private appliedLatencyHintSeconds: number | null = null;
@@ -356,17 +356,18 @@ export class AudioEngine {
           // masterGain은 여러 트랙의 effectChain 출력을 합산하므로 스테레오 출력입니다
           this.masterSplitter = this.context.createChannelSplitter(2);
           
-          // Connect: masterEffectChain -> masterGain -> splitter -> analysers (for metering)
+          // Meter and speakers share the same post-fader stereo signal.
+          this.masterPanner = this.context.createStereoPanner();
+          this.masterPanner.pan.value = this.masterPan;
           this.masterEffectChain.getOutput().connect(this.masterGain);
-          this.masterGain.connect(this.masterSplitter);
+          this.masterGain.connect(this.masterPanner);
+          this.masterPanner.connect(this.masterSplitter);
           // Left channel (splitter output 0) -> left analyser (input 0)
           this.masterSplitter.connect(this.masterLeftAnalyser, 0, 0);
           // Right channel (splitter output 1) -> right analyser (input 0)
           this.masterSplitter.connect(this.masterRightAnalyser, 1, 0);
           
-          // Connect master gain to destination for audio output (오디오 출력 연결)
-          // GainNode는 여러 곳에 연결할 수 있으므로 splitter와 destination 모두에 연결 가능
-          this.masterGain.connect(this.context.destination);
+          this.masterPanner.connect(this.context.destination);
         }
 
         if (this.context.state === 'suspended') {
@@ -607,10 +608,12 @@ export class AudioEngine {
    * 마스터 패닝을 즉시 업데이트합니다
    * @param pan - 패닝 값 (-1 ~ 1, -1 = 왼쪽, 0 = 중앙, 1 = 오른쪽)
    */
-  updateMasterPan(_pan: number): void {
-    // 마스터 패닝은 현재 마스터 레벨에서 적용되지 않음 (트랙 레벨 패닝만 사용)
-    // 필요시 마스터 패너 노드를 추가하고 여기서 업데이트할 수 있음
-    // const clampedPan = clamp(pan, -1, 1);
+  updateMasterPan(pan: number): void {
+    if (!Number.isFinite(pan)) return;
+    const value = clamp(pan, -1, 1);
+    if (value === this.masterPan) return;
+    this.masterPan = value;
+    if (this.masterPanner && this.context) this.masterPanner.pan.setTargetAtTime(value, this.context.currentTime, 0.01);
   }
 
   /**
@@ -1239,6 +1242,8 @@ export class AudioEngine {
         console.warn('[AudioEngine] Error disconnecting master gain:', error);
       }
     }
+    this.masterPanner?.disconnect();
+    this.masterPanner = null;
     if (this.masterSplitter) {
       try {
         this.masterSplitter.disconnect();

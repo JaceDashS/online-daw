@@ -182,6 +182,48 @@ test('a track created muted routes its post-FX gate to the meter and master', as
   assert.equal(nodes.gain.gain.value, 0.7);
 });
 
+test('master pan feeds both meters and destination, retaining its setting across context recreation', async () => {
+  function node() {
+    const outputs: unknown[] = [];
+    const targets: number[] = [];
+    return { outputs, targets, gain: fakeParam(), pan: { value: 0, setTargetAtTime(v: number) { targets.push(v); } },
+      connect(to: unknown) { outputs.push(to); }, disconnect() { outputs.length = 0; } };
+  }
+  class Context {
+    destination = node();
+    currentTime = 1;
+    createGain = node;
+    createStereoPanner = node;
+    createChannelSplitter = node;
+    createAnalyser = node;
+    close() { return Promise.resolve(); }
+  }
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { AudioContext: Context } });
+  try {
+    const engine = new AudioEngine();
+    Object.assign(engine, { loadDrumSampleMap: async () => new Map(), loadPianoKeyMap: async () => new Map() });
+    const internals = engine as unknown as { context: Context; masterGain: ReturnType<typeof node>;
+      masterPanner: ReturnType<typeof node>; masterSplitter: ReturnType<typeof node> };
+    engine.updateMasterPan(-9);
+    await engine.ensureReady();
+    const first = internals.masterPanner;
+    assert.equal(first.pan.value, -1);
+    assert.deepEqual(internals.masterGain.outputs, [first]);
+    assert.deepEqual(first.outputs, [internals.masterSplitter, internals.context.destination]);
+    engine.updateMasterPan(9);
+    assert.deepEqual(first.targets, [1]);
+    await engine.dispose();
+    assert.deepEqual(first.outputs, []);
+    await engine.ensureReady();
+    assert.equal(internals.masterPanner.pan.value, 1);
+    await engine.dispose();
+  } finally {
+    if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+});
+
 test('cold preview released before decode never starts a voice', async () => {
   const { engine, sources, nextDecode } = createHarness();
   const preview = engine.previewNote(60);

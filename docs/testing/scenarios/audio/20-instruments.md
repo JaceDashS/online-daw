@@ -49,3 +49,8 @@
 - Input: Two pads holding long notes; another hit on each track already in lookahead.
 - Steps: Mute one track, briefly solo the other, then restore both before the envelopes end.
 - Result: Track meters and master receive the gated, post-effect signal. Ringing voices keep their timeline positions and may return on unmute; pending hits are reconciled without restarting transport or the click track.
+## Master stereo pan
+
+- Input: A master pan set before playback, followed by a change while a track is ringing.
+- Steps: Start playback, pan across the stereo field and recreate the audio context.
+- Result: The post-fader panner feeds both speakers and master meters; its value is clamped and survives recreation.
