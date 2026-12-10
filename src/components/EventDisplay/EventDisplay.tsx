@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { addMidiPart, updateMidiPart, updateMultipleMidiParts, splitMidiPart, cloneMultipleMidiParts, mergeMidiParts, preparePartLevelHistoryEntries, addPartLevelHistoryEntry, setFlushPendingHistoryCallback } from '../../store/projectStore';
+import { getHistoryGeneration } from '../../store/history/partHistory';
 import { selectProject } from '../../store/selectors';
 import { useEventDisplayData } from '../../hooks/useEventDisplayData';
 import { useUIState, isSplitMode, isSplitByKey3Mode, isSplitByAltMode } from '../../store/uiStore';
@@ -86,7 +87,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
   const isCtrlPressedRef = useRef(false); // ?? Ctrl ? ??? ?? ref
   const lastClickTimeRef = useRef<number>(0); // ???? ??? ?? ??? ?? ??
   const pendingUpdateTimerRef = useRef<number | null>(null); // ??? ???? ?? ???
-  const pendingHistoryEntriesRef = useRef<Array<{ partId: string; oldPart: MidiPart; newPart: Partial<MidiPart> }> | null>(null); // ??? ???? ???
+  const pendingHistoryEntriesRef = useRef<{ generation: number; updates: Array<{ partId: string; oldPart: MidiPart; newPart: Partial<MidiPart> }> } | null>(null);
   const isHistoryFlushedRef = useRef<boolean>(false); // ????? ?? ?????? ???
 
   // hoveredPartId? UI store?? ??
@@ -1118,7 +1119,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
       }
       
       // ???? ???? ref? ??
-      pendingHistoryEntriesRef.current = historyEntries;
+      pendingHistoryEntriesRef.current = { generation: getHistoryGeneration(), updates: historyEntries };
       isHistoryFlushedRef.current = false;
       
       // 300ms ?? ???? ?? (???? ?? ??)
@@ -1129,8 +1130,8 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
         if (!isHistoryFlushedRef.current && pendingHistoryEntriesRef.current) {
           addPartLevelHistoryEntry({
             type: 'updateMultipleParts',
-            updates: pendingHistoryEntriesRef.current
-          });
+            updates: pendingHistoryEntriesRef.current.updates
+          }, pendingHistoryEntriesRef.current.generation);
           pendingHistoryEntriesRef.current = null;
         }
       }, 300);
@@ -1582,8 +1583,8 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
         // ???? ?? ??
         addPartLevelHistoryEntry({
           type: 'updateMultipleParts',
-          updates: pendingHistoryEntriesRef.current
-        });
+          updates: pendingHistoryEntriesRef.current.updates
+        }, pendingHistoryEntriesRef.current.generation);
         
         pendingHistoryEntriesRef.current = null;
         isHistoryFlushedRef.current = true;

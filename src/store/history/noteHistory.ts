@@ -208,5 +208,9 @@ export function deleteHistory(partId: string): void {
  * 프로덕션 코드에서 직접 호출하지 마세요.
  */
 export function resetNoteHistoryForTests(): void {
+  clearProjectNoteHistory();
+}
+
+export function clearProjectNoteHistory(): void {
   midiPartHistories.clear();
 }

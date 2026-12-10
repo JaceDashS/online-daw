@@ -26,9 +26,12 @@ import {
   mergeMidiParts,
   removeMidiPart,
   updateNoteInMidiPart,
+  getProject,
+  undoMidiPart,
 } from '../../src/store/projectStore';
 
 import { resetAllHistoriesForTests } from '../../src/store/history/history';
+import { addPartLevelHistoryEntry, getHistoryGeneration, getPartLevelHistory } from '../../src/store/history/partHistory';
 
 type TestFn = () => void;
 
@@ -125,6 +128,27 @@ test('delete/undo restores imported notes and redo captures intervening edits', 
   redoMidiPartLevel();
   undoMidiPartLevel();
   assert.equal(findMidiPart(part.id)?.notes[0].velocity, 91);
+});
+
+test('project replacement isolates note and deferred part history; same-object refresh preserves it', () => {
+  resetState();
+  const part = { id: 'shared', trackId: 'track-1', startTick: 0, durationTicks: 960,
+    notes: [{ note: 60, velocity: 80, startTick: 0, durationTicks: 480 }] };
+  addMidiPart(part);
+  updateNoteInMidiPart(part.id, 0, { note: 65 });
+  const generation = getHistoryGeneration();
+  setProject(getProject(), true);
+  assert.equal(getHistoryGeneration(), generation);
+  assert.equal(getPartLevelHistory().undoStack.length, 1);
+  const next = structuredClone(getProject());
+  next.midiParts[0].notes[0].note = 81;
+  setProject(next, true);
+  addPartLevelHistoryEntry({ type: 'addPart', part }, generation);
+  undoMidiPart(part.id);
+  undoMidiPartLevel();
+  redoMidiPartLevel();
+  assert.equal(findMidiPart(part.id)?.notes[0].note, 81);
+  assert.equal(getPartLevelHistory().undoStack.length, 0);
 });
 
 test('splitPart undo/redo keeps original notes', () => {

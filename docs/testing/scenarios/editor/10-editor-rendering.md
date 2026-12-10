@@ -57,3 +57,8 @@
 - Input: A loaded clip with notes and pedal events but no editor undo entries.
 - Steps: Delete the clip, undo, change a velocity, redo the deletion and undo it again.
 - Result: Each restoration uses the actual contents captured at the corresponding deletion.
+## Undo scope after loading another project
+
+- Input: Projects A and B reuse a clip ID; A has a pending drag history entry.
+- Steps: Open B before that entry flushes, then undo.
+- Result: Neither the deferred drag nor A's editor history changes B. Refreshing the same project preserves undo.
