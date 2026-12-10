@@ -145,5 +145,7 @@ See [LICENSE](LICENSE).
 
 The bundled instrument samples keep their original licenses. Their license files are kept next to the samples.
 
+Piano and drum audio is distributed as mono Ogg Opus (64 kbps target). Playback requires Ogg Opus decoding, including Safari 18.4 or newer on Apple devices. To reproduce the conversion from the original sample pack, run `node scripts/convert-samples-to-opus.mjs` with `ffmpeg` and `ffprobe` on `PATH`.
+
 - Piano: [Upright Piano KW](http://freepats.zenvoid.org/) (FreePats), CC0. See `public/samples/pianos/UprightPianoKW-small-bright-SFZ+FLAC-20190703/readme.txt`.
 - Drums: the percussion kit from FreePats General MIDI 2022-10-26. Only the `Percussion` samples are included; the melodic instruments were removed because the app does not use them. Individual samples are CC0, GPLv2+ or GPLv3+, each with an exception for music made with them. See `readme.txt`, `cc0.txt` and `gpl.txt` in `public/samples/drums/FreePatsGM-SFZ+FLAC-20221026/`.

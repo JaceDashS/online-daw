@@ -36,53 +36,53 @@ const PIANO_KEY_MAX = 108;
 
 // GM 드럼 샘플 매핑 (MIDI 노트 번호 -> 파일명)
 export const DRUM_SAMPLE_MAP: Readonly<Record<number, string>> = {
-  35: 'AcousticBassDrum.flac',
-  36: 'AcousticBassDrum.flac', // Bass Drum 1
-  37: 'SideStick.flac',
-  38: 'AcousticSnare.flac',
-  39: 'HandClap.flac',
-  40: 'ElectricSnare.wav',
-  41: 'LowTom.flac', // Low Floor Tom
-  42: 'ClosedHiHat.flac',
-  43: 'LowTom.flac', // High Floor Tom
-  44: 'PedalHiHat.wav',
-  45: 'MidTom.flac', // Low Tom
-  46: 'OpenHi-Hat.flac',
-  47: 'LowTom.flac', // Low Mid Tom
-  48: 'MidTom.flac', // Hi Mid Tom
-  49: 'CrashCymbal1.flac',
-  50: 'HighTom.flac',
-  51: 'RideCymbal1.flac',
-  52: 'ChinaCymbal.flac',
-  53: 'RideBell.flac',
-  54: 'Tambourine.flac',
-  55: 'SplashCymbal.flac',
-  56: 'Cowbell.flac',
-  57: 'CrashCymbal2.flac',
-  58: 'Vibraslap.flac',
-  59: 'RideCymbal2.flac',
-  60: 'HighBongo.flac',
-  61: 'LowBongo.flac',
-  62: 'MutedConga.flac',
-  63: 'HighConga.flac',
-  64: 'LowConga.flac',
-  65: 'HighTom.flac', // High Timbale (대체)
-  66: 'LowTom.flac', // Low Timbale (대체)
-  67: 'HighAgogo.flac',
-  68: 'LowAgogo.flac',
-  69: 'Cabasa.flac',
-  70: 'Maracas.flac',
-  71: 'ShortWhistle.flac',
-  72: 'LongWhistle.flac',
-  73: 'ShortGuiro.wav',
-  74: 'LongGuiro.wav',
-  75: 'Claves.flac',
-  76: 'WoodBlock.flac', // Hi Wood Block
-  77: 'WoodBlock.flac', // Low Wood Block
-  78: 'MutedConga.flac', // Mute Cuica (대체)
-  79: 'HighConga.flac', // Open Cuica (대체)
-  80: 'MutedTriangle.flac',
-  81: 'OpenTriangle.flac',
+  35: 'AcousticBassDrum.ogg',
+  36: 'AcousticBassDrum.ogg', // Bass Drum 1
+  37: 'SideStick.ogg',
+  38: 'AcousticSnare.ogg',
+  39: 'HandClap.ogg',
+  40: 'ElectricSnare.ogg',
+  41: 'LowTom.ogg', // Low Floor Tom
+  42: 'ClosedHiHat.ogg',
+  43: 'LowTom.ogg', // High Floor Tom
+  44: 'PedalHiHat.ogg',
+  45: 'MidTom.ogg', // Low Tom
+  46: 'OpenHi-Hat.ogg',
+  47: 'LowTom.ogg', // Low Mid Tom
+  48: 'MidTom.ogg', // Hi Mid Tom
+  49: 'CrashCymbal1.ogg',
+  50: 'HighTom.ogg',
+  51: 'RideCymbal1.ogg',
+  52: 'ChinaCymbal.ogg',
+  53: 'RideBell.ogg',
+  54: 'Tambourine.ogg',
+  55: 'SplashCymbal.ogg',
+  56: 'Cowbell.ogg',
+  57: 'CrashCymbal2.ogg',
+  58: 'Vibraslap.ogg',
+  59: 'RideCymbal2.ogg',
+  60: 'HighBongo.ogg',
+  61: 'LowBongo.ogg',
+  62: 'MutedConga.ogg',
+  63: 'HighConga.ogg',
+  64: 'LowConga.ogg',
+  65: 'HighTom.ogg', // High Timbale (대체)
+  66: 'LowTom.ogg', // Low Timbale (대체)
+  67: 'HighAgogo.ogg',
+  68: 'LowAgogo.ogg',
+  69: 'Cabasa.ogg',
+  70: 'Maracas.ogg',
+  71: 'ShortWhistle.ogg',
+  72: 'LongWhistle.ogg',
+  73: 'ShortGuiro.ogg',
+  74: 'LongGuiro.ogg',
+  75: 'Claves.ogg',
+  76: 'WoodBlock.ogg', // Hi Wood Block
+  77: 'WoodBlock.ogg', // Low Wood Block
+  78: 'MutedConga.ogg', // Mute Cuica (대체)
+  79: 'HighConga.ogg', // Open Cuica (대체)
+  80: 'MutedTriangle.ogg',
+  81: 'OpenTriangle.ogg',
 };
 
 const DRUM_SAMPLES_BASE_PATH = 'samples/drums/FreePatsGM-SFZ+FLAC-20221026/samples/Percussion/';

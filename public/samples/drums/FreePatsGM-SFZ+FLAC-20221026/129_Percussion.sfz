@@ -6,136 +6,136 @@
 <group>
 <region>
  key=35
- sample=samples/Percussion/AcousticBassDrum.flac
+ sample=samples/Percussion/AcousticBassDrum.ogg
 <region>
  key=36
- sample=samples/Percussion/ElectricBassDrum.flac
+ sample=samples/Percussion/ElectricBassDrum.ogg
 <region>
  key=37
- sample=samples/Percussion/SideStick.flac
+ sample=samples/Percussion/SideStick.ogg
 <region>
  key=38
- sample=samples/Percussion/AcousticSnare.flac
+ sample=samples/Percussion/AcousticSnare.ogg
 <region>
  key=39
- sample=samples/Percussion/HandClap.flac
+ sample=samples/Percussion/HandClap.ogg
 <region>
  key=40
- sample=samples/Percussion/ElectricSnare.flac
+ sample=samples/Percussion/ElectricSnare.ogg
 <region>
  lokey=41 hikey=41
  pitch_keycenter=43
- sample=samples/Percussion/LowTom.flac
+ sample=samples/Percussion/LowTom.ogg
 <region>
  key=42
- sample=samples/Percussion/ClosedHiHat.flac
+ sample=samples/Percussion/ClosedHiHat.ogg
 <region>
  key=43
- sample=samples/Percussion/LowTom.flac
+ sample=samples/Percussion/LowTom.ogg
 <region>
  key=44
- sample=samples/Percussion/PedalHiHat.flac
+ sample=samples/Percussion/PedalHiHat.ogg
 <region>
  lokey=45 hikey=45
  pitch_keycenter=47
- sample=samples/Percussion/MidTom.flac
+ sample=samples/Percussion/MidTom.ogg
 <region>
  key=46
- sample=samples/Percussion/OpenHi-Hat.flac
+ sample=samples/Percussion/OpenHi-Hat.ogg
 <region>
  key=47
- sample=samples/Percussion/MidTom.flac
+ sample=samples/Percussion/MidTom.ogg
 <region>
  lokey=48 hikey=48
  pitch_keycenter=50
- sample=samples/Percussion/HighTom.flac
+ sample=samples/Percussion/HighTom.ogg
 <region>
  key=49
- sample=samples/Percussion/CrashCymbal1.flac
+ sample=samples/Percussion/CrashCymbal1.ogg
 <region>
  key=50
- sample=samples/Percussion/HighTom.flac
+ sample=samples/Percussion/HighTom.ogg
 <region>
  key=51
- sample=samples/Percussion/RideCymbal1.flac
+ sample=samples/Percussion/RideCymbal1.ogg
 <region>
  key=52
- sample=samples/Percussion/ChinaCymbal.flac
+ sample=samples/Percussion/ChinaCymbal.ogg
 <region>
  key=53
- sample=samples/Percussion/RideBell.flac
+ sample=samples/Percussion/RideBell.ogg
 <region>
  key=54
- sample=samples/Percussion/Tambourine.flac
+ sample=samples/Percussion/Tambourine.ogg
 <region>
  key=55
- sample=samples/Percussion/SplashCymbal.flac
+ sample=samples/Percussion/SplashCymbal.ogg
 <region>
  key=56
- sample=samples/Percussion/Cowbell.flac
+ sample=samples/Percussion/Cowbell.ogg
 <region>
  key=57
- sample=samples/Percussion/CrashCymbal2.flac
+ sample=samples/Percussion/CrashCymbal2.ogg
 <region>
  loop_mode=no_loop
  ampeg_release=1
  key=58
- sample=samples/Percussion/Vibraslap.flac
+ sample=samples/Percussion/Vibraslap.ogg
 <region>
  key=59
- sample=samples/Percussion/RideCymbal2.flac
+ sample=samples/Percussion/RideCymbal2.ogg
 <region>
  key=60
- sample=samples/Percussion/HighBongo.flac
+ sample=samples/Percussion/HighBongo.ogg
 <region>
  key=61
- sample=samples/Percussion/LowBongo.flac
+ sample=samples/Percussion/LowBongo.ogg
 <region>
  key=62
- sample=samples/Percussion/MutedConga.flac
+ sample=samples/Percussion/MutedConga.ogg
 <region>
  key=63
- sample=samples/Percussion/HighConga.flac
+ sample=samples/Percussion/HighConga.ogg
 <region>
  key=64
- sample=samples/Percussion/LowConga.flac
+ sample=samples/Percussion/LowConga.ogg
 <region>
  key=67
- sample=samples/Percussion/HighAgogo.flac
+ sample=samples/Percussion/HighAgogo.ogg
 <region>
  key=68
- sample=samples/Percussion/LowAgogo.flac
+ sample=samples/Percussion/LowAgogo.ogg
 <region>
  key=69
- sample=samples/Percussion/Cabasa.flac
+ sample=samples/Percussion/Cabasa.ogg
 <region>
  key=70
- sample=samples/Percussion/Maracas.flac
+ sample=samples/Percussion/Maracas.ogg
 <region>
  key=71
- sample=samples/Percussion/ShortWhistle.flac
+ sample=samples/Percussion/ShortWhistle.ogg
 <region>
  key=72
- sample=samples/Percussion/LongWhistle.flac
+ sample=samples/Percussion/LongWhistle.ogg
 <region>
  key=73
- sample=samples/Percussion/ShortGuiro.flac
+ sample=samples/Percussion/ShortGuiro.ogg
 <region>
  key=74
- sample=samples/Percussion/LongGuiro.flac
+ sample=samples/Percussion/LongGuiro.ogg
 <region>
  key=75
- sample=samples/Percussion/Claves.flac
+ sample=samples/Percussion/Claves.ogg
 <region>
  lokey=76 hikey=76
  pitch_keycenter=72
- sample=samples/Percussion/WoodBlock.flac
+ sample=samples/Percussion/WoodBlock.ogg
 <region>
  key=77
- sample=samples/Percussion/WoodBlock.flac
+ sample=samples/Percussion/WoodBlock.ogg
 <region>
  key=80
- sample=samples/Percussion/MutedTriangle.flac
+ sample=samples/Percussion/MutedTriangle.ogg
 <region>
  key=81
- sample=samples/Percussion/OpenTriangle.flac
+ sample=samples/Percussion/OpenTriangle.ogg
