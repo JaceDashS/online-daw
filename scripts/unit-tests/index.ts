@@ -9,6 +9,9 @@ import { resolveSustainDrawEndTime } from '../../src/hooks/useSustainPedal';
 import { bpmToMpqn, measureToTicks, ticksToMeasure, ticksToSeconds } from '../../src/utils/midiTickUtils';
 import { canOpenPartEditor, createPartDragResetState, getPartClickSelectionMode } from '../../src/components/EventDisplay/EventDisplayLogic';
 import { calculateMarqueeSelectedPartIds, calculatePartDropPosition, calculatePartResizePreview, calculateSelectionRectangle, calculateSplitPreviewX, rebasePartNotesToStartTick } from '../../src/components/EventDisplay/EventDisplayCalculations';
+import { countActiveBars, TOTAL_BARS } from '../../src/components/Mixer/levelMeterBars';
+import { getHoveredPartId, setHoveredPartId, subscribeHoveredPartId } from '../../src/store/partHoverStore';
+import { clearTimingCache, getCachedTicksToSeconds, getCacheStats, MAX_CACHE_ENTRIES } from '../../src/domain/timing/timingCache';
 import type { MidiNote, MidiPart, Project } from '../../src/types/project';
 
 type TestFn = () => void | Promise<void>;
@@ -428,6 +431,58 @@ test('Metronome beats follow the time signature denominator (6/8 @120 BPM)', () 
   metronome.setTiming(120, [4, 4]);
   assert.equal(metronome.getBeatNumber(0.5), 1);
   assert.equal(metronome.getMeasureNumber(2), 1);
+});
+
+test('countActiveBars lights bars from the bottom and only changes at thresholds', () => {
+  assert.equal(countActiveBars(-Infinity), 0);
+  assert.equal(countActiveBars(Number.NaN), 0);
+  assert.equal(countActiveBars(-80), 0);
+  assert.equal(countActiveBars(0), TOTAL_BARS);
+  // Monotonic: a louder level never lights fewer bars.
+  let previous = 0;
+  for (let db = -70; db <= 0; db += 0.5) {
+    const count = countActiveBars(db);
+    assert.ok(count >= previous, `count dropped at ${db} dB`);
+    previous = count;
+  }
+  // Nearby levels inside one segment map to the same count, so the meter does not rerender.
+  assert.equal(countActiveBars(-0.2), countActiveBars(-0.1));
+});
+
+test('partHoverStore notifies subscribers only when the hovered part changes', () => {
+  setHoveredPartId(null);
+  let notifications = 0;
+  const unsubscribe = subscribeHoveredPartId(() => {
+    notifications += 1;
+  });
+  setHoveredPartId('part-1');
+  setHoveredPartId('part-1');
+  setHoveredPartId('part-2');
+  setHoveredPartId(null);
+  unsubscribe();
+  setHoveredPartId('part-3');
+  assert.equal(notifications, 3);
+  assert.equal(getHoveredPartId(), 'part-3');
+  setHoveredPartId(null);
+});
+
+test('timing cache follows in-place tempo map edits', () => {
+  clearTimingCache();
+  const tempoMap = [{ tick: 0, mpqn: bpmToMpqn(120) }];
+  assert.equal(getCachedTicksToSeconds(0, 480, tempoMap, [4, 4], 480).duration, 0.5);
+  // updateBpm mutates the same tempo event object; the cache must not return the old result.
+  tempoMap[0].mpqn = bpmToMpqn(60);
+  assert.equal(getCachedTicksToSeconds(0, 480, tempoMap, [4, 4], 480).duration, 1);
+});
+
+test('timing cache size stays bounded', () => {
+  clearTimingCache();
+  const tempoMap = [{ tick: 0, mpqn: bpmToMpqn(120) }];
+  for (let i = 0; i < MAX_CACHE_ENTRIES + 10; i += 1) {
+    getCachedTicksToSeconds(i, 1, tempoMap, [4, 4], 480);
+  }
+  assert.ok(getCacheStats().ticksToSeconds <= MAX_CACHE_ENTRIES);
+  clearTimingCache();
 });
 
 test('calculatePartDropPosition quantizes the base part to the nearest beat', () => {
