@@ -10,18 +10,15 @@
  * - 테스트 가능한 순수 함수
  */
 
-import { ticksToSecondsPure } from '../../utils/midiTickUtils';
-import { 
-  getTimeSignature,
-  getPpqn
-} from '../../domain/timing/timingUtils';
+import { getCompiledTempoMap } from '../../domain/timing/timingCache';
+import { getPpqn } from '../../domain/timing/timingUtils';
 import type { Project, MidiNote, Track } from '../../types/project';
 import { isPlayableInstrument } from './instruments';
 import { clipNoteTicks } from '../../domain/timing/clipNoteTicks';
 
 const SUSTAIN_CONTROLLER = 64; // CC64 = Sustain Pedal
 
-type SustainEvent = { time: number; isOn: boolean };
+type SustainEvent = { tick: number; isOn: boolean; nextOff: number | null };
 
 function getSustainKey(trackId: string, channel: number | undefined): string {
   return `${trackId}:${channel ?? 0}`;
@@ -60,9 +57,8 @@ export function buildPlaybackEvents(project: Project): NoteEvent[] {
   let noteCount = 0;
 
   // 프로젝트에서 타이밍 정보 추출
-  const timeSignature = getTimeSignature(project);
   const ppqn = getPpqn(project);
-  const tempoMap = project.timing?.tempoMap ?? [];
+  const tempo = getCompiledTempoMap(project.timing?.tempoMap ?? [], ppqn);
 
   // 서스테인은 같은 트랙과 MIDI 채널의 노트에만 적용한다.
   const sustainEventsByTrackChannel = new Map<string, SustainEvent[]>();
@@ -73,17 +69,22 @@ export function buildPlaybackEvents(project: Project): NoteEvent[] {
     for (const cc of part.controlChanges) {
       if (cc.controller === SUSTAIN_CONTROLLER) {
         const absoluteTick = part.startTick + cc.tick;
-        const { startTime } = ticksToSecondsPure(absoluteTick, 0, tempoMap, timeSignature, ppqn);
         const isOn = cc.value >= 64; // CC64 >= 64 means sustain ON
         const key = getSustainKey(part.trackId, cc.channel);
         const sustainEvents = sustainEventsByTrackChannel.get(key) ?? [];
-        sustainEvents.push({ time: startTime, isOn });
+        sustainEvents.push({ tick: absoluteTick, isOn, nextOff: null });
         sustainEventsByTrackChannel.set(key, sustainEvents);
       }
     }
   }
   for (const sustainEvents of sustainEventsByTrackChannel.values()) {
-    sustainEvents.sort((a, b) => a.time - b.time);
+    sustainEvents.sort((a, b) => a.tick - b.tick);
+    let nextOff: number | null = null;
+    for (let i = sustainEvents.length - 1; i >= 0; i--) {
+      const event = sustainEvents[i];
+      event.nextOff = nextOff;
+      if (!event.isOn) nextOff = event.tick;
+    }
   }
 
   for (const part of project.midiParts) {
@@ -109,30 +110,12 @@ export function buildPlaybackEvents(project: Project): NoteEvent[] {
       
       // 절대 위치 계산 (클리핑된 시작 위치 사용)
       const absoluteStartTick = part.startTick + clipped.startTick;
-      const { startTime, duration } = ticksToSecondsPure(absoluteStartTick, clipped.durationTicks, tempoMap, timeSignature, ppqn);
-      
-      if (duration <= 0) {
-        continue;
-      }
-
-      // Calculate actual end time considering sustain pedal
-      const noteEndTime = startTime + duration;
-      let actualEndTime = noteEndTime;
-      const sustainEvents = sustainEventsByTrackChannel.get(
-        getSustainKey(part.trackId, note.channel)
-      ) ?? [];
-
-      // If sustain is ON at note end, extend until sustain turns OFF
-      const sustainAtNoteEnd = getSustainStateAt(sustainEvents, noteEndTime);
-      if (sustainAtNoteEnd) {
-        // Find when sustain turns OFF after note end
-        const sustainOffTime = findSustainOffTime(sustainEvents, noteEndTime);
-        if (sustainOffTime !== null) {
-          actualEndTime = sustainOffTime;
-        }
-      }
-
-      const actualDuration = actualEndTime - startTime;
+      const endTick = absoluteStartTick + clipped.durationTicks;
+      if (endTick <= 0) continue;
+      const pedal = sustainEventsByTrackChannel.get(getSustainKey(part.trackId, note.channel));
+      const sustainedEndTick = pedal ? getSustainedEndTick(pedal, endTick) : endTick;
+      const startTime = tempo.tickToSeconds(Math.max(0, absoluteStartTick));
+      const actualDuration = tempo.tickToSeconds(sustainedEndTick) - startTime;
       if (actualDuration <= 0) {
         continue;
       }
@@ -157,43 +140,15 @@ export function buildPlaybackEvents(project: Project): NoteEvent[] {
   return events;
 }
 
-/**
- * 특정 시간에서 서스테인 페달 상태를 가져옵니다
- * 
- * @param sustainEvents - 서스테인 이벤트 배열 (시간순 정렬)
- * @param time - 확인할 시간 (초)
- * @returns 해당 시간에서 서스테인이 켜져 있는지 여부
- */
-function getSustainStateAt(
-  sustainEvents: Array<{ time: number; isOn: boolean }>,
-  time: number
-): boolean {
-  // Find the last sustain event before or at this time
-  let lastState = false;
-  for (const event of sustainEvents) {
-    if (event.time > time) {
-      break;
-    }
-    lastState = event.isOn;
+/** Include all CC64 events at note-off before deciding whether to extend the voice. */
+function getSustainedEndTick(events: SustainEvent[], endTick: number): number {
+  let low = 0;
+  let high = events.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (events[mid].tick <= endTick) low = mid + 1;
+    else high = mid;
   }
-  return lastState;
-}
-
-/**
- * 주어진 시간 이후에 서스테인이 꺼지는 시간을 찾습니다
- * 
- * @param sustainEvents - 서스테인 이벤트 배열 (시간순 정렬)
- * @param afterTime - 찾기 시작할 시간 (초)
- * @returns 서스테인이 꺼지는 시간 (초) 또는 null (끝까지 꺼지지 않으면)
- */
-function findSustainOffTime(
-  sustainEvents: Array<{ time: number; isOn: boolean }>,
-  afterTime: number
-): number | null {
-  for (const event of sustainEvents) {
-    if (event.time > afterTime && !event.isOn) {
-      return event.time;
-    }
-  }
-  return null; // Sustain never turns off (or file ends)
+  const state = events[low - 1];
+  return state?.isOn ? state.nextOff ?? endTick : endTick;
 }

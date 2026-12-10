@@ -83,6 +83,16 @@ function createTempoMapKey(tempoMap: TempoEvent[]): string {
   return key;
 }
 
+let compiledEntry: { key: string; value: ReturnType<typeof timingConversions.compileTempoMap> } | undefined;
+
+export function getCompiledTempoMap(tempoMap: TempoEvent[], ppqn: number) {
+  const key = `${ppqn}|${createTempoMapKey(tempoMap)}`;
+  if (compiledEntry?.key !== key) {
+    compiledEntry = { key, value: timingConversions.compileTempoMap(tempoMap, ppqn) };
+  }
+  return compiledEntry.value;
+}
+
 /**
  * 캐시된 measureToTicks 호출
  * 
@@ -205,6 +215,7 @@ export function getCachedSecondsToTicks(
  * BPM, 타임 시그니처, PPQN 변경 시 호출됩니다.
  */
 export function clearTimingCache(): void {
+  compiledEntry = undefined;
   measureToTicksCache.clear();
   ticksToMeasureCache.clear();
   ticksToSecondsCache.clear();

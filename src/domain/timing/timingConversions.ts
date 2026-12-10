@@ -51,6 +51,36 @@ function ticksPerSecondAt(mpqn: number, ppqn: number): number {
   return (ppqn * 1000000) / mpqn;
 }
 
+/** Immutable piecewise-linear projection; later events win at duplicate ticks. */
+export function compileTempoMap(tempoMap: TempoEvent[], ppqn: number) {
+  const events = normalizeTempoMap(tempoMap);
+  const ticks = events.map(event => event.tick);
+  const rates = events.map(event => ticksPerSecondAt(event.mpqn, ppqn));
+  const seconds = [0];
+  for (let i = 1; i < ticks.length; i++) {
+    seconds.push(seconds[i - 1] + (ticks[i] - ticks[i - 1]) / rates[i - 1]);
+  }
+  function segment(starts: number[], position: number): number {
+    let low = 0;
+    let high = starts.length;
+    while (low + 1 < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (starts[mid] <= position) low = mid;
+      else high = mid;
+    }
+    return low;
+  }
+  const tickToSeconds = (tick: number) => {
+    const i = segment(ticks, tick);
+    return seconds[i] + (tick - ticks[i]) / rates[i];
+  };
+  const secondsToTick = (time: number) => {
+    const i = segment(seconds, time);
+    return ticks[i] + (time - seconds[i]) * rates[i];
+  };
+  return { tickToSeconds, secondsToTick };
+}
+
 /**
  * 마디 → Tick 변환
  * 

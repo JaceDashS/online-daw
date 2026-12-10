@@ -63,3 +63,6 @@
 - Code: `DEFAULT_MIDI_FILES` and the startup effect in `src/pages/DawPage.tsx`.
 - Avoid: "default project" (the empty project with one track is the default).
 - Related documentation: [Demo Project Loading Scenarios](testing/scenarios/startup/10-demo-project-loading.md).
+## Compiled Tempo Map
+
+- Definition: Immutable tick and elapsed-time segment starts with per-segment rates, derived from tempo event values and PPQN for repeated playback/editor lookups.

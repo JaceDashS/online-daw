@@ -4,6 +4,7 @@
 - [Specifications](specs/00-index.md) — Feature requirements and collaboration contracts.
 - [Architecture](architecture/00-index.md) — Application structure, configuration and audio scheduling.
 - [Testing](testing/00-index.md) — Test strategy and integration verification scenarios.
+- [Benchmarks](benchmarks/00-index.md) — Playback and timing measurements.
 - [Guides](guides/00-index.md) — Repository maintenance procedures.
 - [Manual](manual/README.md) — Application usage and editing workflows.
 - [Worklog](worklog/00-index.md) — Dated implementation and review records.

@@ -47,3 +47,8 @@
 - Input: A part at ticks 480–960 with overlapping and wholly hidden notes.
 - Steps: Export and parse the MIDI bytes with a locator overlapping the audible endpoints.
 - Result: Hidden notes are omitted, edge notes stop at the clip boundary, and locator selection does not rebase their onset.
+## Exact sustain boundary at a tempo change
+
+- Input: In the multi-tempo benchmark, a clipped note ends at tick 264000 and CC64 goes down on the same channel at that exact tick.
+- Steps: Build playback events, with the pedal released 480 ticks later.
+- Result: CC64-down at note-off sustains the voice: 0.675 seconds instead of the legacy 0.075 seconds caused by floating-point ordering. A pedal-up at note-off releases it; other channels do not participate.

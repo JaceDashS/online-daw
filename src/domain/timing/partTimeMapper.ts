@@ -1,5 +1,5 @@
 import type { TempoEvent } from '../../types/project';
-import { getCachedTicksToSeconds as ticksToSeconds, getCachedSecondsToTicks as secondsToTicks } from './timingCache';
+import { getCompiledTempoMap } from './timingCache';
 
 export interface EditorBeat {
   index: number;
@@ -12,11 +12,12 @@ export interface EditorBeat {
 export function createPartTimeMapper(tempoMap: TempoEvent[], meter: [number, number], ppqn: number, origin: number) {
   const uniform = tempoMap.length === 0 || (tempoMap.length === 1 && tempoMap[0].tick === 0);
   const secondsPerTick = (tempoMap[0]?.mpqn ?? 500000) / (ppqn * 1_000_000);
-  const partStartSeconds = uniform ? origin * secondsPerTick : ticksToSeconds(origin, 0, tempoMap, meter, ppqn).startTime;
+  const projection = getCompiledTempoMap(tempoMap, ppqn);
+  const partStartSeconds = uniform ? origin * secondsPerTick : projection.tickToSeconds(origin);
   const tickToLocal = (tick: number) => uniform ? tick * secondsPerTick
-    : ticksToSeconds(origin + tick, 0, tempoMap, meter, ppqn).startTime - partStartSeconds;
+    : projection.tickToSeconds(Math.max(0, origin + tick)) - partStartSeconds;
   const localToTick = (time: number) => uniform ? Math.round(time / secondsPerTick)
-    : secondsToTicks(time + partStartSeconds, 0, tempoMap, meter, ppqn).startTick - origin;
+    : Math.round(projection.secondsToTick(time + partStartSeconds)) - origin;
   const beatTicks = ppqn * 4 / meter[1];
   const snapTick = (tick: number) => Math.round(Math.round((origin + tick) / beatTicks) * beatTicks) - origin;
   return {
