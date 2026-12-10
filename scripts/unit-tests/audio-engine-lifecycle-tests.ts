@@ -132,7 +132,7 @@ function createHarness(): Harness {
   const originalScheduleNote = engine.scheduleNote.bind(engine);
   engine.scheduleNote = (note) => {
     scheduleCount += 1;
-    originalScheduleNote(note);
+    return originalScheduleNote(note);
   };
 
   return {
@@ -312,6 +312,20 @@ test('a scheduled note retries once after its sample loads in time', async () =>
   nextDecode().resolve(BUFFER);
   await flush();
   assert.equal(scheduleCalls(), 2);
+});
+
+test('removing a future voice cancels a deferred decode or all its oscillators', async () => {
+  const { engine, nextDecode, scheduleCalls, oscillators } = createHarness();
+  const cancelDecode = engine.scheduleNote(scheduledNote);
+  assert.ok(cancelDecode);
+  cancelDecode();
+  nextDecode().resolve(BUFFER);
+  await flush();
+  assert.equal(scheduleCalls(), 1);
+  const cancelSynth = engine.scheduleNote({ ...scheduledNote, instrument: 'pad' });
+  assert.ok(cancelSynth);
+  cancelSynth();
+  assert.deepEqual(oscillators.map(osc => osc.stopTime), [0, 0]);
 });
 
 test('a schedule rebuild discards a pending sample retry', async () => {

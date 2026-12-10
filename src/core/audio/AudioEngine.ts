@@ -613,7 +613,7 @@ export class AudioEngine {
     this.masterEffectChain.updateEffects(effects);
   }
 
-  scheduleNote(note: ScheduledNote): void {
+  scheduleNote(note: ScheduledNote): (() => void) | undefined {
     if (!this.context || !this.masterGain) {
       return;
     }
@@ -646,15 +646,17 @@ export class AudioEngine {
         this.activeSources.add(source);
         source.onended = () => { this.activeSources.delete(source); };
       }
-      return;
+      return () => {
+        if (this.getCurrentTime() >= baseAudioStartTime) return;
+        for (const source of voice.sources) source.stop();
+      };
     }
 
     const keySample = this.getSampleForNote(note.midi, instrument.id);
     if (!keySample) return;
     const buffer = this.sampleBuffers.get(keySample.sampleUrl);
     if (!buffer) {
-      this.scheduleAfterSampleLoad(note, keySample.sampleUrl);
-      return;
+      return this.scheduleAfterSampleLoad(note, keySample.sampleUrl);
     }
     const playbackRate = getSamplePlaybackRate(keySample, note.midi);
     const bufferOffset = playbackWindow.skipTime * playbackRate;
@@ -738,6 +740,13 @@ export class AudioEngine {
           this.activeSources.delete(source);
         };
       }
+      return () => {
+        if (this.getCurrentTime() >= audioStartTime) return;
+        source.stop();
+        // Release pitch-overlap bookkeeping before scheduling a replacement voice.
+        source.onended?.(new Event('ended'));
+        source.onended = null;
+      };
     } catch (error) {
       console.error('[AudioEngine] Error starting audio source', error);
     }
@@ -766,17 +775,23 @@ export class AudioEngine {
    * The note is dropped when stopAll() (stop, seek, reschedule) ran in the meantime,
    * or when its start time has already passed.
    */
-  private scheduleAfterSampleLoad(note: ScheduledNote, sampleUrl: string): void {
+  private scheduleAfterSampleLoad(note: ScheduledNote, sampleUrl: string): () => void {
     const generation = this.stopGeneration;
+    let cancelled = false;
+    let cancelSource: (() => void) | undefined;
     void this.ensureSampleLoaded(sampleUrl).then((loaded) => {
-      if (!loaded || !this.context || generation !== this.stopGeneration) {
+      if (cancelled || !loaded || !this.context || generation !== this.stopGeneration) {
         return;
       }
       if (this.context.currentTime + LATE_SAMPLE_MARGIN_SECONDS >= note.audioStartTime) {
         return;
       }
-      this.scheduleNote(note);
+      cancelSource = this.scheduleNote(note);
     });
+    return () => {
+      cancelled = true;
+      cancelSource?.();
+    };
   }
 
   /**

@@ -66,3 +66,8 @@
 - Input: A running transport or a start waiting for sample prefetch.
 - Steps: Replace the project during prefetch; after startup add a note exactly at the window end, remove another future note, then change tempo.
 - Result: The replacement mixer and notes are used; surviving future notes play once at the edited times.
+## Removing one queued unison
+
+- Input: Two identical future notes in the current lookahead window, with an unrelated note ringing.
+- Steps: Delete just one unison before its start, including while its sample is still decoding.
+- Result: Only one unison sounds, no removed voice starts after decoding, and the ringing note continues.

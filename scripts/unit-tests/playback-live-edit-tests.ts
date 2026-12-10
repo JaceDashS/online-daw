@@ -42,6 +42,7 @@ const project: Project = {
   midiParts: [{ id: 'p', trackId: 't', startTick: 0, durationTicks: 9600, notes: [] }],
 };
 const pitches: number[] = [];
+const cancelled: number[] = [];
 let currentTime = 0;
 let tick!: () => void;
 let finishPrefetch!: () => void;
@@ -52,7 +53,10 @@ Object.assign(engine, {
   prefetchSamplesForEvents: () => new Promise<void>(resolve => { finishPrefetch = resolve; }),
   updateMasterVolume: (value: number) => masterVolumes.push(value),
   updateTrackVolume() {}, updateTrackPan() {}, updateTrackEffects() {},
-  scheduleNote: (note: { midi: number }) => { pitches.push(note.midi); },
+  scheduleNote: (note: { midi: number }) => {
+    pitches.push(note.midi);
+    return () => cancelled.push(note.midi);
+  },
 });
 setProject(project, true);
 const start = controller.start(0, project);
@@ -82,6 +86,15 @@ assert.ok(!pitches.includes(72));
 currentTime = 3.6;
 tick();
 assert.ok(pitches.includes(72));
+const unison = { ...note, note: 74, startTick: 1920 };
+addNoteToMidiPart('p', unison, true);
+addNoteToMidiPart('p', { ...unison }, true);
+await Promise.resolve();
+assert.equal(pitches.filter(p => p === 74).length, 2);
+removeNoteFromMidiPart('p', 4, true);
+await Promise.resolve();
+assert.deepEqual(cancelled.filter(p => p === 74), [74]);
+assert.ok(!cancelled.includes(65), 'editing future notes never cancels a past onset');
 setProject({ ...replacement, tracks: [], midiParts: [] }, true);
 await Promise.resolve();
 controller.stop();

@@ -20,6 +20,11 @@
 
 ## Instrument
 
+### Lookahead Ledger
+
+- Definition: The multiset of still-future note onsets already handed to the audio engine. An edit keeps matching voices and cancels only removed future voices.
+- Code: `PlaybackController.reconcileFutureVoices`.
+
 - Definition: The sound assigned to a track. The project stores a string ID: `piano` and `drum` select recorded samples; `bass`, `pad` and `lead` select synthesizer presets.
 - Code: `Track.instrument`, `INSTRUMENTS` in `src/core/audio/instruments.ts`.
 

@@ -47,6 +47,13 @@ const LARGE_BATCH_COUNT = 1000;
 const LOG_THROTTLE_MS = 1000;
 const LATE_SCHEDULE_LOG_THRESHOLD_MS = 10;
 
+function voiceKey(event: NoteEvent): string {
+  return JSON.stringify([event.track.id, event.track.instrument, event.note.note,
+    event.note.velocity ?? 100, event.startTime, event.duration]);
+}
+
+type FutureVoice = { key: string; audioTime: number; cancel?: () => void };
+
 export class PlaybackController {
   private engine = playbackAudioEngine;
   private metronome = new Metronome();
@@ -136,6 +143,7 @@ export class PlaybackController {
   /** 리셋 직후 첫 예약은 잔량 0이 정상이므로 고갈로 세지 않는다 */
   private skipNextDepletionCheck = false;
   private events: NoteEvent[] = [];
+  private futureVoices: FutureVoice[] = [];
   /**
    * 프로젝트 변경 이벤트(프로젝트·트랙·파트·노트)마다 증가하는 리비전.
    * 프로젝트 객체는 제자리에서 수정되므로, 미리 만든 재생 이벤트를 재사용해도 되는지 이 값으로 판단한다.
@@ -394,6 +402,7 @@ export class PlaybackController {
    * 재생을 일시 정지합니다
    */
   pause(): void {
+    this.futureVoices = [];
     this.isPlaying = false;
     this.startToken += 1;
     this.clearScheduleTimer();
@@ -406,6 +415,7 @@ export class PlaybackController {
    * 재생을 중지합니다
    */
   stop(): void {
+    this.futureVoices = [];
     this.isPlaying = false;
     this.startToken += 1;
     this.clearScheduleTimer();
@@ -456,6 +466,7 @@ export class PlaybackController {
     // Full schedule replacement: retries pending from the previous schedule must not fire.
     // Voices that already play are left alone (stopAll is the caller's choice).
     this.engine.invalidatePendingSampleRetries();
+    this.futureVoices = [];
     this.eventsDirty = false;
     this.projectReplaced = false;
     this.clickTimingDirty = false;
@@ -519,6 +530,7 @@ export class PlaybackController {
     }
     this.events = buildPlaybackEvents(this.projectSnapshot);
     this.eventIndex = this.findStartIndex(this.events, this.scheduledUntil);
+    this.reconcileFutureVoices(this.playbackAnchor);
     if (this.clickTimingDirty && this.isMetronomeEnabled) {
       this.metronome.clearScheduledTicks();
       const offset = this.playbackAnchor.audioTime - this.playbackAnchor.timelineTime;
@@ -527,8 +539,35 @@ export class PlaybackController {
     this.clickTimingDirty = false;
   }
 
+  private reconcileFutureVoices(anchor: PlaybackAnchor): void {
+    const audioNow = this.engine.getCurrentTime();
+    const now = getTimelineTimeAtAudioTime(anchor, audioNow);
+    const remaining = new Map<string, FutureVoice[]>();
+    for (const voice of this.futureVoices) {
+      if (voice.audioTime <= audioNow) continue;
+      const matches = remaining.get(voice.key);
+      if (matches) matches.push(voice);
+      else remaining.set(voice.key, [voice]);
+    }
+    this.futureVoices = [];
+    const additions: NoteEvent[] = [];
+    for (let i = this.findStartIndex(this.events, now); i < this.eventIndex; i++) {
+      const event = this.events[i];
+      if (getAudioTimeForTimelineTime(anchor, event.startTime) <= audioNow) continue;
+      const match = remaining.get(voiceKey(event))?.pop();
+      if (match) this.futureVoices.push(match);
+      else additions.push(event);
+    }
+    for (const voices of remaining.values()) {
+      for (const voice of voices) voice.cancel?.();
+    }
+    for (const event of additions) this.dispatchNote(event, now, anchor);
+  }
+
   private scheduleLookahead(): void {
     this.refreshEditedEvents();
+    const audioNow = this.engine.getCurrentTime();
+    this.futureVoices = this.futureVoices.filter(voice => voice.audioTime > audioNow);
     const nowPerf = getPerfNow();
     if (this.lastScheduleTickPerf > 0) {
       const tickDelta = nowPerf - this.lastScheduleTickPerf;
@@ -649,44 +688,7 @@ export class PlaybackController {
         break;
       }
       if (event.startTime >= windowStart) {
-        // 트랙 볼륨/패닝으로 노드 생성/업데이트
-        const trackVolume = event.track.volume ?? 1;
-        const trackPan = event.track.pan ?? 0;
-        this.engine.updateTrackVolume(event.track.id, trackVolume);
-        this.engine.updateTrackPan(event.track.id, trackPan);
-        
-        const audioStartTime = getAudioTimeForTimelineTime(
-          this.playbackAnchor,
-          event.startTime
-        );
-        const latenessMs = Math.max(
-          0,
-          (this.engine.getCurrentTime() - audioStartTime) * 1000
-        );
-        if (
-          latenessMs >= LATE_SCHEDULE_LOG_THRESHOLD_MS &&
-          getPerfNow() - this.lastLateScheduleLogAt > LOG_THROTTLE_MS
-        ) {
-          this.lastLateScheduleLogAt = getPerfNow();
-          logScheduleDebug('schedule_note_late', {
-            latenessMs: Math.round(latenessMs),
-            eventStartTime: Number(event.startTime.toFixed(3)),
-            playbackTime: Number(playbackTime.toFixed(3)),
-          });
-        }
-
-        this.engine.scheduleNote({
-          midi: event.note.note,
-          velocity: event.note.velocity ?? 100,
-          startTime: event.startTime,
-          duration: event.duration,
-          playbackTime,
-          audioStartTime,
-          trackId: event.track.id,
-          trackVolume,
-          trackPan,
-          instrument: event.track.instrument,
-        });
+        this.dispatchNote(event, playbackTime, this.playbackAnchor);
         scheduledCount += 1;
       }
       this.eventIndex += 1;
@@ -714,6 +716,24 @@ export class PlaybackController {
    * @param playbackTime - 찾을 재생 시간 (초)
    * @returns 해당 시간 이후의 첫 번째 이벤트 인덱스
    */
+  private dispatchNote(event: NoteEvent, playbackTime: number, anchor: PlaybackAnchor): void {
+    const { id: trackId, volume: trackVolume = 1, pan: trackPan = 0, instrument } = event.track;
+    this.engine.updateTrackVolume(trackId, trackVolume);
+    this.engine.updateTrackPan(trackId, trackPan);
+    const audioStartTime = getAudioTimeForTimelineTime(anchor, event.startTime);
+    const latenessMs = (this.engine.getCurrentTime() - audioStartTime) * 1000;
+    if (latenessMs >= LATE_SCHEDULE_LOG_THRESHOLD_MS && getPerfNow() - this.lastLateScheduleLogAt > LOG_THROTTLE_MS) {
+      this.lastLateScheduleLogAt = getPerfNow();
+      logScheduleDebug('schedule_note_late', { latenessMs, eventStartTime: event.startTime, playbackTime });
+    }
+    const cancel = this.engine.scheduleNote({
+      midi: event.note.note, velocity: event.note.velocity ?? 100,
+      startTime: event.startTime, duration: event.duration, playbackTime, audioStartTime,
+      trackId, trackVolume, trackPan, instrument,
+    });
+    if (latenessMs < 0) this.futureVoices.push({ key: voiceKey(event), audioTime: audioStartTime, cancel });
+  }
+
   private findStartIndex(events: NoteEvent[], playbackTime: number): number {
     let low = 0;
     let high = events.length;
@@ -740,6 +760,7 @@ export class PlaybackController {
    * - 페이지 전환 시 호출해야 합니다
    */
   async dispose(): Promise<void> {
+    this.futureVoices = [];
     // 재생 중지
     this.isPlaying = false;
     this.startToken += 1;

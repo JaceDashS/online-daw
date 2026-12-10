@@ -193,3 +193,4 @@ sequenceDiagram
 ## Live edits
 
 MIDI and timing changes coalesce in a microtask. Playback rebuilds its event list and seeks the event cursor to the previous window's exclusive end without moving the transport anchor. Replacing the entire project invalidates the previous voices and applies the replacement mixer and timing.
+Within the submitted window, a multiset matches immutable pitch, velocity, instrument, track, onset and duration. Cancellation applies only to future sources (including pending decodes), so edits never restart an already sounding onset.
