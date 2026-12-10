@@ -18,8 +18,8 @@ import type { MidiNote, MidiPart } from '../../types/project';
 // ---------------------------------------------------------------------------
 
 export type MidiPartHistoryAction =
-  | { scope: 'note'; type: 'addNote'; note: MidiNote; partId: string }
-  | { scope: 'note'; type: 'addMultipleNotes'; notes: MidiNote[]; partId: string }
+  | { scope: 'note'; type: 'addNote'; noteIndex?: number; note: MidiNote; partId: string }
+  | { scope: 'note'; type: 'addMultipleNotes'; noteIndex?: number; notes: MidiNote[]; partId: string }
   | { scope: 'note'; type: 'removeNote'; note: MidiNote; partId: string; noteIndex: number }
   | { scope: 'note'; type: 'updateNote'; noteIndex: number; oldNote: MidiNote; newNote: Partial<MidiNote>; partId: string }
   | { scope: 'note'; type: 'updateMultipleNotes'; updates: Array<{ noteIndex: number; oldNote: MidiNote; newNote: Partial<MidiNote> }>; partId: string }
@@ -104,17 +104,17 @@ export const flushPendingHistory = partHistory.flushPendingHistory;
  */
 export const undoNoteLevel = (
   partId: string,
-  applyAction: (action: MidiPartHistoryAction) => void
+  applyAction: (action: MidiPartHistoryAction) => void | boolean
 ): boolean => {
   const history = getMidiPartHistory(partId);
   if (history.undoStack.length === 0) {
     return false;
   }
 
-  const action = history.undoStack.pop()!;
+  const action = history.undoStack[history.undoStack.length - 1];
+  if (applyAction(action) === false) return false;
+  history.undoStack.pop();
   history.redoStack.push(action);
-  
-  applyAction(action);
   return true;
 };
 
@@ -128,17 +128,17 @@ export const undoNoteLevel = (
  */
 export const redoNoteLevel = (
   partId: string,
-  applyAction: (action: MidiPartHistoryAction) => void
+  applyAction: (action: MidiPartHistoryAction) => void | boolean
 ): boolean => {
   const history = getMidiPartHistory(partId);
   if (history.redoStack.length === 0) {
     return false;
   }
 
-  const action = history.redoStack.pop()!;
+  const action = history.redoStack[history.redoStack.length - 1];
+  if (applyAction(action) === false) return false;
+  history.redoStack.pop();
   history.undoStack.push(action);
-  
-  applyAction(action);
   return true;
 };
 

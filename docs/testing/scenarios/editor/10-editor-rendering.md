@@ -77,3 +77,8 @@
 - Input: A part starts at 480, with a note at absolute 720 and pedal at 680.
 - Steps: Trim to 600, edit the note, undo the trim, then undo the note edit.
 - Result: The trim preserves both absolute event positions; its undo preserves the intervening note edit until note undo restores tick 720.
+## Unisons and noncontiguous merge
+
+- Input: Two overlapping Cs with another pitch between their array positions, or two coincident notes on different channels.
+- Steps: Merge the same-channel Cs, undo/redo; separately add and undo a different-channel unison.
+- Result: The unrelated note retains its original position and both merge endpoints survive. Undo removes only the inserted occurrence; mismatched history preconditions leave notes unchanged.

@@ -7,8 +7,8 @@ import type { MidiNote } from '../../types/project';
 
 // 각 미디파트별 Undo/Redo 히스토리
 export type MidiPartHistoryAction =
-  | { type: 'addNote'; note: MidiNote; partId: string }
-  | { type: 'addMultipleNotes'; notes: MidiNote[]; partId: string }
+  | { type: 'addNote'; noteIndex?: number; note: MidiNote; partId: string }
+  | { type: 'addMultipleNotes'; noteIndex?: number; notes: MidiNote[]; partId: string }
   | { type: 'removeNote'; note: MidiNote; partId: string; noteIndex: number }
   | { type: 'removeMultipleNotes'; notes: Array<{ note: MidiNote; noteIndex: number }>; partId: string }
   | { type: 'updateNote'; noteIndex: number; oldNote: MidiNote; newNote: Partial<MidiNote>; partId: string }

@@ -92,7 +92,7 @@ export const addNoteToMidiPart = (partId: string, note: MidiNote, skipHistory = 
   
   // 히스토리에 추가 (note-level history만, 이벤트 디스플레이 히스토리는 별개)
   if (!skipHistory) {
-    addHistoryEntry(partId, { type: 'addNote', note: { ...noteWithTicks }, partId });
+    addHistoryEntry(partId, { type: 'addNote', noteIndex: part.notes.length - 1, note: { ...noteWithTicks }, partId });
   }
 
   // 이벤트 디스플레이 히스토리에는 기록하지 않음 (노트 편집은 별도의 히스토리)
@@ -178,7 +178,7 @@ export const addMultipleNotesToMidiPart = (partId: string, notes: MidiNote[], sk
   
   // 히스토리에 추가 (note-level history만, 이벤트 디스플레이 히스토리는 별개)
   if (!skipHistory && validNotes.length > 0) {
-    addHistoryEntry(partId, { type: 'addMultipleNotes', notes: validNotes.map(n => ({ ...n })), partId });
+    addHistoryEntry(partId, { type: 'addMultipleNotes', noteIndex: part.notes.length - validNotes.length, notes: validNotes.map(n => ({ ...n })), partId });
   }
   
   // 이벤트 디스플레이 히스토리에는 기록하지 않음 (노트 편집은 별도의 히스토리)
@@ -241,8 +241,8 @@ export const removeMultipleNotesFromMidiPart = (partId: string, noteIndices: num
   if (!part || !part.notes) return;
   
   // 유효한 인덱스만 필터링
-  const validIndices = noteIndices
-    .filter(index => index >= 0 && index < part.notes.length)
+  const validIndices = [...new Set(noteIndices)]
+    .filter(index => Number.isInteger(index) && index >= 0 && index < part.notes.length)
     .sort((a, b) => b - a); // 역순 정렬하여 삭제 시 인덱스 변경 문제 방지
   
   if (validIndices.length === 0) return;
@@ -395,8 +395,8 @@ export const mergeNotes = (partId: string, noteIndices: number[]): { mergedNoteI
   }
   
   // 유효한 인덱스 확인
-  const validIndices = noteIndices
-    .filter(index => index >= 0 && index < part.notes.length)
+  const validIndices = [...new Set(noteIndices)]
+    .filter(index => Number.isInteger(index) && index >= 0 && index < part.notes.length)
     .sort((a, b) => a - b);
   
   if (validIndices.length < 2) {
@@ -405,7 +405,7 @@ export const mergeNotes = (partId: string, noteIndices: number[]): { mergedNoteI
   
   // 같은 피치인지 확인
   const firstNote = part.notes[validIndices[0]];
-  const samePitch = validIndices.every(index => part.notes[index].note === firstNote.note);
+  const samePitch = validIndices.every(index => part.notes[index].note === firstNote.note && (part.notes[index].channel ?? 0) === (firstNote.channel ?? 0));
   if (!samePitch) {
     return null; // 같은 피치가 아니면 병합 불가
   }
@@ -436,37 +436,15 @@ export const mergeNotes = (partId: string, noteIndices: number[]): { mergedNoteI
     ppqn
   );
   
-  for (let i = 1; i < notesToMerge.length; i++) {
-    const prevNote = notesToMerge[i - 1].note;
-    const currNote = notesToMerge[i].note;
-    
-    // Tick 기반으로 계산
-    const prevNoteStartTick = prevNote.startTick;
-    const prevNoteDurationTicks = prevNote.durationTicks;
-    const prevNoteEndTick = prevNoteStartTick + prevNoteDurationTicks;
-    
-    const currNoteStartTick = currNote.startTick;
-    const gapTicks = currNoteStartTick - prevNoteEndTick;
-    
-    // 이전 노트가 끝나기 전에 다음 노트가 시작하거나, 작은 간격 이내여야 함
-    if (gapTicks > maxGapTicks) {
-      return null; // 간격이 너무 크면 병합 불가
-    }
-  }
-  
-  // 병합된 노트 생성 (Tick 기반)
   const firstNoteInTime = notesToMerge[0].note;
-  const lastNoteInTime = notesToMerge[notesToMerge.length - 1].note;
-  
-  const firstNoteStartTick = firstNoteInTime.startTick;
-  const lastNoteStartTick = lastNoteInTime.startTick;
-  const lastNoteDurationTicks = lastNoteInTime.durationTicks;
-  const lastNoteEndTick = lastNoteStartTick + lastNoteDurationTicks;
-  
-  // 병합된 노트: 첫 번째 노트의 시작부터 마지막 노트의 끝까지
-  const mergedNoteStartTick = firstNoteStartTick;
-  const mergedNoteDurationTicks = lastNoteEndTick - mergedNoteStartTick;
-  
+  const mergedNoteStartTick = firstNoteInTime.startTick;
+  let endTick = mergedNoteStartTick + firstNoteInTime.durationTicks;
+  for (const { note } of notesToMerge.slice(1)) {
+    if (note.startTick - endTick > maxGapTicks) return null;
+    endTick = Math.max(endTick, note.startTick + note.durationTicks);
+  }
+  const mergedNoteDurationTicks = endTick - mergedNoteStartTick;
+
   const mergedNoteBase: MidiNote = {
     ...firstNoteInTime,
     startTick: mergedNoteStartTick,

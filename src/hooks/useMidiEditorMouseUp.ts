@@ -243,17 +243,10 @@ export const useMidiEditorMouseUp = ({
       // 일반 드래그 모드: 노트 위치 업데이트
       const updates: Array<{ index: number; oldNote: MidiNote; newNote: Partial<MidiNote> }> = [];
       
-      dragStartNotes.forEach(({ note: originalNote }) => {
-        // Tick 기반으로 노트 찾기 (SMF 표준 정합)
-        const originalStartTick = originalNote.startTick ?? 0;
-        const originalDurationTicks = originalNote.durationTicks ?? 0;
-        const freshIndex = freshNotes.findIndex(n =>
-          n.startTick === originalStartTick &&
-          n.note === originalNote.note &&
-          n.durationTicks === originalDurationTicks
-        );
-        
-        if (freshIndex >= 0) {
+      dragStartNotes.forEach(({ index: freshIndex, note: originalNote }) => {
+        const originalStartTick = originalNote.startTick;
+        const originalDurationTicks = originalNote.durationTicks;
+        if (freshNotes[freshIndex] === originalNote) {
           // Tick 기반 드래그 완료 처리 (SMF 표준 정합, 미디파트 드래그와 동일한 델타 방식)
           // 시간 오프셋을 Tick으로 변환 (음수도 허용)
           const newStartTick = Math.max(0, originalStartTick + timeOffsetTicks);

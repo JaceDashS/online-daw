@@ -1,4 +1,5 @@
-﻿import type { Effect, MidiPart, LegacyPart } from '../types/project';
+import { replayNotes } from './history/replayNotes';
+import type { Effect, MidiPart, LegacyPart } from '../types/project';
 import {
   getMidiPartHistory,
   restoreNotesFromHistoryIndex,
@@ -276,219 +277,21 @@ export {
  * - 히스토리가 비어있으면 아무 작업도 수행하지 않습니다.
  * - Phase 5.3: history.undoNoteLevel API를 사용하여 히스토리 스택 직접 접근 제거
  */
-export const undoMidiPart = (partId: string): void => {
+function replayPartNotes(partId: string, undo: boolean): void {
   const part = getProject().midiParts.find(p => p.id === partId);
-  if (!part || !part.notes) return;
-  
-  undoNoteLevel(partId, (action: MidiPartHistoryAction) => {
-    switch (action.type) {
-    case 'addNote': {
-      // 노트 추가의 undo는 노트 삭제 (Tick 기반으로 찾기)
-      const index = part.notes.findIndex(n => 
-        n.startTick === action.note.startTick &&
-        n.durationTicks === action.note.durationTicks &&
-        n.note === action.note.note
-      );
-      if (index >= 0) {
-        part.notes.splice(index, 1);
-        notifyProjectChange({ type: 'midiPart' as const, partId });
-      }
-      break;
-    }
-    case 'addMultipleNotes':
-      // 여러 노트 추가의 undo는 모든 노트 삭제 (Tick 기반으로 찾기)
-      action.notes.forEach(note => {
-        const noteIndex = part.notes.findIndex(n => 
-          n.startTick === note.startTick &&
-          n.durationTicks === note.durationTicks &&
-          n.note === note.note
-        );
-        if (noteIndex >= 0) {
-          part.notes.splice(noteIndex, 1);
-        }
-      });
-      if (action.notes.length > 0) {
-        notifyProjectChange({ type: 'midiPart' as const, partId });
-      }
-      break;
-    case 'removeNote':
-      // 노트 삭제의 undo는 노트 추가
-      if (action.noteIndex >= 0 && action.noteIndex <= part.notes.length) {
-        part.notes.splice(action.noteIndex, 0, action.note);
-        notifyProjectChange({ type: 'midiPart' as const, partId });
-      }
-      break;
-    case 'removeMultipleNotes': {
-      // 여러 노트 삭제의 undo는 여러 노트를 다시 추가
-      // 인덱스를 정렬하여 순서대로 삽입 (인덱스가 변경되지 않도록)
-      const sortedNotesToRestore = [...action.notes]
-        .sort((a, b) => a.noteIndex - b.noteIndex);
-      sortedNotesToRestore.forEach(({ note, noteIndex }) => {
-        if (noteIndex >= 0 && noteIndex <= part.notes.length) {
-          part.notes.splice(noteIndex, 0, { ...note });
-        }
-      });
-      if (action.notes.length > 0) {
-        notifyProjectChange({ type: 'midiPart' as const, partId });
-      }
-      break;
-    }
-    case 'updateNote':
-      // 노트 업데이트의 undo는 이전 상태로 복원
-      if (action.noteIndex >= 0 && action.noteIndex < part.notes.length) {
-        part.notes[action.noteIndex] = { ...action.oldNote };
-        notifyProjectChange({ type: 'midiPart' as const, partId });
-      }
-      break;
-      case 'updateMultipleNotes':
-      // 여러 노트 업데이트의 undo는 모든 노트를 이전 상태로 복원
-      // 역순으로 업데이트하여 인덱스 문제 방지
-      for (let i = action.updates.length - 1; i >= 0; i--) {
-        const update = action.updates[i];
-        if (update.noteIndex >= 0 && update.noteIndex < part.notes.length) {
-          part.notes[update.noteIndex] = { ...update.oldNote };
-        }
-      }
-      notifyProjectChange({ type: 'midiPart' as const, partId });
-      break;
-    case 'splitNote':
-      // splitNote의 undo: 두 노트를 하나로 합치기
-      if (action.noteIndex < part.notes.length) {
-        // 첫 번째 노트를 원래 노트로 교체
-        part.notes[action.noteIndex] = { ...action.originalNote };
-        // 두 번째 노트가 있으면 제거 (첫 번째 노트 바로 다음)
-        if (action.noteIndex + 1 < part.notes.length) {
-          part.notes.splice(action.noteIndex + 1, 1);
-        }
-        notifyProjectChange({ type: 'midiPart' as const, partId });
-      }
-      break;
-    case 'mergeNotes':
-      // mergeNotes의 undo: 하나의 노트를 여러 노트로 분리
-      if (action.noteIndices.length > 0 && action.noteIndices[0] < part.notes.length) {
-        const mergeIndex = action.noteIndices[0];
-        // 병합된 노트를 원래 노트들로 교체
-        // originalNotes는 이미 시간 순서로 정렬되어 있음
-        const originalNotes = action.originalNotes
-          .sort((a, b) => a.note.startTick - b.note.startTick)
-          .map(n => ({ ...n.note }));
-        
-        // 병합된 노트 제거
-        part.notes.splice(mergeIndex, 1);
-        
-        // 원래 노트들을 순서대로 삽입
-        originalNotes.forEach((note, i) => {
-          part.notes.splice(mergeIndex + i, 0, note);
-        });
-        
-        notifyProjectChange({ type: 'midiPart' as const, partId });
-      }
-      break;
-    }
+  if (!part) return;
+  const replay = undo ? undoNoteLevel : redoNoteLevel;
+  replay(partId, (action: MidiPartHistoryAction) => {
+    const next = replayNotes(part.notes, action, undo);
+    if (!next) return false;
+    part.notes = next;
+    notifyProjectChange({ type: 'midiPart', partId });
+    return true;
   });
-};
+}
 
-// cloneMidiPart와 cloneMultipleMidiParts는 위의 export 섹션에서 re-export됩니다.
-
-/**
- * MIDI 파트의 노트 레벨 리두를 실행합니다.
- * 
- * @param partId - 리두를 실행할 MIDI 파트의 ID
- * 
- * @remarks
- * - 노트 레벨 히스토리에서 마지막 언두된 액션을 다시 실행합니다.
- * - 지원하는 액션: addNote, addMultipleNotes, removeNote, updateNote, updateMultipleNotes, splitNote, mergeNotes
- * - 리두 스택이 비어있으면 아무 작업도 수행하지 않습니다.
- * - Phase 5.3: history.redoNoteLevel API를 사용하여 히스토리 스택 직접 접근 제거
- */
-export const redoMidiPart = (partId: string): void => {
-  const part = getProject().midiParts.find(p => p.id === partId);
-  if (!part || !part.notes) return;
-  
-  redoNoteLevel(partId, (action: MidiPartHistoryAction) => {
-    switch (action.type) {
-    case 'addNote':
-      // 노트 추가
-      part.notes.push(action.note);
-      notifyProjectChange({ type: 'midiPart' as const, partId });
-      break;
-    case 'addMultipleNotes':
-      // 여러 노트 추가
-      action.notes.forEach(note => {
-        part.notes.push({ ...note });
-      });
-      if (action.notes.length > 0) {
-        notifyProjectChange({ type: 'midiPart' as const, partId });
-      }
-      break;
-    case 'removeNote':
-      // 노트 삭제
-      if (action.noteIndex >= 0 && action.noteIndex < part.notes.length) {
-        part.notes.splice(action.noteIndex, 1);
-        notifyProjectChange({ type: 'midiPart' as const, partId });
-      }
-      break;
-    case 'removeMultipleNotes': {
-      // 여러 노트 삭제의 redo는 여러 노트를 다시 삭제
-      // 인덱스를 역순으로 정렬하여 삭제 (인덱스가 변경되지 않도록)
-      const sortedNotesToRemove = [...action.notes]
-        .sort((a, b) => b.noteIndex - a.noteIndex);
-      sortedNotesToRemove.forEach(({ noteIndex }) => {
-        if (noteIndex >= 0 && noteIndex < part.notes.length) {
-          part.notes.splice(noteIndex, 1);
-        }
-      });
-      if (action.notes.length > 0) {
-        notifyProjectChange({ type: 'midiPart' as const, partId });
-      }
-      break;
-    }
-    case 'updateNote':
-      // 노트 업데이트
-      if (action.noteIndex >= 0 && action.noteIndex < part.notes.length) {
-        const updatedNote = { ...part.notes[action.noteIndex], ...action.newNote };
-        part.notes[action.noteIndex] = updatedNote;
-        notifyProjectChange({ type: 'midiPart' as const, partId });
-      }
-      break;
-    case 'updateMultipleNotes':
-      // 여러 노트 업데이트
-      action.updates.forEach(update => {
-        if (update.noteIndex >= 0 && update.noteIndex < part.notes.length) {
-          const updatedNote = { ...part.notes[update.noteIndex], ...update.newNote };
-          part.notes[update.noteIndex] = updatedNote;
-        }
-      });
-      notifyProjectChange({ type: 'midiPart' as const, partId });
-      break;
-    case 'splitNote':
-      // splitNote의 redo: 노트를 두 개로 분할
-      if (action.noteIndex < part.notes.length) {
-        // 첫 번째 노트 교체
-        part.notes[action.noteIndex] = { ...action.firstNote };
-        // 두 번째 노트 추가
-        part.notes.splice(action.noteIndex + 1, 0, { ...action.secondNote });
-        notifyProjectChange({ type: 'midiPart' as const, partId });
-      }
-      break;
-    case 'mergeNotes':
-      // mergeNotes의 redo: 여러 노트를 하나로 병합
-      if (action.noteIndices.length > 0 && action.noteIndices[0] < part.notes.length) {
-        const mergeIndex = action.noteIndices[0];
-        // 첫 번째 노트를 병합된 노트로 교체
-        part.notes[mergeIndex] = { ...action.mergedNote };
-        // 나머지 노트들 삭제 (역순으로 삭제하여 인덱스 문제 방지)
-        for (let i = action.noteIndices.length - 1; i >= 1; i--) {
-          if (action.noteIndices[i] < part.notes.length) {
-            part.notes.splice(action.noteIndices[i], 1);
-          }
-        }
-        notifyProjectChange({ type: 'midiPart' as const, partId });
-      }
-      break;
-    }
-  });
-};
+export const undoMidiPart = (partId: string): void => replayPartNotes(partId, true);
+export const redoMidiPart = (partId: string): void => replayPartNotes(partId, false);
 
 // setExportRangeMeasure와 getExportRangeMeasure는 projectActions.ts에서 re-export됩니다.
 

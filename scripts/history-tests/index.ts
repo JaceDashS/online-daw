@@ -28,6 +28,8 @@ import {
   updateNoteInMidiPart,
   getProject,
   undoMidiPart,
+  redoMidiPart,
+  mergeNotes,
   updateMidiPart,
   updateMultipleMidiParts,
   trimMidiPartStart,
@@ -192,6 +194,34 @@ test('trim and independent note history keep absolute note and CC positions', ()
   assert.deepEqual(absolute(), [720, 680]);
   redoMidiPartLevel();
   assert.deepEqual(absolute(), [720, 680]);
+});
+
+test('noncontiguous merge replay preserves order, unrelated notes and the full nested span', () => {
+  resetState();
+  const notes = [[60, 240, 60], [71, 100, 80], [60, 0, 960]].map(([note, startTick, durationTicks]) =>
+    ({ note, startTick, durationTicks, velocity: 80, channel: 2 }));
+  addMidiPart({ id: 'p', trackId: 'track-1', startTick: 0, durationTicks: 960, notes: structuredClone(notes) }, true);
+  mergeNotes('p', [2, 0, 2]);
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(findMidiPart('p')?.notes.map(n => [n.note, n.durationTicks]), [[60, 960], [71, 80]]);
+    undoMidiPart('p');
+    assert.deepEqual(findMidiPart('p')?.notes, notes);
+    redoMidiPart('p');
+  }
+});
+
+test('undo unison insertion retains the original channel and verifies stale indices', () => {
+  resetState();
+  const n = { note: 60, startTick: 0, durationTicks: 480, velocity: 80, channel: 1 };
+  addMidiPart({ id: 'p', trackId: 'track-1', startTick: 0, durationTicks: 960, notes: [n] }, true);
+  addNoteToMidiPart('p', { ...n, channel: 5 });
+  assert.equal(mergeNotes('p', [0, 1]), null);
+  undoMidiPart('p');
+  assert.deepEqual(findMidiPart('p')?.notes, [n]);
+  redoMidiPart('p');
+  updateNoteInMidiPart('p', 1, { velocity: 50 }, true);
+  undoMidiPart('p');
+  assert.equal(findMidiPart('p')?.notes.length, 2);
 });
 
 test('splitPart undo/redo keeps original notes', () => {
