@@ -146,8 +146,7 @@ export class WebRTCManager {
 
     // 게스트가 initiator로 DataChannel을 생성합니다.
     const dataChannel = peerConnection.createDataChannel('sync', {
-      ordered: true, // 순서 보장
-      maxRetransmits: 3
+      ordered: true,
     });
     peerInfo.dataChannel = dataChannel;
     this.setupDataChannel(dataChannel, hostId);
@@ -291,20 +290,8 @@ export class WebRTCManager {
     }
 
     const peerInfo = this.guestConnections.get(guestId);
-    if (!peerInfo?.dataChannel || peerInfo.dataChannel.readyState !== 'open') {
-      this.queueMessage(guestId, message);
-      return;
-    }
-
-    try {
-      const messageStr = JSON.stringify(message);
-      peerInfo.dataChannel.send(messageStr);
-    } catch (error) {
-      console.error(`[WebRTCManager] Failed to send message to guest ${guestId}:`, error, {
-        messageType: message.type,
-        dataChannelState: peerInfo.dataChannel?.readyState
-      });
-    }
+    this.queueMessage(guestId, message);
+    if (peerInfo?.dataChannel) this.flushPendingMessages(guestId, peerInfo.dataChannel);
   }
 
   /**
@@ -343,20 +330,9 @@ export class WebRTCManager {
       throw new Error('Host cannot send to host');
     }
 
-    if (!this.hostConnection?.dataChannel || this.hostConnection.dataChannel.readyState !== 'open') {
-      this.queueMessage(this.hostConnection?.id ?? 'host', message);
-      return;
-    }
-
-    try {
-      const messageStr = JSON.stringify(message);
-      this.hostConnection.dataChannel.send(messageStr);
-    } catch (error) {
-      console.error(`[WebRTCManager] Failed to send message to host:`, error, {
-        messageType: message.type,
-        dataChannelState: this.hostConnection.dataChannel?.readyState
-      });
-    }
+    const id = this.hostConnection?.id ?? 'host';
+    this.queueMessage(id, message);
+    if (this.hostConnection?.dataChannel) this.flushPendingMessages(id, this.hostConnection.dataChannel);
   }
 
   /**
@@ -401,6 +377,7 @@ export class WebRTCManager {
    * 모든 WebRTC 연결을 종료합니다.
    */
   disconnect(): void {
+    this.pendingMessages.clear();
 
     if (this.isHost) {
       // 모든 게스트 연결 종료
@@ -430,6 +407,12 @@ export class WebRTCManager {
    * DataChannel을 설정합니다.
    */
   private setupDataChannel(dataChannel: RTCDataChannel, peerId: string): void {
+    if (!this.isHost && peerId !== 'host' && this.pendingMessages.has('host')) {
+      this.pendingMessages.set(peerId, [...this.pendingMessages.get('host')!, ...(this.pendingMessages.get(peerId) ?? [])]);
+      this.pendingMessages.delete('host');
+    }
+    dataChannel.bufferedAmountLowThreshold = 64 * 1024;
+    dataChannel.onbufferedamountlow = () => this.flushPendingMessages(peerId, dataChannel);
     dataChannel.onopen = () => {
 
       // DataChannel open 콜백 호출
@@ -504,7 +487,7 @@ export class WebRTCManager {
 
   private queueMessage(peerId: string, message: P2PMessage): void {
     const pending = this.pendingMessages.get(peerId) ?? [];
-    pending.push(message);
+    pending.push(structuredClone(message));
     this.pendingMessages.set(peerId, pending);
   }
 
@@ -514,14 +497,18 @@ export class WebRTCManager {
       return;
     }
 
-    this.pendingMessages.delete(peerId);
-    pending.forEach((message) => {
+    let sent = 0;
+    while (sent < pending.length && !(dataChannel.bufferedAmount > 256 * 1024)) {
       try {
-        dataChannel.send(JSON.stringify(message));
+        dataChannel.send(JSON.stringify(pending[sent]));
+        sent++;
       } catch (error) {
         console.error(`[WebRTCManager] Failed to send queued message to ${peerId}:`, error);
+        break;
       }
-    });
+    }
+    pending.splice(0, sent);
+    if (!pending.length) this.pendingMessages.delete(peerId);
   }
   /**
    * ICE gathering이 완료될 때까지 기다립니다. 타임아웃을 포함합니다.

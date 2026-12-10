@@ -7,6 +7,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { mock as clock } from 'node:test';
 
 import { SyncManager } from '../../src/core/sync/SyncManager';
 import { CollaborationManager } from '../../src/core/sync/CollaborationManager';
@@ -267,6 +268,38 @@ test('SyncManager: disconnect releases P2P and store subscriptions', () => {
 
   assert.equal(mock.sentToHost.length, sentCountAfterDisconnect);
   assert.doesNotThrow(() => manager.disconnect());
+});
+
+test('rapid MIDI edits arrive in order and mixer keys deliver trailing values', () => {
+  clock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const host of [false, true]) {
+      setProject(createTestProject(), true);
+      const mock = createMockCollaborationManager({ clientId: 'sender', isHost: host });
+      const sender = new SyncManager(mock.manager);
+      for (const pitch of [65, 67, 69]) {
+        notifyMidiNoteChange({ type: 'add', partId: 'part-1', note: { note: pitch, velocity: 90, startTick: 0, durationTicks: 60 } });
+      }
+      notifyMidiNoteChange({ type: 'remove', partId: 'part-1', noteIndex: 2 });
+      notifyTrackChange('track-1', { pan: 0.2 }, 'update');
+      notifyTrackChange('track-1', { pan: 0.8 }, 'update');
+      notifyTrackChange('track-1', { volume: 0.4 }, 'update');
+      clock.timers.tick(100);
+      const sent = host ? mock.broadcasts : mock.sentToHost;
+      assert.equal(sent.length, 7);
+      notifyTrackChange('track-1', { pan: 1 }, 'update');
+      sender.disconnect();
+      clock.timers.tick(100);
+      assert.equal(sent.length, 7);
+      const peer = createMockCollaborationManager({ clientId: 'receiver', isHost: !host });
+      const receiver = new SyncManager(peer.manager);
+      sent.forEach(message => peer.p2pCallbacks[0](message));
+      assert.deepEqual(getProject().midiParts[0].notes.map(n => n.note), [60, 65, 69]);
+      assert.equal(getProject().tracks[0].pan, 0.8);
+      assert.equal(getProject().tracks[0].volume, 0.4);
+      receiver.disconnect();
+    }
+  } finally { clock.timers.reset(); }
 });
 
 test('SyncManager: master volume changes remain local', () => {

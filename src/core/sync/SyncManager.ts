@@ -57,11 +57,8 @@ export class SyncManager {
   private pendingLocalChanges: Map<string, RemoteChange> = new Map();
   private pendingLocalChangeTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   
-  // 스로틀링 관련
-  private throttleTimers: Map<string, number> = new Map();
-  
-  // 디바운싱 관련
-  private debounceTimers: Map<string, number> = new Map();
+  private mixerTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private trailingMixerUpdates = new Map<string, () => void>();
 
   private unsubscribeCallbacks: Array<() => void> = [];
 
@@ -132,20 +129,7 @@ export class SyncManager {
       throw new Error('Only host can broadcast changes');
     }
 
-    // 충돌 감지를 위해 로컬 변경사항 저장
-    const conflictKey = this.getConflictKey(change);
-    this.pendingLocalChanges.set(conflictKey, change);
-    this.schedulePendingLocalChangeCleanup(conflictKey);
-    
-    // 성능 최적화: 스로틀링/디바운싱 적용
-    if (this.shouldThrottle(change)) {
-      this.throttleChange(change, () => this.sendBroadcastChange(change));
-    } else if (this.shouldDebounce(change)) {
-      this.debounceChange(change, () => this.sendBroadcastChange(change));
-    } else {
-      // 즉시 전송 (BPM, 타임 시그니처 등)
-      this.sendBroadcastChange(change);
-    }
+    this.deliverLocalChange(change, value => this.sendBroadcastChange(value));
   }
 
   /**
@@ -179,81 +163,35 @@ export class SyncManager {
     this.pendingLocalChangeTimers.set(conflictKey, timer);
   }
 
-  /**
-   * 스로틀링이 필요한 변경사항인지 확인
-   */
-  private shouldThrottle(change: RemoteChange): boolean {
-    // 볼륨, 패닝, 이펙트는 스로틀링 적용
-    return change.type === 'channel-volume' || 
-           change.type === 'channel-pan' || 
-           change.type === 'channel-effect' ||
-           change.type === 'master-pan' ||
-           change.type === 'master-effect' ||
-           change.type === 'midi-part' ||
-           change.type === 'midi-note';
-  }
-
-  /**
-   * 디바운싱이 필요한 변경사항인지 확인
-   */
-  private shouldDebounce(change: RemoteChange): boolean {
-    const action = typeof change.value === 'object' && change.value !== null && 'action' in change.value
-      ? change.value.action
-      : undefined;
-
-    // 노트 드래그, 미디파트 이동 등은 디바운싱 적용
-    if (change.type === 'midi-note' && action === 'update') {
-      return true;
-    }
-    if (change.type === 'midi-part' && (action === 'move' || action === 'resize')) {
-      return true;
-    }
-    return false;
-  }
-
-  /**
-   * 스로틀링 적용
-   */
-  private throttleChange(_change: RemoteChange, callback: () => void): void {
-    const key = this.getConflictKey(_change);
-    const delay = 100; // 100ms (최대 10회/초)
-    
-    if (this.throttleTimers.has(key)) {
-      // 이미 스로틀링 중이면 스킵
+  private deliverLocalChange(change: RemoteChange, send: (value: RemoteChange) => void): void {
+    // Ordered list operations are not last-write-wins values. Never collapse independent edits.
+    if (change.type === 'midi-part' || change.type === 'midi-note') {
+      send(change);
       return;
     }
-    
-    // 즉시 실행
-    callback();
-    
-    // 스로틀링 타이머 설정
-    const timer = window.setTimeout(() => {
-      this.throttleTimers.delete(key);
-    }, delay);
-    
-    this.throttleTimers.set(key, timer);
-  }
-
-  /**
-   * 디바운싱 적용
-   */
-  private debounceChange(_change: RemoteChange, callback: () => void): void {
-    const key = this.getConflictKey(_change);
-    const delay = 300; // 300ms (드래그 종료 후 300ms 대기)
-    
-    // 기존 타이머 취소
-    const existingTimer = this.debounceTimers.get(key);
-    if (existingTimer) {
-      clearTimeout(existingTimer);
+    const key = this.getConflictKey(change);
+    this.pendingLocalChanges.set(key, change);
+    this.schedulePendingLocalChangeCleanup(key);
+    const mixer = ['channel-volume', 'channel-pan', 'channel-effect', 'master-pan', 'master-effect'].includes(change.type);
+    if (!mixer) {
+      send(change);
+      return;
     }
-    
-    // 새 타이머 설정
-    const timer = window.setTimeout(() => {
-      this.debounceTimers.delete(key);
-      callback();
-    }, delay);
-    
-    this.debounceTimers.set(key, timer);
+    if (this.mixerTimers.has(key)) {
+      const latest = structuredClone(change);
+      this.trailingMixerUpdates.set(key, () => send(latest));
+      return;
+    }
+    send(change);
+    const flush = () => {
+      this.mixerTimers.delete(key);
+      const trailing = this.trailingMixerUpdates.get(key);
+      if (!trailing) return;
+      this.trailingMixerUpdates.delete(key);
+      trailing();
+      this.mixerTimers.set(key, setTimeout(flush, 100));
+    };
+    this.mixerTimers.set(key, setTimeout(flush, 100));
   }
 
   /**
@@ -281,20 +219,7 @@ export class SyncManager {
       throw new Error('Host cannot send change to host');
     }
 
-    // 충돌 감지를 위해 로컬 변경사항 저장
-    const conflictKey = this.getConflictKey(change);
-    this.pendingLocalChanges.set(conflictKey, change);
-    this.schedulePendingLocalChangeCleanup(conflictKey);
-    
-    // 성능 최적화: 스로틀링/디바운싱 적용
-    if (this.shouldThrottle(change)) {
-      this.throttleChange(change, () => this.sendChangeToHostMessage(change));
-    } else if (this.shouldDebounce(change)) {
-      this.debounceChange(change, () => this.sendChangeToHostMessage(change));
-    } else {
-      // 즉시 전송 (BPM, 타임 시그니처 등)
-      this.sendChangeToHostMessage(change);
-    }
+    this.deliverLocalChange(change, value => this.sendChangeToHostMessage(value));
   }
 
   /**
@@ -1073,11 +998,8 @@ export class SyncManager {
     this.pendingLocalChangeTimers.forEach(timer => clearTimeout(timer));
     this.pendingLocalChangeTimers.clear();
     
-    // 타이머 정리
-    this.throttleTimers.forEach(timer => clearTimeout(timer));
-    this.throttleTimers.clear();
-    
-    this.debounceTimers.forEach(timer => clearTimeout(timer));
-    this.debounceTimers.clear();
+    this.mixerTimers.forEach(timer => clearTimeout(timer));
+    this.mixerTimers.clear();
+    this.trailingMixerUpdates.clear();
   }
 }
