@@ -497,17 +497,22 @@ export class WebRTCManager {
       return;
     }
 
-    let sent = 0;
-    while (sent < pending.length && !(dataChannel.bufferedAmount > 256 * 1024)) {
+    let processed = 0;
+    while (processed < pending.length && !(dataChannel.bufferedAmount > 256 * 1024)) {
+      const message = pending[processed];
+      let payload: string | undefined;
       try {
-        dataChannel.send(JSON.stringify(pending[sent]));
-        sent++;
+        payload = JSON.stringify(message);
+        dataChannel.send(payload);
       } catch (error) {
-        console.error(`[WebRTCManager] Failed to send queued message to ${peerId}:`, error);
-        break;
+        if (dataChannel.readyState !== 'open') break; // Retry this message after reconnect.
+        console.error(`[WebRTCManager] Dropping unsendable message to ${peerId}:`, {
+          type: message.type, bytes: payload === undefined ? null : new TextEncoder().encode(payload).byteLength,
+        }, error);
       }
+      processed++;
     }
-    pending.splice(0, sent);
+    pending.splice(0, processed);
     if (!pending.length) this.pendingMessages.delete(peerId);
   }
   /**

@@ -459,6 +459,67 @@ test('CollaborationManager: distinct message IDs survive timestamp collisions', 
   assert.deepEqual(receivedMessages.map((message) => message.id), ['message-1', 'message-2']);
 });
 
+test('WebRTCManager: an oversized message cannot block later edits on an open channel', () => {
+  const manager = new WebRTCManager('host', true, { iceServers: [] });
+  const delivered: string[] = [];
+  const channel = {
+    readyState: 'connecting', bufferedAmount: 0,
+    send(payload: string) {
+      if (payload.length > 1000) throw new TypeError('Message too large');
+      delivered.push(JSON.parse(payload).id);
+    },
+    close() {},
+  };
+  const peers = (manager as unknown as { guestConnections: Map<string, unknown> }).guestConnections;
+  peers.set('peer', { dataChannel: channel });
+  const snapshot: P2PMessage = { id: 'oversize', type: 'initial-state', from: 'host', timestamp: 1, data: 'x'.repeat(1024) };
+  const edit: ChangeMessage = { id: 'note', type: 'change', from: 'host', timestamp: 2,
+    data: { change: { type: 'midi-note', partId: 'part-1', value: { action: 'remove', noteIndex: 0 }, timestamp: 2, clientId: 'host' } } };
+  const errors: unknown[][] = [];
+  const originalError = console.error;
+  try {
+    console.error = (...args) => { errors.push(args); };
+    manager.sendToGuest('peer', snapshot);
+    channel.readyState = 'open';
+    manager.sendToGuest('peer', edit);
+    assert.deepEqual(delivered, ['note']);
+    manager.sendToGuest('peer', { ...edit, id: 'next' });
+    assert.deepEqual(delivered, ['note', 'next']);
+    assert.equal(errors.length, 1);
+    assert.deepEqual(errors[0][1], { type: 'initial-state', bytes: new TextEncoder().encode(JSON.stringify(snapshot)).byteLength });
+  } finally {
+    console.error = originalError;
+    manager.disconnect();
+  }
+});
+
+test('WebRTCManager: a channel closing during send retains the edit for the next flush', () => {
+  const manager = new WebRTCManager('host', true, { iceServers: [] });
+  const delivered: string[] = [];
+  let interrupt = true;
+  const channel = {
+    readyState: 'open', bufferedAmount: 0,
+    send(payload: string) {
+      if (interrupt) {
+        interrupt = false;
+        channel.readyState = 'closed';
+        throw new Error('Channel closed');
+      }
+      delivered.push(JSON.parse(payload).id);
+    },
+    close() {},
+  };
+  (manager as unknown as { guestConnections: Map<string, unknown> }).guestConnections.set('peer', { dataChannel: channel });
+  try {
+    const message: P2PMessage = { id: 'first', type: 'change', from: 'host', timestamp: 1 };
+    manager.sendToGuest('peer', message);
+    assert.deepEqual(delivered, []);
+    channel.readyState = 'open';
+    manager.sendToGuest('peer', { ...message, id: 'second' });
+    assert.deepEqual(delivered, ['first', 'second']);
+  } finally { manager.disconnect(); }
+});
+
 test('WebRTCManager: dispatches each data-channel message once for both roles', () => {
   const message: P2PMessage = {
     id: 'message-1',
