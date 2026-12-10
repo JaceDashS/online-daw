@@ -35,13 +35,18 @@ const PIANO_KEY_MIN = 21;
 const PIANO_KEY_MAX = 108;
 
 // GM 드럼 샘플 매핑 (MIDI 노트 번호 -> 파일명)
-const DRUM_SAMPLE_MAP: Record<number, string> = {
+export const DRUM_SAMPLE_MAP: Readonly<Record<number, string>> = {
   35: 'AcousticBassDrum.flac',
   36: 'AcousticBassDrum.flac', // Bass Drum 1
+  37: 'SideStick.flac',
   38: 'AcousticSnare.flac',
+  39: 'HandClap.flac',
   40: 'ElectricSnare.wav',
+  41: 'LowTom.flac', // Low Floor Tom
   42: 'ClosedHiHat.flac',
+  43: 'LowTom.flac', // High Floor Tom
   44: 'PedalHiHat.wav',
+  45: 'MidTom.flac', // Low Tom
   46: 'OpenHi-Hat.flac',
   47: 'LowTom.flac', // Low Mid Tom
   48: 'MidTom.flac', // Hi Mid Tom
@@ -50,8 +55,11 @@ const DRUM_SAMPLE_MAP: Record<number, string> = {
   51: 'RideCymbal1.flac',
   52: 'ChinaCymbal.flac',
   53: 'RideBell.flac',
+  54: 'Tambourine.flac',
   55: 'SplashCymbal.flac',
+  56: 'Cowbell.flac',
   57: 'CrashCymbal2.flac',
+  58: 'Vibraslap.flac',
   59: 'RideCymbal2.flac',
   60: 'HighBongo.flac',
   61: 'LowBongo.flac',
