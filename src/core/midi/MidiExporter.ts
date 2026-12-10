@@ -13,6 +13,7 @@ import type { Project, MidiNote, MidiPart, TempoEvent, TimeSigEvent, MidiControl
 import type { SmfFile, SmfTrack, MidiEvent } from './smfTypes';
 import { MIDI_CONSTANTS } from '../../constants/midi';
 import { clipNoteTicks } from '../../domain/timing/clipNoteTicks';
+import { applyGmExportRouting, type ExportLane } from './gmExport';
 
 /**
  * 값을 지정된 범위로 클램핑합니다.
@@ -496,6 +497,7 @@ export function exportProjectToSmf(
   // 범위가 지정되어도 Conductor Track에는 모든 템포/타임시그니처 이벤트 포함
   const conductorTrack = createConductorTrack(timing.tempoMap, timing.timeSigMap);
   tracks.push(conductorTrack);
+  const lanes: ExportLane[] = [];
   
   // 2. 각 트랙별로 SMF 트랙 생성 (템포/타임시그니처 이벤트 제외)
   for (const track of project.tracks) {
@@ -512,9 +514,13 @@ export function exportProjectToSmf(
         rangeEndTick
       );
       tracks.push(smfTrack);
+      // An imported mixed piano/drum lane remains mixed even if a locator selects only drums.
+      const preserveDrumChannel = track.instrument === 'piano' && parts.some(part => part.notes.some(n => n.channel !== 9));
+      lanes.push({ instrument: track.instrument, track: smfTrack, preserveDrumChannel });
     }
   }
   
+  applyGmExportRouting(lanes);
   // Format 1 (여러 트랙) 사용
   const header = {
     format: 1,

@@ -627,8 +627,10 @@ test('exportProjectToSmf: same-tick NoteOff comes before NoteOn (same pitch retr
   assert.equal(track.events[0].type, 'Meta');
   assert.equal(track.events[0].metaType, 'TrackName');
   assert.equal(absTicks[0], 0);
-  assert.equal(track.events[1].type, 'NoteOn');
+  assert.equal(track.events[1].type, 'ProgramChange');
   assert.equal(absTicks[1], 0);
+  assert.equal(track.events[2].type, 'NoteOn');
+  assert.equal(absTicks[2], 0);
 
   // At tick 480 we should have NoteOff then NoteOn (retrigger same pitch).
   const at480 = track.events
@@ -673,6 +675,53 @@ test('MIDI merge plans reuse slots, append only missing tracks and rescale absol
   assert.throws(() => planMidiMerge(source, destination, 10, false, 'overflow'), /10-track/);
   assert.equal(destination.tracks.length, 9);
   assert.equal(source.midiParts[0].notes[0].durationTicks, 960);
+});
+
+test('native GM instruments and controllers survive a binary export with globally compatible channels', () => {
+  const instruments = ['piano', 'bass', 'lead', 'pad', 'drum'];
+  const tracks = instruments.map(instrument => ({ id: instrument, name: instrument, instrument,
+    volume: 1, pan: 0, effects: [], mute: false, solo: false, mutedBySolo: false }));
+  const project: Project = { version: 2, tracks, midiParts: tracks.map(t => ({
+    id: t.id, trackId: t.id, startTick: 0, durationTicks: 1920,
+    notes: [{ note: 60, velocity: 80, channel: 0, startTick: 0, durationTicks: 480 }],
+    controlChanges: [{ controller: 64, value: 127, channel: 0, tick: 0 }],
+  })) };
+  const bytes = exportProjectToMidiFile(project);
+  assert.deepEqual(importMidiFileToProject(bytes).tracks.map(t => t.instrument), instruments);
+  const smf = parseSmfFromBinary(bytes);
+  const state = new Map<number, number>();
+  const channels: number[] = [];
+  const expected = [0, 33, 80, 89];
+  for (const [index, track] of smf.tracks.slice(1).entries()) {
+    const on = track.events.findIndex(e => e.type === 'NoteOn');
+    const pc = track.events.findIndex(e => e.type === 'ProgramChange');
+    const ch = track.events[on].channel!;
+    if (index < 4) {
+      assert.ok(pc >= 0 && pc < on);
+      assert.equal(track.events[pc].deltaTime, 0);
+      state.set(ch, track.events[pc].program!);
+    } else assert.equal(ch, 9);
+    assert.ok(track.events.filter(e => e.channel !== undefined).every(e => e.channel === ch));
+    channels.push(ch);
+  }
+  assert.deepEqual(channels.slice(0, 4).map(ch => state.get(ch)), expected);
+  assert.equal(new Set(channels).size, 5);
+  project.midiParts[0].notes.push({ note: 38, velocity: 90, channel: 9, startTick: 960, durationTicks: 240 });
+  const ranged = parseSmfFromBinary(exportProjectToMidiFile(project, 960, 1200));
+  assert.equal(ranged.tracks[1].events.find(e => e.type === 'NoteOn')?.channel, 9);
+  const crowded: Project = { ...project, tracks: tracks.slice(0, 2), midiParts: [
+    { ...project.midiParts[0], notes: [], controlChanges: Array.from({ length: 16 }, (_, channel) =>
+      ({ tick: 0, channel, controller: 64, value: 0 })).filter(cc => cc.channel !== 9) },
+    project.midiParts[1],
+  ] };
+  const warn = console.warn;
+  const warnings: string[] = [];
+  console.warn = message => warnings.push(String(message));
+  try {
+    const fallback = parseSmfFromBinary(exportProjectToMidiFile(crowded));
+    assert.equal(fallback.tracks[2].events.find(e => e.type === 'NoteOn')?.channel, 0);
+    assert.equal(warnings.length, 1);
+  } finally { console.warn = warn; }
 });
 
 test('MIDI lane numbers count created lanes, including named tracks, but not the conductor', () => {

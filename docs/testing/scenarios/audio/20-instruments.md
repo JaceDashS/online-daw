@@ -43,7 +43,13 @@
 
 - Input: A format-1 timing conductor, a channel-10 percussion track, and melodic tracks using programs 33, 83 and 94.
 - Steps: Import the file and inspect playable lanes.
-- Result: Timing survives without a conductor lane. The instruments are drum, bass, lead and pad. Mixed drums/melody stay in one lane using piano; MIDI channels remain intact. Raw program events are read on import; exporting project instrument presets as GM programs is not supported.
+- Result: Timing survives without a conductor lane. The instruments are drum, bass, lead and pad. Mixed drums/melody stay in one lane using piano; MIDI channels remain intact.
+
+## General MIDI export
+
+- Input: Five instrument lanes whose notes all request the same MIDI channel.
+- Steps: Export MIDI and inspect channel state at the first simultaneous note.
+- Result: Native melodic programs are initialized independently before their notes; drums and their controllers use channel 10 (zero-based 9). Re-import reproduces all five native sounds.
 ## Post-FX track mute and solo
 
 - Input: Two pads holding long notes; another hit on each track already in lookahead.
