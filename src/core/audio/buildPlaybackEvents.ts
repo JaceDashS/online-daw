@@ -18,6 +18,10 @@ import { clipNoteTicks } from '../../domain/timing/clipNoteTicks';
 
 const SUSTAIN_CONTROLLER = 64; // CC64 = Sustain Pedal
 
+export function isTrackAudible(track: Track, hasSolo: boolean): boolean {
+  return hasSolo ? track.solo : !track.mute && !track.mutedBySolo;
+}
+
 type SustainEvent = { tick: number; isOn: boolean; nextOff: number | null };
 
 function getSustainKey(trackId: string, channel: number | undefined): string {
@@ -51,8 +55,7 @@ function getPerfNow(): number {
 export function buildPlaybackEvents(project: Project): NoteEvent[] {
   const startPerf = getPerfNow();
   const trackById = new Map(project.tracks.map((track) => [track.id, track]));
-  const soloTracks = project.tracks.filter((track) => track.solo);
-  const hasSolo = soloTracks.length > 0;
+  const hasSolo = project.tracks.some(track => track.solo);
   const events: NoteEvent[] = [];
   let noteCount = 0;
 
@@ -92,10 +95,7 @@ export function buildPlaybackEvents(project: Project): NoteEvent[] {
     if (!track) {
       continue;
     }
-    if (hasSolo && !track.solo) {
-      continue;
-    }
-    if (!hasSolo && (track.mute || track.mutedBySolo)) {
+    if (!isTrackAudible(track, hasSolo)) {
       continue;
     }
     if (!isPlayableInstrument(track.instrument)) {

@@ -112,6 +112,7 @@ import {
 } from './playbackTimeline';
 
 type TrackAudioNodes = {
+  gate: GainNode;
   gain: GainNode;
   panner: StereoPannerNode;
   leftAnalyser: AnalyserNode;
@@ -149,6 +150,7 @@ export class AudioEngine {
   private masterLeftMeterData: Float32Array<ArrayBuffer> | null = null;
   private masterRightMeterData: Float32Array<ArrayBuffer> | null = null;
   private trackNodes = new Map<string, TrackAudioNodes>();
+  private gatedTracks = new Set<string>();
   private sampleBuffers = new Map<string, AudioBuffer>();
   private pendingSampleBuffers = new Map<string, Promise<AudioBuffer | null>>();
   private pianoKeyMap: Map<number, PianoKeySample> | null = null;
@@ -468,16 +470,20 @@ export class AudioEngine {
     const effectChainOutput = effectChain.getOutput();
     
     // Connect effect chain output to splitter for metering (트랙 레벨 미터링)
-    effectChainOutput.connect(splitter);
+    const gate = this.context.createGain();
+    gate.gain.value = this.gatedTracks.has(trackId) ? 0 : 1;
+    effectChainOutput.connect(gate);
+    gate.connect(splitter);
     splitter.connect(leftAnalyser, 0, 0); // Left channel to left analyser
     splitter.connect(rightAnalyser, 1, 0); // Right channel to right analyser
     
     // Connect effect chain output to master effect chain input (마스터 이펙트 적용 후 master gain으로)
     // 트랙 -> masterEffectChain -> masterGain -> destination
     // masterEffectChain은 getOrCreateTrackNodes 시작 부분에서 null 체크를 했으므로 여기서는 항상 존재함
-    effectChainOutput.connect(this.masterEffectChain!.getInput());
+    gate.connect(this.masterEffectChain.getInput());
 
     const nodes: TrackAudioNodes = { 
+      gate,
       gain: trackGain,
       panner: trackPanner,
       leftAnalyser, 
@@ -489,6 +495,15 @@ export class AudioEngine {
     };
     this.trackNodes.set(trackId, nodes);
     return nodes;
+  }
+
+  /** Gate after track effects, before both the master bus and the track meters. */
+  setTrackGate(trackId: string, open: boolean): void {
+    if (this.gatedTracks.has(trackId) === !open) return;
+    if (open) this.gatedTracks.delete(trackId);
+    else this.gatedTracks.add(trackId);
+    const gate = this.trackNodes.get(trackId)?.gate;
+    if (gate && this.context) gate.gain.setTargetAtTime(open ? 1 : 0, this.context.currentTime, 0.005);
   }
 
   /**
@@ -1193,6 +1208,7 @@ export class AudioEngine {
     for (const trackNodes of this.trackNodes.values()) {
       try {
         trackNodes.gain.disconnect();
+        trackNodes.gate.disconnect();
         trackNodes.panner.disconnect();
         trackNodes.leftAnalyser.disconnect();
         trackNodes.rightAnalyser.disconnect();
@@ -1206,6 +1222,7 @@ export class AudioEngine {
       }
     }
     this.trackNodes.clear();
+    this.gatedTracks.clear();
 
     // 3. 마스터 노드 disconnect
     if (this.masterEffectChain) {

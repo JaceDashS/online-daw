@@ -149,6 +149,39 @@ function createHarness(): Harness {
 
 const startedCount = (sources: FakeSource[]) => sources.filter((source) => source.started).length;
 
+test('a track created muted routes its post-FX gate to the meter and master', async () => {
+  const engine = new AudioEngine();
+  const makeNode = () => {
+    const outputs: unknown[] = [];
+    const targets: number[] = [];
+    return {
+      outputs, targets, pan: fakeParam(),
+      gain: { ...fakeParam(), setTargetAtTime(value: number) { targets.push(value); } },
+      connect(destination: unknown) { outputs.push(destination); }, disconnect() {},
+    };
+  };
+  const bus = makeNode();
+  Object.assign(engine, {
+    context: { currentTime: 1, createGain: makeNode, createStereoPanner: makeNode,
+      createChannelSplitter: makeNode, createAnalyser: makeNode },
+    masterGain: makeNode(), masterEffectChain: { getInput: () => bus },
+  });
+  engine.setTrackGate('t', false);
+  engine.updateTrackVolume('t', 0.7);
+  type Node = ReturnType<typeof makeNode>;
+  const { trackNodes } = engine as unknown as { trackNodes: Map<string, {
+    gate: Node; splitter: Node; gain: Node; effectChain: { getOutput(): Node };
+  }> };
+  const nodes = trackNodes.get('t')!;
+  assert.deepEqual(nodes.effectChain.getOutput().outputs, [nodes.gate]);
+  assert.deepEqual(nodes.gate.outputs, [nodes.splitter, bus]);
+  assert.equal(nodes.gate.gain.value, 0);
+  engine.setTrackGate('t', true);
+  engine.setTrackGate('t', true);
+  assert.deepEqual(nodes.gate.targets, [1]);
+  assert.equal(nodes.gain.gain.value, 0.7);
+});
+
 test('cold preview released before decode never starts a voice', async () => {
   const { engine, sources, nextDecode } = createHarness();
   const preview = engine.previewNote(60);

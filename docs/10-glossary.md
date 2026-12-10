@@ -66,3 +66,6 @@
 ## Compiled Tempo Map
 
 - Definition: Immutable tick and elapsed-time segment starts with per-segment rates, derived from tempo event values and PPQN for repeated playback/editor lookups.
+## Track Gate
+
+- Definition: A post-effect gain node that controls a track's audibility without changing its fader or stopping unrelated voices. Both the track meters and the master bus follow it.

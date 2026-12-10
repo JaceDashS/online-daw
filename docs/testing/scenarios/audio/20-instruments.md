@@ -44,3 +44,8 @@
 - Input: A format-1 timing conductor, a channel-10 percussion track, and melodic tracks using programs 33, 83 and 94.
 - Steps: Import the file and inspect playable lanes.
 - Result: Timing survives without a conductor lane. The instruments are drum, bass, lead and pad. Mixed drums/melody stay in one lane using piano; MIDI channels remain intact. Raw program events are read on import; exporting project instrument presets as GM programs is not supported.
+## Post-FX track mute and solo
+
+- Input: Two pads holding long notes; another hit on each track already in lookahead.
+- Steps: Mute one track, briefly solo the other, then restore both before the envelopes end.
+- Result: Track meters and master receive the gated, post-effect signal. Ringing voices keep their timeline positions and may return on unmute; pending hits are reconciled without restarting transport or the click track.

@@ -5,7 +5,7 @@ import { getBpm, getTimeSignature } from '../../utils/midiTickUtils';
 import type { Project } from '../../types/project';
 import type { AudioEngine } from './AudioEngine';
 import { playbackAudioEngine } from './playbackAudioEngine';
-import { buildPlaybackEvents, type NoteEvent } from './buildPlaybackEvents';
+import { buildPlaybackEvents, isTrackAudible, type NoteEvent } from './buildPlaybackEvents';
 import { getScheduleLogEnabled } from '../../utils/debugLogToggles';
 import { enqueueDebugLog } from '../../utils/debugLogger';
 import { Metronome } from './Metronome';
@@ -220,7 +220,8 @@ export class PlaybackController {
       if (event.changes.mute !== undefined || 
           event.changes.solo !== undefined || 
           event.changes.mutedBySolo !== undefined) {
-        this.handleMuteSoloChange();
+        if (this.isPlaying) this.queueEventRefresh();
+        else this.updateTrackGates(getProject());
       }
       
       // 볼륨/패닝 변경 시 즉시 업데이트
@@ -278,6 +279,7 @@ export class PlaybackController {
   }
 
   private applyProjectSettings(project: Project): void {
+    this.updateTrackGates(project);
       // BPM과 time signature 업데이트
       const bpm = getBpm(project);
       const timeSignature = getTimeSignature(project);
@@ -304,19 +306,9 @@ export class PlaybackController {
   /**
    * mute/solo 변경 시 즉시 재스케줄링
    */
-  private handleMuteSoloChange(): void {
-    if (!this.isPlaying || !this.projectSnapshot) {
-      return;
-    }
-
-    // 현재 재생 중인 오디오 중지
-    this.engine.stopAll();
-    
-    // 현재 재생 시간에서 다시 스케줄링
-    const playbackTime = this.getCurrentTimelineTime();
-    if (Number.isFinite(playbackTime)) {
-      this.resetSchedule(playbackTime);
-    }
+  private updateTrackGates(project: Project): void {
+    const hasSolo = project.tracks.some(track => track.solo);
+    for (const track of project.tracks) this.engine.setTrackGate(track.id, isTrackAudible(track, hasSolo));
   }
 
   /**
@@ -367,6 +359,7 @@ export class PlaybackController {
     }
     // A project replacement during decoding also changes tempo and mixer settings.
     const currentProject = this.projectSnapshot ?? project;
+    this.updateTrackGates(currentProject);
 
     // BPM과 time signature 설정
     const bpm = getBpm(currentProject);
@@ -471,6 +464,7 @@ export class PlaybackController {
     // Full schedule replacement: retries pending from the previous schedule must not fire.
     // Voices that already play are left alone (stopAll is the caller's choice).
     this.engine.invalidatePendingSampleRetries();
+    this.updateTrackGates(this.projectSnapshot);
     this.futureVoices = [];
     this.eventsDirty = false;
     this.projectReplaced = false;
@@ -530,6 +524,7 @@ export class PlaybackController {
       return;
     }
     this.eventsDirty = false;
+    this.updateTrackGates(this.projectSnapshot);
     this.events = buildPlaybackEvents(this.projectSnapshot);
     this.eventIndex = this.findStartIndex(this.events, this.scheduledUntil);
     this.reconcileFutureVoices(this.playbackAnchor);

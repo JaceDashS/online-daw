@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import '../../src/core/audio/playbackAudioEngine';
 import { playbackController as controller } from '../../src/core/audio/PlaybackController';
-import { addNoteToMidiPart, getProject, removeNoteFromMidiPart, setProject, updateBpm } from '../../src/store/projectStore';
+import { addNoteToMidiPart, getProject, removeNoteFromMidiPart, setProject, updateBpm, updateTrack } from '../../src/store/projectStore';
 import type { Project } from '../../src/types/project';
 
 // Exercise the public transport methods without a real-time clock or a browser.
@@ -110,3 +110,39 @@ assert.equal(pitches.length, scheduledBeforeReplacement, 'empty project does not
 assert.equal(stopCount, stopsBeforeReplacement + 1, 'replacement stops the engine just once');
 controller.stop();
 console.log('PASS live tail edits, tempo change and project replacement during prefetch');
+
+const band = structuredClone(project);
+band.tracks.push({ ...band.tracks[0], id: 'other', mute: true });
+band.midiParts = band.tracks.map((track, i) => ({
+  id: `part-${i}`, trackId: track.id, startTick: 0, durationTicks: 4800,
+  notes: [0, 480].map((startTick, j) => ({ note: 40 + i * 10 + j, velocity: 80, startTick, durationTicks: 1920 })),
+}));
+const gates = new Map<string, boolean>();
+Object.assign(engine, { setTrackGate: (id: string, open: boolean) => gates.set(id, open) });
+setProject(band, true);
+pitches.length = 0;
+cancelled.length = 0;
+currentTime = 0;
+const begin = controller.start(0, band);
+await Promise.resolve();
+finishPrefetch();
+await begin;
+assert.equal(gates.get('other'), false);
+assert.deepEqual(pitches, [40, 41]);
+const priorStops = stopCount;
+const timer = tick;
+currentTime = 0.2; // 40 is ringing; the two .5-second onsets are inside the lookahead.
+updateTrack('other', { mute: false, solo: true });
+await Promise.resolve();
+assert.deepEqual([...gates.values()], [false, true]);
+assert.deepEqual(cancelled, [41]);
+assert.deepEqual(pitches, [40, 41, 51]);
+updateTrack('other', { solo: false, mute: true });
+await Promise.resolve();
+assert.deepEqual([...gates.values()], [true, false]);
+assert.deepEqual(cancelled, [41, 51]);
+assert.deepEqual(pitches, [40, 41, 51, 41]); // No retrigger of ringing 40 or past 50.
+assert.equal(stopCount, priorStops);
+assert.equal(tick, timer);
+controller.stop();
+console.log('PASS track gates preserve ringing voices and reconcile future solo/mute onsets');
