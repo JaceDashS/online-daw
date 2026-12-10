@@ -421,6 +421,35 @@ test('live track add, property edits and removal reach peers without sharing aud
   }
 });
 
+test('buffered clip operations respect removal, updates, missing parents and duplicates', () => {
+  for (const host of [true, false]) {
+    setProject(createTestProject(), true);
+    const peer = createMockCollaborationManager({ clientId: 'self', isHost: host });
+    const manager = new SyncManager(peer.manager);
+    let sequence = 0;
+    const receive = (type: RemoteChange['type'], target: string, value: unknown) => {
+      const id = String(++sequence);
+      const message: ChangeMessage = { protocolVersion: 3, type: 'change', id, from: 'other', timestamp: sequence,
+        data: { change: { type, ...(type.startsWith('track') ? { trackId: target } : { partId: target }),
+          value, timestamp: sequence, clientId: 'other' } } };
+      peer.p2pCallbacks[0](message);
+      peer.p2pCallbacks[0](message);
+    };
+    const add = (id: string, trackId: string) => receive('midi-part', id,
+      { action: 'add', part: { id, trackId, startTick: 0, durationTicks: 100, notes: [] } });
+    add('removed', 'parent');
+    receive('midi-part', 'removed', { action: 'remove' });
+    add('kept', 'parent');
+    receive('midi-part', 'kept', { action: 'move', newStartTick: 99 });
+    receive('track-add', 'parent', createTrack('parent'));
+    add('orphan', 'gone');
+    receive('track-remove', 'gone', null);
+    receive('track-add', 'gone', createTrack('gone'));
+    assert.deepEqual(getProject().midiParts.filter(p => p.id !== 'part-1').map(p => [p.id, p.startTick]), [['kept', 99]]);
+    manager.disconnect();
+  }
+});
+
 test('remote track overflow is accepted and host order converges after concurrent append', () => {
   const base = createTestProject();
   base.tracks = Array.from({ length: 10 }, (_, i) => createTrack(`t${i}`));

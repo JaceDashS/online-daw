@@ -51,3 +51,9 @@
 - Input: Host pan has a trailing update and volume has a separate timer.
 - Steps: Accept a newer guest pan and advance time past both timers.
 - Result: Pan stays at the guest value across peers and volume still sends its trailing update.
+
+## Missing parent track
+
+- Input: Two clips arrive before their parent track.
+- Steps: Remove the first, move the second, then add the track.
+- Result: Only the second clip appears, at its updated position. Duplicate envelopes do not apply twice.

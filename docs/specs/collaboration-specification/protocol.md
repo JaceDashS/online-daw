@@ -150,3 +150,5 @@ Split, merge and note history emit one ordered splice batch. Each splice describ
 The guest advertises its protocol in a state request on each connection. The host replies once per request and places the snapshot before subsequent changes. Version 3 can split UTF-8 JSON bytes into ordered base64 frames sized for the negotiated SCTP maximum including headers. An absent or zero maximum uses 64 KiB. Reassembly allows one transfer per channel, up to 64 MiB and 65,536 frames, with a 30-second timeout. The receiver requests a fresh baseline if assembly fails. Oversized legacy transfers produce an update notice.
 
 Mixer changes retain the winning write per property. Larger timestamps win, then lexicographically larger client IDs on a tie. Accepting a remote winner cancels an older trailing send on that property. Host corrections receive a fresh envelope identity.
+
+When a clip add arrives before its track, retain that clip’s subsequent operations in delivery order. Removing the pending clip cancels its queue. Removing its track discards pending children. After 1,024 waiting operations use an authoritative baseline to reconcile.
