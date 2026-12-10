@@ -134,3 +134,4 @@ interface TransportMessage extends P2PMessage {
 - 마스터 동기화는 pan/effect만 적용되며, master volume은 프로토콜에서 제외되어 각 클라이언트에 로컬로 유지됩니다.
 
 ---
+`midi-part/trimStart` carries `newStartTick` and `newDurationTicks`. Unlike a move, it keeps current note and controller positions fixed in absolute project ticks, including on history replay.

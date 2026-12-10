@@ -16,13 +16,13 @@ import type { P2PMessage, RemoteChange, InitialStateMessage, ChangeMessage } fro
 import { getP2PMessageIdentity } from './messageIdentity';
 import { generateUUID } from './utils/uuid';
 import type { MidiNote, MidiPart, Project } from '../../types/project';
-import { addMidiPart, removeMidiPart, updateMidiPart, findMidiPart } from '../../store/midiPartActions';
+import { addMidiPart, removeMidiPart, updateMidiPart, findMidiPart, trimMidiPartStart } from '../../store/midiPartActions';
 import { addNoteToMidiPart, updateNoteInMidiPart, removeNoteFromMidiPart, addMultipleNotesToMidiPart, removeMultipleNotesFromMidiPart } from '../../store/actions/noteActions';
 
 type SerializableValue = string | number | boolean | null | SerializableValue[] | { [key: string]: SerializableValue };
 type SerializableRecord = { [key: string]: SerializableValue };
 type MidiPartChangeValue = {
-  action: 'add' | 'remove' | 'update' | 'move' | 'resize';
+  action: 'add' | 'remove' | 'update' | 'move' | 'resize' | 'trimStart';
   part?: MidiPart;
   changes?: Partial<MidiPart>;
   newStartTick?: number;
@@ -534,6 +534,11 @@ export class SyncManager {
               }
               break;
 
+            case 'trimStart':
+              if (change.partId && value.newStartTick !== undefined && value.newDurationTicks !== undefined) {
+                trimMidiPartStart(change.partId, value.newStartTick, value.newDurationTicks, true);
+              }
+              break;
             case 'resize':
               // 파트 리사이즈
               if (change.partId && value.newDurationTicks !== undefined) {
@@ -890,6 +895,9 @@ export class SyncManager {
           clientId: this.clientId
         };
 
+      case 'trimStart':
+        return { type: 'midi-part', partId: event.partId, value: { action: 'trimStart', newStartTick: event.newStartTick,
+          newDurationTicks: event.newDurationTicks }, timestamp, clientId: this.clientId };
       case 'resize':
         return {
           type: 'midi-part',

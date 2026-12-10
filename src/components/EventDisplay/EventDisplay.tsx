@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { addMidiPart, updateMidiPart, updateMultipleMidiParts, splitMidiPart, cloneMultipleMidiParts, mergeMidiParts, preparePartLevelHistoryEntries, addPartLevelHistoryEntry, setFlushPendingHistoryCallback } from '../../store/projectStore';
+import { addMidiPart, updateMidiPart, trimMidiPartStart, updateMultipleMidiParts, splitMidiPart, cloneMultipleMidiParts, mergeMidiParts, preparePartLevelHistoryEntries, addPartLevelHistoryEntry, setFlushPendingHistoryCallback } from '../../store/projectStore';
 import { getHistoryGeneration } from '../../store/history/partHistory';
 import { selectProject } from '../../store/selectors';
 import { useEventDisplayData } from '../../hooks/useEventDisplayData';
@@ -26,8 +26,7 @@ import {
   calculateMarqueeSelectedPartIds,
   calculateSelectionRectangle,
   calculateSplitPreviewX,
-  calculateSplitMeasure,
-  rebasePartNotesToStartTick
+  calculateSplitMeasure
 } from './EventDisplayCalculations';
 import { canOpenPartEditor, createPartDragResetState, getPartClickSelectionMode } from './EventDisplayLogic';
 
@@ -1317,15 +1316,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
               durationTicks: resizePreview.durationTicks
             });
           } else {
-            updateMidiPart(resizePartId, {
-              startTick: resizePreview.startTick,
-              durationTicks: resizePreview.durationTicks,
-              notes: rebasePartNotesToStartTick(
-                part.notes,
-                part.startTick,
-                resizePreview.startTick
-              ),
-            });
+            trimMidiPartStart(resizePartId, resizePreview.startTick, resizePreview.durationTicks);
           }
         }
         

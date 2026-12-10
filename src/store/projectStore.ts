@@ -26,7 +26,7 @@ import {
 import { 
   getPpqn as getPpqnFromTiming
 } from '../domain/timing/timingUtils';
-import { addMidiPart, removeMidiPart, updateMidiPart, updateMultipleMidiParts } from './midiPartActions';
+import { addMidiPart, removeMidiPart, updateMidiPart, updateMultipleMidiParts, trimMidiPartStart } from './midiPartActions';
 import { getProject } from './projectState';
 import { notifyProjectChange } from './projectEvents';
 
@@ -202,6 +202,7 @@ export {
   findMidiPart,
   removeMultipleMidiParts,
   updateMultipleMidiParts,
+  trimMidiPartStart,
   preparePartLevelHistoryEntries,
   splitMidiPart,
   mergeMidiParts,
@@ -529,6 +530,11 @@ function restorePart(snapshot: MidiPart): void {
 export const undoMidiPartLevel = (): void => {
   undoPartLevel((action) => {
     switch (action.type) {
+    case 'trimStart': {
+      const part = getProject().midiParts.find(p => p.id === action.partId);
+      if (part) trimMidiPartStart(part.id, part.startTick + action.delta, part.durationTicks - action.durationDelta, true);
+      break;
+    }
     case 'addPart':
       // 파트 추가의 undo는 파트 삭제
       removeMidiPart(action.part.id, true);
@@ -597,6 +603,11 @@ export const undoMidiPartLevel = (): void => {
 export const redoMidiPartLevel = (): void => {
   redoPartLevel((action) => {
     switch (action.type) {
+    case 'trimStart': {
+      const part = getProject().midiParts.find(p => p.id === action.partId);
+      if (part) trimMidiPartStart(part.id, part.startTick - action.delta, part.durationTicks + action.durationDelta, true);
+      break;
+    }
     case 'addPart': {
       // 파트 추가의 redo는 파트를 다시 추가 (action.part.historyIndex를 사용하여 노트 상태 복원)
       restorePart(action.part);

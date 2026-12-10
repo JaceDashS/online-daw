@@ -8,7 +8,7 @@
 import type { MidiPart, MidiNote, MidiControlChange } from '../types/project';
 import { getProject, addMidiPartToProject, removeMidiPartFromProject, removeMultipleMidiPartsFromProject, findMidiPartById, updateMidiPartInIndex } from './projectState';
 import { notifyProjectChange, notifyMidiPartChange } from './projectEvents';
-import { getMidiPartHistory, cloneHistory as cloneNoteHistory } from './history/noteHistory';
+import { getMidiPartHistory, cloneHistory as cloneNoteHistory, rebaseNoteHistory } from './history/noteHistory';
 import { addPartLevelHistoryEntry } from './history/partHistory';
 import { 
   getTimeSignature,
@@ -201,6 +201,23 @@ export const updateMidiPart = (partId: string, updates: Partial<MidiPart>, skipH
     notifyMidiPartChange({ type: 'update', partId, changes });
   }
 };
+
+export function trimMidiPartStart(partId: string, startTick: number, durationTicks: number, skipHistory = false): void {
+  const part = findMidiPartById(partId);
+  if (!part || !Number.isSafeInteger(startTick) || !Number.isSafeInteger(durationTicks) || durationTicks <= 0) return;
+  const delta = part.startTick - startTick;
+  if (!delta && durationTicks === part.durationTicks) return;
+  if (!skipHistory) addPartLevelHistoryEntry({ type: 'trimStart', partId, delta, durationDelta: durationTicks - part.durationTicks });
+  const previous = { ...part };
+  part.notes = part.notes.map(note => ({ ...note, startTick: note.startTick + delta }));
+  if (part.controlChanges) part.controlChanges = part.controlChanges.map(cc => ({ ...cc, tick: cc.tick + delta }));
+  part.startTick = startTick;
+  part.durationTicks = durationTicks;
+  rebaseNoteHistory(partId, delta);
+  updateMidiPartInIndex(partId, previous, part);
+  notifyProjectChange({ type: 'midiPart', partId });
+  notifyMidiPartChange({ type: 'trimStart', partId, newStartTick: startTick, newDurationTicks: durationTicks });
+}
 
 /**
  * 노트가 Tick 필드를 가지고 있는지 확인하고 보장하는 헬퍼 함수

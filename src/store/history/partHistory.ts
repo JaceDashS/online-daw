@@ -7,6 +7,7 @@ import type { MidiPart } from '../../types/project';
 
 // 이벤트 디스플레이 히스토리 액션 타입 (파트 추가, 삭제, 이동, 리사이즈, 스플릿, 머지, 복제 등. 노트 편집은 제외)
 export type MidiPartLevelAction =
+  | { type: 'trimStart'; partId: string; delta: number; durationDelta: number }
   | { type: 'addPart'; part: MidiPart }
   | { type: 'removePart'; part: MidiPart }
   | { type: 'removeMultipleParts'; parts: MidiPart[] }

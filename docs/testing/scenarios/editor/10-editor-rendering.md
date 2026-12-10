@@ -72,3 +72,8 @@
 - Input: Overlapping pedal ranges on MIDI channels 2 and 5, including a down event with no release.
 - Steps: Open the editor, move one range and undo.
 - Result: Opening does not edit the project. Edits retain raw channel and value; untouched ranges (including missing releases) stay intact. New ranges use the first existing pedal channel, or channel 0.
+## Left trim and independent editor undo
+
+- Input: A part starts at 480, with a note at absolute 720 and pedal at 680.
+- Steps: Trim to 600, edit the note, undo the trim, then undo the note edit.
+- Result: The trim preserves both absolute event positions; its undo preserves the intervening note edit until note undo restores tick 720.

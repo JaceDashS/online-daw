@@ -18,6 +18,7 @@ export type TrackChangeEvent = {
  * Publisher-Subscriber 패턴을 사용하여 미디파트 변경을 구독자에게 알립니다.
  */
 export type MidiPartChangeEvent = 
+  | { type: 'trimStart'; partId: string; newStartTick: number; newDurationTicks: number }
   | { type: 'add'; part: MidiPart }
   | { type: 'remove'; partId: string }
   | { type: 'update'; partId: string; changes: Partial<MidiPart> }

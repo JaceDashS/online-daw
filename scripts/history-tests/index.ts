@@ -30,6 +30,7 @@ import {
   undoMidiPart,
   updateMidiPart,
   updateMultipleMidiParts,
+  trimMidiPartStart,
 } from '../../src/store/projectStore';
 
 import { resetAllHistoriesForTests } from '../../src/store/history/history';
@@ -173,6 +174,24 @@ test('single and batch replay maintain both ownership indexes and explicit pedal
     assert.equal(findMidiPartsByTrackId('track-1').length, 0);
     undoMidiPartLevel();
   }
+});
+
+test('trim and independent note history keep absolute note and CC positions', () => {
+  resetState();
+  addMidiPart({ id: 'p', trackId: 'track-1', startTick: 480, durationTicks: 1440,
+    notes: [{ note: 60, velocity: 80, startTick: 240, durationTicks: 480 }],
+    controlChanges: [{ tick: 200, controller: 64, value: 127, channel: 2 }] }, true);
+  trimMidiPartStart('p', 600, 1320);
+  const part = findMidiPart('p')!;
+  const absolute = () => [part.startTick + part.notes[0].startTick, part.startTick + part.controlChanges![0].tick];
+  assert.deepEqual(absolute(), [720, 680]);
+  updateNoteInMidiPart('p', 0, { startTick: 150 });
+  undoMidiPartLevel();
+  assert.deepEqual(absolute(), [750, 680]);
+  undoMidiPart('p');
+  assert.deepEqual(absolute(), [720, 680]);
+  redoMidiPartLevel();
+  assert.deepEqual(absolute(), [720, 680]);
 });
 
 test('splitPart undo/redo keeps original notes', () => {
