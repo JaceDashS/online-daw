@@ -1,10 +1,10 @@
-import React,{ useState,useRef,useEffect,useCallback,useMemo } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import styles from './MidiEditor.module.css';
-import { subscribeToProjectChanges,getMidiPartNotes } from '../../store/projectStore';
-import { getProject,findMidiPartById } from '../../store/projectState';
+import { subscribeToProjectChanges, getMidiPartNotes } from '../../store/projectStore';
+import { getProject, findMidiPartById } from '../../store/projectState';
 import { updateNoteInMidiPart } from '../../store/actions/noteActions';
 // getRenderableNoteRange는 Tick 기반으로 직접 계산하므로 제거 (SMF 표준 정합)
-import { useUIState,isSplitMode } from '../../store/uiStore';
+import { useUIState, isSplitMode } from '../../store/uiStore';
 import { useCursorModeKeyboard } from '../../hooks/useCursorModeKeyboard';
 import { useNoteSelection } from '../../hooks/useNoteSelection';
 import { useNoteDrag } from '../../hooks/useNoteDrag';
@@ -29,11 +29,11 @@ import { PlaybackPlayhead } from './PlaybackPlayhead';
 import { AudioEngine } from '../../core/audio/AudioEngine';
 import type { MidiEditorProps } from './MidiEditorTypes';
 import {
-clampPianoPitch,
-noteNameToMidiNote,
-getVelocityColor,
-getVelocityBorderColor,
-calculateLanePositions as calculateLanePositionsPure
+  clampPianoPitch,
+  noteNameToMidiNote,
+  getVelocityColor,
+  getVelocityBorderColor,
+  calculateLanePositions as calculateLanePositionsPure
 } from './MidiEditorCalculations';
 
 const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSignature, pixelsPerSecond: initialPixelsPerSecond }) => {
@@ -417,7 +417,9 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
   // Step 7.9.4: ???? ?? ?? useEffect? useSustainPedal ? ??? ???
   // 파트의 글로벌 시작 시간 계산 (마디 기준 퀀타이즈용)
   const partStartTime = mapper.partStartSeconds;
-  const editorBeats = useMemo(() => mapper.beatsThrough(part?.durationTicks ?? 0), [mapper, part?.durationTicks]);
+  const partDurationTicks = part?.durationTicks ?? 0;
+  const { beatsThrough } = mapper;
+  const editorBeats = useMemo(() => beatsThrough(partDurationTicks), [beatsThrough, partDurationTicks]);
   
   const {
     isDrawingSustain,
@@ -745,7 +747,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     partId,
     partNotes,
     setPartNotes,
-    bpm,
     timeSignature,
     pixelsPerSecond,
     initialPixelsPerSecond,
@@ -755,7 +756,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     cancelDrag,
     clearSelection,
     ui,
-    partStartTime,
   });
 
   // Step 7.9.3.2: 마우스 이동 핸들러를 훅으로 추출
@@ -769,7 +769,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     getTimeAndPitchFromMouse,
     partId,
     partNotes,
-    bpm,
     timeSignature,
     pixelsPerSecond,
     initialPixelsPerSecond,
@@ -786,7 +785,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     selectionRect,
     setSelectionRect,
     marqueeSelectionSourceRef,
-    partStartTime,
   });
 
   // 기존 마우스 이동 핸들러 코드 제거됨 (1100-1282줄)
@@ -829,14 +827,12 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     partId,
     partNotes,
     setPartNotes,
-    bpm,
     timeSignature,
     pixelsPerSecond,
     initialPixelsPerSecond,
     calculateLanePositions,
     clampPianoPitch,
     ui,
-    partStartTime,
   });
 
   // Step 7.9.3.4: 더블클릭 핸들러를 훅으로 추출

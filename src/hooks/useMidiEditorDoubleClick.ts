@@ -1,6 +1,6 @@
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useCallback } from 'react';
-import { getProject,getMidiPartNotes,addNoteToMidiPart } from '../store/projectStore';
+import { getProject, getMidiPartNotes, addNoteToMidiPart } from '../store/projectStore';
 import type { MidiNote } from '../types/project';
 import type { AudioEngine } from '../core/audio/AudioEngine';
 

@@ -1,6 +1,6 @@
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
-import { useState,useEffect,useCallback } from 'react';
-import { getProject,getMidiPartNotes,updateNoteInMidiPart } from '../store/projectStore';
+import { useState, useEffect, useCallback } from 'react';
+import { getProject, getMidiPartNotes, updateNoteInMidiPart } from '../store/projectStore';
 import { MIDI_CONSTANTS } from '../constants/midi';
 import type { MidiNote } from '../types/project';
 
@@ -84,7 +84,7 @@ export const useNoteResize = ({
     setResizeSide(null);
     setResizeStartPos(null);
     setResizePreview(null);
-  }, [mapper, partId, resizePreview, resizingNoteIndex, setPartNotes]);
+  }, [partId, resizePreview, resizingNoteIndex, setPartNotes]);
 
   // 전역 마우스 이벤트 리스너 (리사이즈용)
   useEffect(() => {

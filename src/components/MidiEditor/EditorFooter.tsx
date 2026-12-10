@@ -5,8 +5,8 @@ import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
 import type { MidiPart } from '../../types/project';
 import type { UIState } from '../../store/uiStore';
 import { isSplitMode } from '../../store/uiStore';
-import type { VisibleNote,SustainRange } from '../../hooks/useMidiEditorData';
-import { getVelocityColor,getVelocityBorderColor } from './MidiEditorCalculations';
+import type { VisibleNote, SustainRange } from '../../hooks/useMidiEditorData';
+import { getVelocityColor, getVelocityBorderColor } from './MidiEditorCalculations';
 
 /**
  * EditorFooter 컴포넌트 Props

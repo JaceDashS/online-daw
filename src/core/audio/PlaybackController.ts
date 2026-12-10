@@ -510,10 +510,6 @@ export class PlaybackController {
     }
   }
 
-  /**
-   * 앞으로의 이벤트를 미리 스케줄링합니다 (Lookahead)
-   * SCHEDULE_LOOKAHEAD_SECONDS만큼 앞서서 스케줄링하여 지연을 방지합니다
-   */
   private queueEventRefresh(): void {
     if (!this.isPlaying || !this.playbackAnchor || this.eventsDirty) return;
     this.eventsDirty = true;
@@ -570,6 +566,10 @@ export class PlaybackController {
     for (const event of additions) this.dispatchNote(event, now, anchor);
   }
 
+  /**
+   * 앞으로의 이벤트를 미리 스케줄링합니다 (Lookahead)
+   * SCHEDULE_LOOKAHEAD_SECONDS만큼 앞서서 스케줄링하여 지연을 방지합니다
+   */
   private scheduleLookahead(): void {
     this.refreshEditedEvents();
     const audioNow = this.engine.getCurrentTime();
@@ -715,13 +715,6 @@ export class PlaybackController {
   }
 
 
-  /**
-   * 재생 시간에 해당하는 이벤트 인덱스를 찾습니다 (이진 탐색)
-   * 
-   * @param events - 정렬된 이벤트 배열
-   * @param playbackTime - 찾을 재생 시간 (초)
-   * @returns 해당 시간 이후의 첫 번째 이벤트 인덱스
-   */
   private dispatchNote(event: NoteEvent, playbackTime: number, anchor: PlaybackAnchor): void {
     const { id: trackId, volume: trackVolume = 1, pan: trackPan = 0, instrument } = event.track;
     this.engine.updateTrackVolume(trackId, trackVolume);
@@ -740,6 +733,13 @@ export class PlaybackController {
     if (latenessMs < 0) this.futureVoices.push({ key: voiceKey(event), audioTime: audioStartTime, cancel });
   }
 
+  /**
+   * 재생 시간에 해당하는 이벤트 인덱스를 찾습니다 (이진 탐색)
+   *
+   * @param events - 정렬된 이벤트 배열
+   * @param playbackTime - 찾을 재생 시간 (초)
+   * @returns 해당 시간 이후의 첫 번째 이벤트 인덱스
+   */
   private findStartIndex(events: NoteEvent[], playbackTime: number): number {
     let low = 0;
     let high = events.length;

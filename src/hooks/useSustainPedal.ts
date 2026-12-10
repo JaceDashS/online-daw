@@ -1,6 +1,6 @@
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
-import { useState,useEffect,useCallback,useMemo,useRef } from 'react';
-import { getProject,updateMidiPart } from '../store/projectStore';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { getProject, updateMidiPart } from '../store/projectStore';
 
 /**
  * SustainRange 타입 정의
@@ -133,7 +133,7 @@ export const useSustainPedal = ({
       }
       return range;
     });
-  }, [mapper, sustainRanges, selectedSustainRange, sustainDragPreview, sustainResizePreview]);
+  }, [sustainRanges, selectedSustainRange, sustainDragPreview, sustainResizePreview]);
 
   const updateSustainControlChanges = useCallback((nextRanges: SustainRange[], nextSelectedIndices?: Set<number> | null) => {
     const project = getProject();
@@ -167,7 +167,7 @@ export const useSustainPedal = ({
     if (nextSelectedIndices !== undefined) {
       setSelectedSustainRange(nextSelectedIndices === null ? new Set() : nextSelectedIndices);
     }
-  }, [mapper, partId]);
+  }, [partId]);
 
   useEffect(() => {
     if (!isDrawingSustain && !isDraggingSustainRange && !isResizingSustainRange) {

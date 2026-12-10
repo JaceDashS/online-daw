@@ -1,6 +1,6 @@
 import type { EditorBeat, PartTimeMapper } from '../../domain/timing/partTimeMapper';
-import React,{ useRef,useState,useEffect,useCallback,useMemo } from 'react';
-import { NoteLayer,type NoteLayerProps,type LanePosition } from './NoteLayer';
+import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
+import { NoteLayer, type NoteLayerProps, type LanePosition } from './NoteLayer';
 import styles from './MidiEditor.module.css';
 import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
 import { useUIState } from '../../store/uiStore';

@@ -1,6 +1,6 @@
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
-import { useCallback,useEffect } from 'react';
-import { getProject,getMidiPartNotes,addNoteToMidiPart,addMultipleNotesToMidiPart,updateNoteInMidiPart,getMidiPartHistory,mergeNotes } from '../store/projectStore';
+import { useCallback, useEffect } from 'react';
+import { getProject, getMidiPartNotes, addNoteToMidiPart, addMultipleNotesToMidiPart, updateNoteInMidiPart, getMidiPartHistory, mergeNotes } from '../store/projectStore';
 import { useUIState } from '../store/uiStore';
 import type { MidiNote } from '../types/project';
 import type { AudioEngine } from '../core/audio/AudioEngine';
@@ -62,7 +62,6 @@ export interface UseMidiEditorMouseUpProps {
   partId: string;
   partNotes: MidiNote[];
   setPartNotes: (notes: MidiNote[] | ((prev: MidiNote[]) => MidiNote[])) => void;
-  bpm: number;
   timeSignature: [number, number];
   pixelsPerSecond: number | null;
   initialPixelsPerSecond: number;
@@ -74,8 +73,6 @@ export interface UseMidiEditorMouseUpProps {
   // UI
   ui: UIStateType;
   
-  // Quantization
-  partStartTime: number;
 }
 
 /**
@@ -126,14 +123,12 @@ export const useMidiEditorMouseUp = ({
   partId,
   partNotes,
   setPartNotes,
-  bpm,
   timeSignature: _timeSignature,
   pixelsPerSecond,
   initialPixelsPerSecond,
   calculateLanePositions,
   clampPianoPitch,
   ui,
-  partStartTime,
 }: UseMidiEditorMouseUpProps): UseMidiEditorMouseUpReturn => {
   
   const handlePianoRollMouseUp = useCallback(() => {
@@ -587,7 +582,7 @@ export const useMidiEditorMouseUp = ({
         }, 100); // 100ms 지연으로 마키 선택 완료 직후 오버레이 클릭 시에도 보호
       }
     }
-  }, [mapper, isResizingNote, ui, selectedNotes, isDragging, handleDragMouseUp, dragStartNotes, dragOffset, partId, bpm, isCtrlPressedDuringDrag, clampPianoPitch, setPartNotes, audioEngineRef, lastPreviewedPitchesRef, cancelDrag, setDragOffset, setClickedNoteIndex, dragStartPitchRef, setHoveredNote, isDrawing, drawingNote, setIsDrawing, setDrawingNote, isSelecting, selectionRect, pianoRollRef, velocityGraphAreaRef, velocityTabSelection, sustainRanges, setSelectedSustainRange, calculateLanePositions, partNotes, pixelsPerSecond, initialPixelsPerSecond, setSelectedNotes, setIsSelecting, setSelectionRect, isCtrlPressedDuringMarqueeRef, marqueeSelectionSourceRef, partStartTime]);
+  }, [mapper, isResizingNote, ui, selectedNotes, isDragging, handleDragMouseUp, dragStartNotes, dragOffset, partId, isCtrlPressedDuringDrag, clampPianoPitch, setPartNotes, audioEngineRef, lastPreviewedPitchesRef, cancelDrag, setDragOffset, setClickedNoteIndex, dragStartPitchRef, setHoveredNote, isDrawing, drawingNote, setIsDrawing, setDrawingNote, isSelecting, selectionRect, pianoRollRef, velocityGraphAreaRef, velocityTabSelection, sustainRanges, setSelectedSustainRange, calculateLanePositions, partNotes, pixelsPerSecond, initialPixelsPerSecond, setSelectedNotes, setIsSelecting, setSelectionRect, isCtrlPressedDuringMarqueeRef, marqueeSelectionSourceRef]);
 
   useEffect(() => {
     if (!isSelecting || !selectionRect) return;

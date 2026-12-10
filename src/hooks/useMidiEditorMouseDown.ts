@@ -65,7 +65,6 @@ export interface UseMidiEditorMouseDownProps {
   partId: string;
   partNotes: MidiNote[];
   setPartNotes: (notes: MidiNote[] | ((prev: MidiNote[]) => MidiNote[])) => void;
-  bpm: number;
   timeSignature: [number, number];
   pixelsPerSecond: number | null;
   initialPixelsPerSecond: number;
@@ -81,7 +80,6 @@ export interface UseMidiEditorMouseDownProps {
   ui: UIStateType;
   
   // Quantization
-  partStartTime: number;
 }
 
 /**
@@ -133,7 +131,6 @@ export const useMidiEditorMouseDown = ({
   partId,
   partNotes,
   setPartNotes,
-  bpm,
   timeSignature: _timeSignature,
   pixelsPerSecond,
   initialPixelsPerSecond,
@@ -143,7 +140,6 @@ export const useMidiEditorMouseDown = ({
   cancelDrag,
   clearSelection,
   ui,
-  partStartTime,
 }: UseMidiEditorMouseDownProps): UseMidiEditorMouseDownReturn => {
   
   const handlePianoRollMouseDown = useCallback((e: React.MouseEvent) => {
@@ -479,7 +475,7 @@ export const useMidiEditorMouseDown = ({
       clearSelection(); // useNoteSelection 훅의 clearSelection 사용
     }
     cancelDrag(); // useNoteDrag 훅의 cancelDrag 사용
-  }, [mapper, calculateLanePositions, getTimeAndPitchFromMouse, pixelsPerSecond, initialPixelsPerSecond, clickedNoteIndex, selectedNotes, setSelectedNotes, partNotes, partId, bpm, ui, clearSelection, handleDragMouseDown, cancelDrag, measureRulerRef, pianoRollRef, setIsDrawing, setDrawingNote, setIsResizingNote, setResizingNoteIndex, setResizeSide, setResizeStartPos, setResizePreview, setPartNotes, setSplitPreviewX, setSplitPreviewNoteIndex, setClickedNoteIndex, audioEngineRef, setIsSelecting, setMarqueeSelectionStart, setSelectionRect, isCtrlPressedDuringMarqueeRef, marqueeSelectionSourceRef, partStartTime, setSelectedSustainRange]);
+  }, [mapper, calculateLanePositions, getTimeAndPitchFromMouse, pixelsPerSecond, initialPixelsPerSecond, clickedNoteIndex, selectedNotes, setSelectedNotes, partNotes, partId, ui, clearSelection, handleDragMouseDown, cancelDrag, measureRulerRef, pianoRollRef, setIsDrawing, setDrawingNote, setIsResizingNote, setResizingNoteIndex, setResizeSide, setResizeStartPos, setResizePreview, setPartNotes, setSplitPreviewX, setSplitPreviewNoteIndex, setClickedNoteIndex, audioEngineRef, setIsSelecting, setMarqueeSelectionStart, setSelectionRect, isCtrlPressedDuringMarqueeRef, marqueeSelectionSourceRef, setSelectedSustainRange]);
 
   return {
     handlePianoRollMouseDown,

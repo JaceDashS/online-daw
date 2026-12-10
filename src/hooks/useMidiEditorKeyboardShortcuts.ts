@@ -1,7 +1,7 @@
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useEffect } from 'react';
-import { getProject,getMidiPartNotes,removeMultipleNotesFromMidiPart,updateNoteInMidiPart,undoMidiPart,redoMidiPart,mergeNotes,addMultipleNotesToMidiPart } from '../store/projectStore';
-import { isSplitByKey3Mode,useUIState } from '../store/uiStore';
+import { getProject, getMidiPartNotes, removeMultipleNotesFromMidiPart, updateNoteInMidiPart, undoMidiPart, redoMidiPart, mergeNotes, addMultipleNotesToMidiPart } from '../store/projectStore';
+import { isSplitByKey3Mode, useUIState } from '../store/uiStore';
 import { getPpqn } from '../utils/midiTickUtils';
 import type { AudioEngine } from '../core/audio/AudioEngine';
 import type { MidiNote } from '../types/project';

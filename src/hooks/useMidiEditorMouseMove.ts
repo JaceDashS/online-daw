@@ -1,7 +1,7 @@
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
-import { useCallback,useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { getProject } from '../store/projectStore';
-import { isSplitMode,useUIState } from '../store/uiStore';
+import { isSplitMode, useUIState } from '../store/uiStore';
 import type { MidiNote } from '../types/project';
 
 type UIStateType = ReturnType<typeof useUIState>;
@@ -29,13 +29,11 @@ export interface UseMidiEditorMouseMoveProps {
   // Data
   partId: string;
   partNotes: MidiNote[];
-  bpm: number;
   timeSignature: [number, number];
   pixelsPerSecond: number | null;
   initialPixelsPerSecond: number;
   
   // Quantization
-  partStartTime: number;
   
   // States - Split
   setSplitPreviewX: (value: number | null) => void;
@@ -80,7 +78,6 @@ export const useMidiEditorMouseMove = ({
   getTimeAndPitchFromMouse,
   partId,
   partNotes,
-  bpm,
   timeSignature: _timeSignature,
   pixelsPerSecond,
   initialPixelsPerSecond,
@@ -97,7 +94,6 @@ export const useMidiEditorMouseMove = ({
   selectionRect,
   setSelectionRect,
   marqueeSelectionSourceRef,
-  partStartTime,
 }: UseMidiEditorMouseMoveProps): UseMidiEditorMouseMoveReturn => {
   
   const handlePianoRollMouseMove = useCallback((e: React.MouseEvent) => {
@@ -273,7 +269,7 @@ export const useMidiEditorMouseMove = ({
         endY: y,
       });
     }
-  }, [mapper, pianoRollRef, handleDragMouseMove, isDragging, ui, calculateLanePositions, getTimeAndPitchFromMouse, partId, partNotes, bpm, pixelsPerSecond, initialPixelsPerSecond, setSplitPreviewX, setSplitPreviewNoteIndex, isResizingNote, selectedNotes, setHoveredResizeHandle, isDrawing, drawingNote, setDrawingNote, setHoveredNote, isSelecting, selectionRect, setSelectionRect, partStartTime]);
+  }, [mapper, pianoRollRef, handleDragMouseMove, isDragging, ui, calculateLanePositions, getTimeAndPitchFromMouse, partId, partNotes, pixelsPerSecond, initialPixelsPerSecond, setSplitPreviewX, setSplitPreviewNoteIndex, isResizingNote, selectedNotes, setHoveredResizeHandle, isDrawing, drawingNote, setDrawingNote, setHoveredNote, isSelecting, selectionRect, setSelectionRect]);
 
   useEffect(() => {
     if (!isSelecting || !selectionRect) return;
