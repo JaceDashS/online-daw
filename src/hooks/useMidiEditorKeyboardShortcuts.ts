@@ -451,6 +451,7 @@ export const useMidiEditorKeyboardShortcuts = ({
             const newEndTick = Math.max(newStartTick, mapper.snapTick(range.endTick));
             
             return {
+              ...range,
               startTick: newStartTick,
               endTick: newEndTick,
             };

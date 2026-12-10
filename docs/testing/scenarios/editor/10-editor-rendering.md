@@ -67,3 +67,8 @@
 - Input: A clip on track A moved to B in a single or batch edit.
 - Steps: Undo, inspect both tracks, then redo.
 - Result: Only the current owner lists the clip. Pedal changes undo independently of note contents.
+## Combined sustain lane
+
+- Input: Overlapping pedal ranges on MIDI channels 2 and 5, including a down event with no release.
+- Steps: Open the editor, move one range and undo.
+- Result: Opening does not edit the project. Edits retain raw channel and value; untouched ranges (including missing releases) stay intact. New ranges use the first existing pedal channel, or channel 0.

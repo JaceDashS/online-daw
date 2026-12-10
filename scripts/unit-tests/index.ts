@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { exportProjectToMidiFile, exportProjectToSmf } from '../../src/core/midi/MidiExporter';
 import { importMidiFileToProject, parseSmfFromBinary } from '../../src/core/midi/MidiParser';
 import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
+import { readSustainRanges, editSustainRanges } from '../../src/domain/sustainRanges';
 import { planMidiMerge } from '../../src/core/midi/importPlan';
 import { Metronome } from '../../src/core/audio/Metronome';
 import { resolveSustainDrawEndTime } from '../../src/hooks/useSustainPedal';
@@ -636,6 +637,18 @@ test('exportProjectToSmf: same-tick NoteOff comes before NoteOn (same pitch retr
     .map(({ e }) => e.type);
 
   assert.deepEqual(at480, ['NoteOff', 'NoteOn']);
+});
+
+test('pedal lane projection and edits preserve raw overlapping channel events', () => {
+  const part: MidiPart = { id: 'p', trackId: 't', startTick: 0, durationTicks: 960, notes: [],
+    controlChanges: [[0, 2, 127], [120, 5, 90], [240, 2, 23]].map(([tick, channel, value]) => ({ controller: 64, tick, channel, value })) };
+  const ranges = readSustainRanges(part);
+  assert.deepEqual(ranges.map(r => [r.startTick, r.endTick]), [[0, 240], [120, 960]]);
+  assert.equal(editSustainRanges(part, ranges, ranges).changes, part.controlChanges);
+  const next = [{ ...ranges[0], startTick: 130 }, ranges[1], { startTick: 300, endTick: 350 }];
+  const edited = editSustainRanges(part, ranges, next, new Set([0]));
+  assert.deepEqual(edited.changes.map(e => [e.tick, e.channel, e.value]), [[130,2,127],[120,5,90],[240,2,23],[300,2,100],[350,2,0]]);
+  assert.deepEqual([...edited.indices], [1]);
 });
 
 test('MIDI merge plans reuse slots, append only missing tracks and rescale absolute endpoints', () => {

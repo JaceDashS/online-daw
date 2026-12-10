@@ -4,13 +4,8 @@ import { getProject, getMidiPartNotes, subscribeToProjectChanges } from '../stor
 import type { MidiNote, MidiPart } from '../types/project';
 import { getTimeSignature, getPpqn } from '../utils/midiTickUtils';
 
-/**
- * Sustain 범위 타입
- */
-export interface SustainRange {
-  startTick: number;
-  endTick: number;
-}
+import { readSustainRanges } from '../domain/sustainRanges';
+export type { SustainRange } from '../domain/sustainRanges';
 
 /**
  * 노트 타이밍 정보
@@ -98,38 +93,9 @@ export const useMidiEditorData = (
   }, [partId]);
 
   // Sustain 범위 계산 (CC64 이벤트 기반)
-  const sustainRanges = useMemo<SustainRange[]>(() => {
-    // 파트 객체가 제자리에서 갱신되므로 변경 카운터로 CC64 범위를 다시 계산한다.
+  const sustainRanges = useMemo(() => {
     void projectUpdateCounter;
-    if (!part?.controlChanges || part.controlChanges.length === 0) return [];
-    
-    const cc64 = part.controlChanges
-      .filter(cc => cc.controller === 64 && Number.isFinite(cc.tick) && Number.isFinite(cc.value))
-      .slice()
-      .sort((a, b) => (a.tick - b.tick) || ((a.value ?? 0) - (b.value ?? 0)));
-
-    const ranges: SustainRange[] = [];
-    let activeStart: number | null = null;
-
-    for (const cc of cc64) {
-      const isDown = (cc.value ?? 0) >= 64;
-      if (isDown) {
-        if (activeStart === null) {
-          activeStart = cc.tick;
-        }
-      } else if (activeStart !== null) {
-        const endTick = Math.max(activeStart, cc.tick);
-        ranges.push({ startTick: activeStart, endTick });
-        activeStart = null;
-      }
-    }
-
-    if (activeStart !== null) {
-      const endTick = Math.max(activeStart, part.durationTicks ?? activeStart);
-      ranges.push({ startTick: activeStart, endTick });
-    }
-
-    return ranges;
+    return part ? readSustainRanges(part) : [];
   }, [part, projectUpdateCounter]);
 
   // 노트 타이밍 계산 (각 노트의 시작 시간과 지속 시간)

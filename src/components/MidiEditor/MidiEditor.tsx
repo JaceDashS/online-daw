@@ -457,25 +457,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     partStartTime,
   });
 
-  // 기존 서스테인 페달의 value를 64로 정규화 (컴포넌트 마운트 시 한 번만 실행)
-  const hasNormalizedRef = useRef(false);
-  useEffect(() => {
-    if (!part?.controlChanges || !updateSustainControlChanges || hasNormalizedRef.current) return;
-    
-    // 기존 CC64 이벤트의 value가 64보다 큰지 확인
-    const hasNonNormalizedValue = part.controlChanges.some(
-      cc => cc.controller === 64 && (cc.value ?? 0) > 64
-    );
-    
-    // value가 64보다 크면 정규화
-    if (hasNonNormalizedValue && sustainRanges.length > 0) {
-      hasNormalizedRef.current = true;
-      updateSustainControlChanges(sustainRanges, selectedSustainRange);
-    }
-  }, [part, partId, sustainRanges, selectedSustainRange, updateSustainControlChanges]);
-
-
-
   // 컨텐츠 너비 계산 (여러 곳에서 사용)
   const effectivePixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
   const contentWidth = partDuration * effectivePixelsPerSecond;

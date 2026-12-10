@@ -2,13 +2,8 @@ import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { getProject, updateMidiPart } from '../store/projectStore';
 
-/**
- * SustainRange 타입 정의
- */
-export type SustainRange = {
-  startTick: number;
-  endTick: number;
-};
+import { editSustainRanges, type SustainRange } from '../domain/sustainRanges';
+export type { SustainRange } from '../domain/sustainRanges';
 
 export function resolveSustainDrawEndTime(
   startTime: number,
@@ -140,34 +135,12 @@ export const useSustainPedal = ({
     const targetPart = project.midiParts.find(p => p.id === partId);
     if (!targetPart) return;
 
-    const otherControlChanges = (targetPart.controlChanges ?? []).filter(cc => cc.controller !== 64);
-    const fallbackMaxTick = nextRanges.length
-      ? Math.max(0, ...nextRanges.map(range => Math.round(range.endTick)))
-      : 0;
-    const maxTick = targetPart.durationTicks && targetPart.durationTicks > 0
-      ? targetPart.durationTicks
-      : fallbackMaxTick;
-
-    const sortedRanges = [...nextRanges].sort((a, b) => a.startTick - b.startTick);
-    const cc64Events = sortedRanges.flatMap(range => {
-      const startTick = Math.max(0, Math.min(maxTick, Math.round(range.startTick)));
-      const rawEndTick = Math.min(maxTick, Math.round(range.endTick));
-      const endTick = Math.max(startTick, rawEndTick);
-      return [
-        { tick: startTick, controller: 64, value: 100, channel: 0 },
-        { tick: endTick, controller: 64, value: 0, channel: 0 },
-      ];
-    });
-
-    cc64Events.sort((a, b) => (a.tick - b.tick) || (a.value - b.value));
-
-    const nextControlChanges = [...otherControlChanges, ...cc64Events];
-    updateMidiPart(partId, { controlChanges: nextControlChanges.length ? nextControlChanges : [] }, false);
-
-    if (nextSelectedIndices !== undefined) {
-      setSelectedSustainRange(nextSelectedIndices === null ? new Set() : nextSelectedIndices);
+    const { changes, indices } = editSustainRanges(targetPart, sustainRanges, nextRanges, nextSelectedIndices);
+    if (changes !== targetPart.controlChanges && (changes.length || targetPart.controlChanges?.length)) {
+      updateMidiPart(partId, { controlChanges: changes });
     }
-  }, [partId]);
+    if (nextSelectedIndices !== undefined) setSelectedSustainRange(indices);
+  }, [partId, sustainRanges]);
 
   useEffect(() => {
     if (!isDrawingSustain && !isDraggingSustainRange && !isResizingSustainRange) {
@@ -284,7 +257,7 @@ export const useSustainPedal = ({
       if (isDraggingSustainRange && sustainDragPreview && selectedSustainRange.size === 1) {
         const selectedIndex = Array.from(selectedSustainRange)[0];
         const currentRanges = [...sustainRanges];
-        currentRanges[selectedIndex] = sustainDragPreview;
+        currentRanges[selectedIndex] = { ...currentRanges[selectedIndex], ...sustainDragPreview };
         updateSustainControlChanges(currentRanges, selectedSustainRange);
         setIsDraggingSustainRange(false);
         setSustainDragStart(null);
@@ -294,7 +267,7 @@ export const useSustainPedal = ({
       if (isResizingSustainRange && sustainResizePreview && selectedSustainRange.size === 1) {
         const selectedIndex = Array.from(selectedSustainRange)[0];
         const currentRanges = [...sustainRanges];
-        currentRanges[selectedIndex] = sustainResizePreview;
+        currentRanges[selectedIndex] = { ...currentRanges[selectedIndex], ...sustainResizePreview };
         updateSustainControlChanges(currentRanges, selectedSustainRange);
         setIsResizingSustainRange(false);
         setSustainResizeStart(null);
