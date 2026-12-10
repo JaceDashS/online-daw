@@ -140,3 +140,10 @@ Project documentation is primarily written in Korean. Start from the [documentat
 ## License
 
 See [LICENSE](LICENSE).
+
+### Sample Licenses
+
+The bundled instrument samples keep their original licenses. Their license files are kept next to the samples.
+
+- Piano: [Upright Piano KW](http://freepats.zenvoid.org/) (FreePats), CC0. See `public/samples/pianos/UprightPianoKW-small-bright-SFZ+FLAC-20190703/readme.txt`.
+- Drums: the percussion kit from FreePats General MIDI 2022-10-26. Only the `Percussion` samples are included; the melodic instruments were removed because the app does not use them. Individual samples are CC0, GPLv2+ or GPLv3+, each with an exception for music made with them. See `readme.txt`, `cc0.txt` and `gpl.txt` in `public/samples/drums/FreePatsGM-SFZ+FLAC-20221026/`.
