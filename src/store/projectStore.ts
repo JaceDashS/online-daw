@@ -26,7 +26,7 @@ import {
 import { 
   getPpqn as getPpqnFromTiming
 } from '../domain/timing/timingUtils';
-import { addMidiPart, removeMidiPart, findMidiPart } from './midiPartActions';
+import { addMidiPart, removeMidiPart, updateMidiPart, updateMultipleMidiParts } from './midiPartActions';
 import { getProject } from './projectState';
 import { notifyProjectChange } from './projectEvents';
 
@@ -491,6 +491,22 @@ export const redoMidiPart = (partId: string): void => {
 
 // setExportRangeMeasure와 getExportRangeMeasure는 projectActions.ts에서 re-export됩니다.
 
+function partReplayChanges(recorded: Partial<MidiPart>, changed: Partial<MidiPart>): Partial<MidiPart> {
+  const values = recorded as Partial<LegacyPart>;
+  const keys = changed as Partial<LegacyPart>;
+  const result: Partial<MidiPart> = {};
+  const project = getProject();
+  if ('startTick' in keys || 'measureStart' in keys) {
+    result.startTick = values.startTick ?? measureToTicksPure(values.measureStart ?? 0, 0, getTimeSignature(project), getPpqnFromTiming(project)).startTick;
+  }
+  if ('durationTicks' in keys || 'measureDuration' in keys) {
+    result.durationTicks = values.durationTicks ?? measureToTicksPure(0, values.measureDuration ?? 0, getTimeSignature(project), getPpqnFromTiming(project)).durationTicks;
+  }
+  if ('trackId' in keys) result.trackId = recorded.trackId;
+  if ('controlChanges' in keys) result.controlChanges = structuredClone(recorded.controlChanges);
+  return result;
+}
+
 function restorePart(snapshot: MidiPart): void {
   const part = structuredClone(snapshot);
   if (!Array.isArray(part.notes)) {
@@ -528,93 +544,15 @@ export const undoMidiPartLevel = (): void => {
         restorePart(partData);
       });
       break;
-    case 'updatePart': {
-      // 파트 업데이트의 undo는 이전 상태로 복원 (노트는 보존)
-      const partToRestore = findMidiPart(action.partId);
-      if (partToRestore) {
-        // oldPart의 속성으로 복원 (노트는 현재 파트의 노트를 유지)
-        const currentNotes = partToRestore.notes;
-        // tick 기반 우선, 마이그레이션용 레거시 필드 지원 (measureStart/measureDuration)
-        if (action.oldPart.startTick !== undefined) {
-          partToRestore.startTick = action.oldPart.startTick;
-        } else {
-          const legacyPart = action.oldPart as LegacyPart; // 마이그레이션을 위해 레거시 필드 접근
-          if (legacyPart.measureStart !== undefined) {
-            const project = getProject();
-            const timeSignature = getTimeSignature(project);
-            const ppqn = getPpqnFromTiming(project);
-            const { startTick } = measureToTicksPure(legacyPart.measureStart, 0, timeSignature, ppqn);
-            partToRestore.startTick = startTick;
-          }
-        }
-        if (action.oldPart.durationTicks !== undefined) {
-          partToRestore.durationTicks = action.oldPart.durationTicks;
-        } else {
-          const legacyPart = action.oldPart as LegacyPart;
-          if (legacyPart.measureDuration !== undefined) {
-            const project = getProject();
-            const timeSignature = getTimeSignature(project);
-            const ppqn = getPpqnFromTiming(project);
-            const { durationTicks } = measureToTicksPure(0, legacyPart.measureDuration, timeSignature, ppqn);
-            partToRestore.durationTicks = durationTicks;
-          }
-        }
-        partToRestore.trackId = action.oldPart.trackId;
-        // 노트는 그대로 유지
-        partToRestore.notes = currentNotes;
-        notifyProjectChange({ type: 'midiPart' as const, partId: action.partId });
-      }
+    case 'updatePart':
+      updateMidiPart(action.partId, partReplayChanges(action.oldPart, action.newPart), true);
       break;
-    }
-    case 'updateMultipleParts': {
-      // 여러 파트 업데이트의 undo는 모든 파트를 이전 상태로 복원 (노트는 보존)
-      const updatedPartIds: string[] = [];
-      for (const { partId, oldPart } of action.updates) {
-        const partToRestoreMultiple = findMidiPart(partId);
-        if (partToRestoreMultiple) {
-          // 노트는 현재 파트의 노트를 유지
-          const currentNotes = partToRestoreMultiple.notes;
-          // tick 기반 우선, 마이그레이션용 레거시 필드 지원 (measureStart/measureDuration)
-          if (oldPart.startTick !== undefined) {
-            partToRestoreMultiple.startTick = oldPart.startTick;
-          } else {
-            const legacyPart = oldPart as LegacyPart;
-            if (legacyPart.measureStart !== undefined) {
-              const project = getProject();
-              const timeSignature = getTimeSignature(project);
-              const ppqn = getPpqnFromTiming(project);
-              const { startTick } = measureToTicksPure(legacyPart.measureStart, 0, timeSignature, ppqn);
-              partToRestoreMultiple.startTick = startTick;
-            }
-          }
-          if (oldPart.durationTicks !== undefined) {
-            partToRestoreMultiple.durationTicks = oldPart.durationTicks;
-          } else {
-            const legacyPart = oldPart as LegacyPart;
-            if (legacyPart.measureDuration !== undefined) {
-              const project = getProject();
-              const timeSignature = getTimeSignature(project);
-              const ppqn = getPpqnFromTiming(project);
-              const { durationTicks } = measureToTicksPure(0, legacyPart.measureDuration, timeSignature, ppqn);
-              partToRestoreMultiple.durationTicks = durationTicks;
-            }
-          }
-          partToRestoreMultiple.trackId = oldPart.trackId;
-          // 노트는 그대로 유지
-          partToRestoreMultiple.notes = currentNotes;
-          updatedPartIds.push(partId);
-        }
-      }
-      // 모든 파트 업데이트 후 각 파트마다 알림 (UI 업데이트 보장)
-      // React의 배치 업데이트로 인해 여러 알림이 하나의 렌더링 사이클로 처리될 수 있지만,
-      // 각 파트에 대한 알림이 필요하므로 각각 호출
-      if (updatedPartIds.length > 0) {
-        for (const partId of updatedPartIds) {
-          notifyProjectChange({ type: 'midiPart' as const, partId });
-        }
-      }
+    case 'updateMultipleParts':
+      updateMultipleMidiParts(action.updates.map(entry => ({
+        partId: entry.partId,
+        updates: partReplayChanges(entry.oldPart, entry.newPart),
+      })), true);
       break;
-    }
     case 'splitPart': {
       // 스플릿의 undo는 원본 파트 복원 (두 파트 삭제하고 원본 추가)
       const firstPartId = action.firstPart.id;
@@ -674,93 +612,15 @@ export const redoMidiPartLevel = (): void => {
         removeMidiPart(partData.id, true);
       });
       break;
-    case 'updatePart': {
-      // 파트 업데이트 (노트는 보존)
-      const partToUpdate = findMidiPart(action.partId);
-      if (partToUpdate) {
-        // newPart의 속성으로 업데이트 (노트는 현재 파트의 노트를 유지)
-        const currentNotes = partToUpdate.notes;
-        // tick 기반 우선, 마이그레이션용 레거시 필드 지원 (measureStart/measureDuration)
-        if (action.newPart.startTick !== undefined) {
-          partToUpdate.startTick = action.newPart.startTick;
-        } else {
-          const legacyPart = action.newPart as LegacyPart; // 마이그레이션을 위해 레거시 필드 접근
-          if (legacyPart.measureStart !== undefined) {
-            const project = getProject();
-            const timeSignature = getTimeSignature(project);
-            const ppqn = getPpqnFromTiming(project);
-            const { startTick } = measureToTicksPure(legacyPart.measureStart, 0, timeSignature, ppqn);
-            partToUpdate.startTick = startTick;
-          }
-        }
-        if (action.newPart.durationTicks !== undefined) {
-          partToUpdate.durationTicks = action.newPart.durationTicks;
-        } else {
-          const legacyPart = action.newPart as LegacyPart;
-          if (legacyPart.measureDuration !== undefined) {
-            const project = getProject();
-            const timeSignature = getTimeSignature(project);
-            const ppqn = getPpqnFromTiming(project);
-            const { durationTicks } = measureToTicksPure(0, legacyPart.measureDuration, timeSignature, ppqn);
-            partToUpdate.durationTicks = durationTicks;
-          }
-        }
-        if (action.newPart.trackId !== undefined) {
-          partToUpdate.trackId = action.newPart.trackId;
-        }
-        // 노트는 그대로 유지
-        partToUpdate.notes = currentNotes;
-        notifyProjectChange({ type: 'midiPart' as const, partId: action.partId });
-      }
+    case 'updatePart':
+      updateMidiPart(action.partId, partReplayChanges(action.newPart, action.newPart), true);
       break;
-    }
-    case 'updateMultipleParts': {
-      // 여러 파트 업데이트의 redo는 모든 파트를 새로운 상태로 복원 (노트는 보존)
-      const redoUpdatedPartIds: string[] = [];
-      for (const { partId, newPart } of action.updates) {
-        const partToRedoMultiple = findMidiPart(partId);
-        if (partToRedoMultiple) {
-          // 노트는 현재 파트의 노트를 유지
-          const currentNotes = partToRedoMultiple.notes;
-          // tick 기반 우선, 마이그레이션용 레거시 필드 지원 (measureStart/measureDuration)
-          if (newPart.startTick !== undefined) {
-            partToRedoMultiple.startTick = newPart.startTick;
-          } else {
-            const legacyPart = newPart as Partial<MidiPart> & { measureStart?: number; measureDuration?: number };
-            if (legacyPart.measureStart !== undefined) {
-              const project = getProject();
-              const timeSignature = getTimeSignature(project);
-              const ppqn = getPpqnFromTiming(project);
-              const { startTick } = measureToTicksPure(legacyPart.measureStart, 0, timeSignature, ppqn);
-              partToRedoMultiple.startTick = startTick;
-            }
-          }
-          if (newPart.durationTicks !== undefined) {
-            partToRedoMultiple.durationTicks = newPart.durationTicks;
-          } else {
-            const legacyPart = newPart as Partial<MidiPart> & { measureStart?: number; measureDuration?: number };
-            if (legacyPart.measureDuration !== undefined) {
-              const project = getProject();
-              const timeSignature = getTimeSignature(project);
-              const ppqn = getPpqnFromTiming(project);
-              const { durationTicks } = measureToTicksPure(0, legacyPart.measureDuration, timeSignature, ppqn);
-              partToRedoMultiple.durationTicks = durationTicks;
-            }
-          }
-          partToRedoMultiple.trackId = newPart.trackId ?? partToRedoMultiple.trackId;
-          // 노트는 그대로 유지
-          partToRedoMultiple.notes = currentNotes;
-          redoUpdatedPartIds.push(partId);
-        }
-      }
-      // 모든 파트 업데이트 후 각 파트마다 알림 (UI 업데이트 보장)
-      if (redoUpdatedPartIds.length > 0) {
-        for (const partId of redoUpdatedPartIds) {
-          notifyProjectChange({ type: 'midiPart' as const, partId });
-        }
-      }
+    case 'updateMultipleParts':
+      updateMultipleMidiParts(action.updates.map(entry => ({
+        partId: entry.partId,
+        updates: partReplayChanges(entry.newPart, entry.newPart),
+      })), true);
       break;
-    }
     case 'splitPart': {
       // 스플릿 (원본 삭제하고 두 파트 추가)
       removeMidiPart(action.originalPart.id, true);

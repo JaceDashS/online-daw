@@ -155,7 +155,7 @@ export const updateMidiPart = (partId: string, updates: Partial<MidiPart>, skipH
     part.trackId = updatesWithoutNotes.trackId;
   }
 
-  if (updatesWithoutNotes.controlChanges !== undefined) {
+  if ('controlChanges' in updatesWithoutNotes) {
     part.controlChanges = updatesWithoutNotes.controlChanges;
   }
   
@@ -186,16 +186,19 @@ export const updateMidiPart = (partId: string, updates: Partial<MidiPart>, skipH
   
   // 미디파트 변경 이벤트 발행 (동기화용)
   // startTick 변경 시 move 이벤트
-  if (updatesWithoutNotes.startTick !== undefined) {
+  const propertyCount = Object.keys(updatesWithoutNotes).length;
+  if (propertyCount === 1 && updatesWithoutNotes.startTick !== undefined) {
     notifyMidiPartChange({ type: 'move', partId, newStartTick: part.startTick });
   }
   // durationTicks 변경 시 resize 이벤트
-  else if (updatesWithoutNotes.durationTicks !== undefined) {
+  else if (propertyCount === 1 && updatesWithoutNotes.durationTicks !== undefined) {
     notifyMidiPartChange({ type: 'resize', partId, newDurationTicks: part.durationTicks });
   }
   // 기타 업데이트
   else if (Object.keys(updatesWithoutNotes).length > 0) {
-    notifyMidiPartChange({ type: 'update', partId, changes: updatesWithoutNotes });
+    const changes = 'controlChanges' in updatesWithoutNotes && !updatesWithoutNotes.controlChanges
+      ? { ...updatesWithoutNotes, controlChanges: [] } : updatesWithoutNotes;
+    notifyMidiPartChange({ type: 'update', partId, changes });
   }
 };
 
@@ -302,52 +305,12 @@ export const updateMultipleMidiParts = (updates: Array<{ partId: string; updates
     }
   }
   
-  // 실제 업데이트 수행
+  // Use the same mutation, index update and notifications as a single edit.
   for (const { partId, updates: partUpdates } of updates) {
-    const part = findMidiPart(partId);
-    if (!part) continue;
-    
-    // 이전 파트 정보 저장 (인덱스 업데이트용)
-    const previousPart = { ...part };
-    
-    // updates에서 notes를 제외하고 업데이트
-    const { notes: _updatedNotes, ...updatesWithoutNotes } = partUpdates;
-    
-    // startTick, durationTicks, trackId 업데이트
-    if (updatesWithoutNotes.startTick !== undefined) {
-      part.startTick = updatesWithoutNotes.startTick;
-    }
-    
-    if (updatesWithoutNotes.durationTicks !== undefined) {
-      part.durationTicks = updatesWithoutNotes.durationTicks;
-    }
-    
-    if (updatesWithoutNotes.trackId !== undefined) {
-      part.trackId = updatesWithoutNotes.trackId;
-    }
-
-    if (updatesWithoutNotes.controlChanges !== undefined) {
-      part.controlChanges = updatesWithoutNotes.controlChanges;
-    }
-    
-    // notes는 업데이트하지 않음 (이벤트 디스플레이 히스토리는 노트를 포함하지 않음)
-    
-    // 인덱스 업데이트 (trackId 변경 시 트랙별 인덱스도 업데이트)
-    if (updatesWithoutNotes.trackId !== undefined || updatesWithoutNotes.startTick !== undefined || updatesWithoutNotes.durationTicks !== undefined) {
-      updateMidiPartInIndex(partId, previousPart, part);
-    }
-    
-    notifyProjectChange({ type: 'midiPart' as const, partId });
-    
-    if (updatesWithoutNotes.startTick !== undefined) {
-      notifyMidiPartChange({ type: 'move', partId, newStartTick: part.startTick });
-    } else if (updatesWithoutNotes.durationTicks !== undefined) {
-      notifyMidiPartChange({ type: 'resize', partId, newDurationTicks: part.durationTicks });
-    } else if (Object.keys(updatesWithoutNotes).length > 0) {
-      notifyMidiPartChange({ type: 'update', partId, changes: updatesWithoutNotes });
-    }
+    const { notes: _notes, ...properties } = partUpdates;
+    updateMidiPart(partId, properties, true);
   }
-  
+
   // 히스토리에 추가 (하나의 액션으로)
   if (!skipHistory && historyEntries.length > 0) {
     addPartLevelHistoryEntry({

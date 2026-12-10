@@ -28,10 +28,13 @@ import {
   updateNoteInMidiPart,
   getProject,
   undoMidiPart,
+  updateMidiPart,
+  updateMultipleMidiParts,
 } from '../../src/store/projectStore';
 
 import { resetAllHistoriesForTests } from '../../src/store/history/history';
 import { addPartLevelHistoryEntry, getHistoryGeneration, getPartLevelHistory } from '../../src/store/history/partHistory';
+import { findMidiPartsByTrackId } from '../../src/store/projectState';
 
 type TestFn = () => void;
 
@@ -149,6 +152,27 @@ test('project replacement isolates note and deferred part history; same-object r
   redoMidiPartLevel();
   assert.equal(findMidiPart(part.id)?.notes[0].note, 81);
   assert.equal(getPartLevelHistory().undoStack.length, 0);
+});
+
+test('single and batch replay maintain both ownership indexes and explicit pedal clears', () => {
+  const project = makeBaseProject();
+  project.tracks.push({ ...project.tracks[0], id: 'b' });
+  setProject(project, true);
+  addMidiPart({ id: 'p', trackId: 'track-1', startTick: 0, durationTicks: 960, notes: [] }, true);
+  const cc = [{ controller: 64, value: 127, tick: 10 }];
+  for (const batch of [false, true]) {
+    const updates = { trackId: 'b', startTick: 100, controlChanges: cc };
+    if (batch) updateMultipleMidiParts([{ partId: 'p', updates }]);
+    else updateMidiPart('p', updates);
+    undoMidiPartLevel();
+    assert.equal(findMidiPartsByTrackId('track-1')[0]?.id, 'p');
+    assert.equal(findMidiPartsByTrackId('b').length, 0);
+    assert.equal(findMidiPart('p')?.controlChanges, undefined);
+    redoMidiPartLevel();
+    assert.deepEqual(findMidiPartsByTrackId('b')[0]?.controlChanges, cc);
+    assert.equal(findMidiPartsByTrackId('track-1').length, 0);
+    undoMidiPartLevel();
+  }
 });
 
 test('splitPart undo/redo keeps original notes', () => {

@@ -62,3 +62,8 @@
 - Input: Projects A and B reuse a clip ID; A has a pending drag history entry.
 - Steps: Open B before that entry flushes, then undo.
 - Result: Neither the deferred drag nor A's editor history changes B. Refreshing the same project preserves undo.
+## Track ownership after replay
+
+- Input: A clip on track A moved to B in a single or batch edit.
+- Steps: Undo, inspect both tracks, then redo.
+- Result: Only the current owner lists the clip. Pedal changes undo independently of note contents.
