@@ -39,3 +39,8 @@
 - Steps: Sync the project, preview a middle C on both tracks and start playback.
 - Result: The pad ID survives sync. The unrecognized ID previews piano and produces no playback events.
 - Test: `scripts/sync-tests/index.ts` (initial state), `scripts/unit-tests/index.ts` (event building), `scripts/unit-tests/audio-engine-lifecycle-tests.ts` (preview fallback).
+## General MIDI import
+
+- Input: A format-1 timing conductor, a channel-10 percussion track, and melodic tracks using programs 33, 83 and 94.
+- Steps: Import the file and inspect playable lanes.
+- Result: Timing survives without a conductor lane. The instruments are drum, bass, lead and pad. Mixed drums/melody stay in one lane using piano; MIDI channels remain intact. Raw program events are read on import; exporting project instrument presets as GM programs is not supported.

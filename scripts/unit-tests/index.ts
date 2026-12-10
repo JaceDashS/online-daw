@@ -637,6 +637,25 @@ test('exportProjectToSmf: same-tick NoteOff comes before NoteOn (same pitch retr
   assert.deepEqual(at480, ['NoteOff', 'NoteOn']);
 });
 
+test('SMF track roles preserve channels and use the program sounding at each note', () => {
+  for (const [channel, program, expected] of [[9, 33, 'drum'], [0, 35, 'bass'], [1, 83, 'lead'], [2, 94, 'pad'], [1, 23, 'piano']] as const) {
+    const music = [0, 0xc0 + channel, 0, 4, program, 3, 0x90 + channel, 60, 80, 96, 0x80 + channel, 60, 0, 0, 255, 47, 0];
+    const bytes = makeSmfBinary({ format: 1, tracks: 2, timeDivision: 96,
+      trackData: [Uint8Array.from([0,255,81,3,7,161,32,0,255,47,0]), Uint8Array.from(music)] });
+    const project = importMidiFileToProject(bytes);
+    assert.equal(project.tracks.length, 1);
+    assert.equal(project.tracks[0].instrument, expected);
+    assert.equal(project.midiParts[0].startTick, 7);
+    assert.equal(project.midiParts[0].notes[0].channel, channel);
+    assert.equal(importMidiFileToProject(exportProjectToMidiFile(project)).tracks.length, 1);
+  }
+  const mixed = importMidiFileToProject(makeSmfBinary({ format: 0, tracks: 1, timeDivision: 96,
+    trackData: [Uint8Array.from([0,0x99,38,90,0,0x90,60,80,96,0x89,38,0,0,0x80,60,0,0,255,47,0])] }));
+  assert.equal(mixed.tracks.length, 1);
+  assert.equal(mixed.tracks[0].instrument, 'piano');
+  assert.equal(mixed.midiParts[0].notes.length, 2);
+});
+
 test('MidiParser: unsupported channel events + SysEx + running status do not desync SMF parsing', () => {
   // Build a single-track SMF that includes notes plus unsupported events.
   // The test ensures the parser skips unsupported events WITHOUT breaking note parsing.

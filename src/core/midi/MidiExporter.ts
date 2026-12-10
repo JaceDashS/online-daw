@@ -602,6 +602,8 @@ export function encodeSmfToBinary(smfFile: SmfFile): Uint8Array {
           trackData.push(0x2F);
           trackData.push(0x00);
         }
+      } else if (event.type === 'ProgramChange') {
+        trackData.push(0xc0 | (event.channel ?? 0), event.program ?? 0);
       } else if (event.type === 'NoteOn') {
         // Note On: 0x9n [note] [velocity]
         trackData.push(0x90 | (event.channel ?? 0));
