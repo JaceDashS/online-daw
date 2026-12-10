@@ -385,17 +385,12 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
           ],
         });
         
-        if (result.canceled || !result.content || !result.filePath) {
-        setShowFileDropdown(false);
-        return;
-      }
-      
-      // 파일 내용 파싱
-        const json = result.isBinary && result.content
-          ? atob(result.content) // Base64 디코딩 (웹 표준 API)
-          : result.content || '';
-        const parsed = JSON.parse(json);
-        
+        if (result.canceled) {
+          setShowFileDropdown(false);
+          return;
+        }
+        if (result.kind !== 'text') throw new Error('Expected a JSON project');
+        const parsed = JSON.parse(result.content);
         if (!isValidProject(parsed)) {
           throw new Error('Invalid project structure');
         }
@@ -404,15 +399,6 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         
         // 로드된 파일 정보 저장 (파일 핸들 포함)
         const baseFileName = result.fileName?.replace(/\.json$/i, '') || 'project';
-        const midiFileName = project.midiFileName || `${baseFileName}.mid`;
-        
-        // MIDI 파일 경로 찾기 (같은 디렉토리에서)
-        const jsonDir = result.filePath.substring(0, result.filePath.lastIndexOf('/') || result.filePath.lastIndexOf('\\'));
-        const midiPath = `${jsonDir}/${midiFileName}`;
-        
-
-        
-        // 프로젝트 로드
         if (onLoad) {
           onLoad(project);
         } else {
@@ -421,9 +407,9 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         setLoadedProjectFile({
           generation: getDocumentGeneration(),
           name: baseFileName,
-          midiFileName: midiFileName,
+          midiFileName: result.midiFileName,
           jsonHandle: result.filePath,
-          midiHandle: midiPath, // MIDI 파일이 실제로 존재하는지는 확인하지 않음
+          midiHandle: result.midiPath,
         });
       } catch (error) {
         console.error('Failed to load project:', error);
@@ -449,26 +435,12 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
           ],
         });
         
-        if (result.canceled || !result.content) {
+        if (result.canceled) {
           setShowFileDropdown(false);
           return;
         }
-        
-        // MIDI 파일 파싱
-        let arrayBuffer: ArrayBuffer;
-        if (result.isBinary && result.content) {
-          // Base64 디코딩
-          const binaryString = atob(result.content);
-          const bytes = new Uint8Array(binaryString.length);
-          for (let i = 0; i < binaryString.length; i++) {
-            bytes[i] = binaryString.charCodeAt(i);
-          }
-          arrayBuffer = bytes.buffer;
-        } else {
-          arrayBuffer = new TextEncoder().encode(result.content || '').buffer;
-        }
-        
-        const uint8Array = new Uint8Array(arrayBuffer);
+        if (result.kind !== 'binary') throw new Error('Expected a MIDI file');
+        const uint8Array = Uint8Array.from(atob(result.content), byte => byte.charCodeAt(0));
         const project = importMidiFileToProject(uint8Array);
         
         // 기존 프로젝트에 MIDI 파트가 있으면 확인 모달 표시

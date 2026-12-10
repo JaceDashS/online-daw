@@ -88,3 +88,9 @@
 - Input: Document A has a native save destination.
 - Steps: Import MIDI B as a new document, then choose Save.
 - Result: Save As opens for B. Merging MIDI into A instead retains A’s destination.
+
+## Reopening a desktop project
+
+- Input: A JSON project containing a Unicode name and a sibling MIDI filename.
+- Steps: Open the project in its original directory, then save.
+- Result: The name survives decoding and the companion resolves inside that directory on Windows and POSIX.

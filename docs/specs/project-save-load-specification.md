@@ -393,3 +393,5 @@ SMF export allocates channels across the project, not per track. Piano/bass/lead
 ## Desktop save destination
 
 A native destination belongs to the active document. Replacing the document invalidates its destination immediately, including pending dialog results. A MIDI merge retains it. Save As binds the JSON path after the write succeeds and binds an optional MIDI path after its own write succeeds.
+
+Desktop Open returns UTF-8 project text or base64 MIDI bytes, identified by a typed result. The companion MIDI filename resolves beside the selected JSON using the desktop platform’s path rules.

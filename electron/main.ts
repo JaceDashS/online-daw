@@ -1,3 +1,4 @@
+import { decodeSelectedFile } from './loadedFile.js';
 import { app, BrowserWindow, ipcMain, dialog, Menu } from 'electron';
 import { existsSync } from 'fs';
 import { readFile, writeFile } from 'fs/promises';
@@ -177,16 +178,7 @@ ipcMain.handle('load-file', async (event, { filters }) => {
 
   const filePath = filePaths[0];
   const content = await readFile(filePath);
-  const fileName = filePath.split(/[/\\]/).pop() || '';
-  const isBinary = fileName.endsWith('.mid') || fileName.endsWith('.midi');
-
-  return {
-    canceled: false,
-    filePath,
-    fileName,
-    content: content.toString('base64'), // 바이너리 파일도 처리 가능하도록
-    isBinary,
-  };
+  return decodeSelectedFile(filePath, content);
 });
 
 // 파일 핸들 저장 (덮어쓰기용)
