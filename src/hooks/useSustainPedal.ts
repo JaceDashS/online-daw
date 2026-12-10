@@ -1,7 +1,6 @@
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useState,useEffect,useCallback,useMemo,useRef } from 'react';
 import { getProject,updateMidiPart } from '../store/projectStore';
-import { getTimeSignature } from '../utils/midiTickUtils';
 
 /**
  * SustainRange 타입 정의
@@ -43,7 +42,6 @@ export interface UseSustainPedalProps {
   
   // Quantize
   isQuantizeEnabled: boolean;
-  quantizeNote: (time: number, gridSize: number) => number;
   partStartTime: number; // 파트의 글로벌 시작 시간 (마디 기준 퀀타이즈용)
 }
 
@@ -94,7 +92,6 @@ export const useSustainPedal = ({
   part,
   velocityGraphAreaRef,
   isQuantizeEnabled,
-  quantizeNote,
   partStartTime,
 }: UseSustainPedalProps): UseSustainPedalReturn => {
   
@@ -197,42 +194,15 @@ export const useSustainPedal = ({
       }
 
       if (isDraggingSustainRange && sustainDragStart) {
-        const project = getProject();
         const deltaSeconds = (x - sustainDragStart.mouseX) / currentPixelsPerSecond;
-        const projectTimeSignature = getTimeSignature(project);
         const deltaTick = mapper.tickDelta(sustainDragStart.startTick, deltaSeconds);
         let newStartTick = Math.max(0, sustainDragStart.startTick + deltaTick);
         let newEndTick = Math.max(newStartTick, sustainDragStart.endTick + deltaTick);
         
         // 퀀타이즈 적용 (마디 기준)
         if (isQuantizeEnabled) {
-          const beatUnit = projectTimeSignature[1];
-          const noteValueRatio = 4 / beatUnit;
-          const secondsPerBeat = (60 / bpm) * noteValueRatio;
-          const gridSize = secondsPerBeat;
-          
-          // tick을 seconds로 변환 (상대 시간)
-          const { startTime: startTimeRelative } = mapper.rangeToLocal(newStartTick, 0);
-          const { startTime: endTimeRelative } = mapper.rangeToLocal(newEndTick, 0);
-          
-          // 상대 시간을 절대 시간으로 변환 (마디 기준)
-          const startTimeAbsolute = partStartTime + startTimeRelative;
-          const endTimeAbsolute = partStartTime + endTimeRelative;
-          
-          // 퀀타이즈 적용 (절대 시간 기준)
-          const quantizedStartTimeAbsolute = quantizeNote(startTimeAbsolute, gridSize);
-          const quantizedEndTimeAbsolute = quantizeNote(endTimeAbsolute, gridSize);
-          
-          // 절대 시간을 상대 시간으로 변환
-          const quantizedStartTimeRelative = quantizedStartTimeAbsolute - partStartTime;
-          const quantizedEndTimeRelative = quantizedEndTimeAbsolute - partStartTime;
-          
-          // 상대 시간을 tick으로 변환
-          const { startTick: quantizedStartTick } = mapper.rangeToTicks(quantizedStartTimeRelative, 0);
-          const { startTick: quantizedEndTick } = mapper.rangeToTicks(quantizedEndTimeRelative, 0);
-          
-          newStartTick = Math.max(0, quantizedStartTick);
-          newEndTick = Math.max(newStartTick, quantizedEndTick);
+          newStartTick = Math.max(0, mapper.snapTick(newStartTick));
+          newEndTick = newStartTick + sustainDragStart.endTick - sustainDragStart.startTick;
         }
         
         setSustainDragPreview({ startTick: newStartTick, endTick: newEndTick });
@@ -240,36 +210,14 @@ export const useSustainPedal = ({
       }
 
       if (isResizingSustainRange && sustainResizeStart) {
-        const project = getProject();
         const deltaSeconds = (x - sustainResizeStart.mouseX) / currentPixelsPerSecond;
-        const projectTimeSignature = getTimeSignature(project);
         const deltaTick = mapper.tickDelta(sustainResizeStart.edge === 'left' ? sustainResizeStart.startTick : sustainResizeStart.endTick, deltaSeconds);
         if (sustainResizeStart.edge === 'left') {
           let newStartTick = Math.max(0, Math.min(sustainResizeStart.startTick + deltaTick, sustainResizeStart.endTick));
           
           // 퀀타이즈 적용 (마디 기준)
           if (isQuantizeEnabled) {
-            const beatUnit = projectTimeSignature[1];
-            const noteValueRatio = 4 / beatUnit;
-            const secondsPerBeat = (60 / bpm) * noteValueRatio;
-            const gridSize = secondsPerBeat;
-            
-            // tick을 seconds로 변환 (상대 시간)
-            const { startTime: startTimeRelative } = mapper.rangeToLocal(newStartTick, 0);
-            
-            // 상대 시간을 절대 시간으로 변환 (마디 기준)
-            const startTimeAbsolute = partStartTime + startTimeRelative;
-            
-            // 퀀타이즈 적용 (절대 시간 기준)
-            const quantizedStartTimeAbsolute = quantizeNote(startTimeAbsolute, gridSize);
-            
-            // 절대 시간을 상대 시간으로 변환
-            const quantizedStartTimeRelative = quantizedStartTimeAbsolute - partStartTime;
-            
-            // 상대 시간을 tick으로 변환
-            const { startTick: quantizedStartTick } = mapper.rangeToTicks(quantizedStartTimeRelative, 0);
-            
-            newStartTick = Math.max(0, Math.min(quantizedStartTick, sustainResizeStart.endTick));
+            newStartTick = Math.max(0, Math.min(mapper.snapTick(newStartTick), sustainResizeStart.endTick));
           }
           
           setSustainResizePreview({ startTick: newStartTick, endTick: sustainResizeStart.endTick });
@@ -282,30 +230,7 @@ export const useSustainPedal = ({
           
           // 퀀타이즈 적용 (마디 기준)
           if (isQuantizeEnabled) {
-            const beatUnit = projectTimeSignature[1];
-            const noteValueRatio = 4 / beatUnit;
-            const secondsPerBeat = (60 / bpm) * noteValueRatio;
-            const gridSize = secondsPerBeat;
-            
-            // tick을 seconds로 변환 (상대 시간)
-            const { startTime: endTimeRelative } = mapper.rangeToLocal(newEndTick, 0);
-            
-            // 상대 시간을 절대 시간으로 변환 (마디 기준)
-            const endTimeAbsolute = partStartTime + endTimeRelative;
-            
-            // 퀀타이즈 적용 (절대 시간 기준)
-            const quantizedEndTimeAbsolute = quantizeNote(endTimeAbsolute, gridSize);
-            
-            // 절대 시간을 상대 시간으로 변환
-            const quantizedEndTimeRelative = quantizedEndTimeAbsolute - partStartTime;
-            
-            // 상대 시간을 tick으로 변환
-            const { startTick: quantizedEndTick } = mapper.rangeToTicks(quantizedEndTimeRelative, 0);
-            
-            newEndTick = Math.max(
-              sustainResizeStart.startTick,
-              Math.min(quantizedEndTick, maxTick)
-            );
+            newEndTick = Math.max(sustainResizeStart.startTick, Math.min(mapper.snapTick(newEndTick), maxTick));
           }
           
           setSustainResizePreview({ startTick: sustainResizeStart.startTick, endTick: newEndTick });
@@ -321,13 +246,6 @@ export const useSustainPedal = ({
 
       // ref를 사용하여 최신 값 확인
       if (isDrawingSustainRef.current && drawingSustainRef.current) {
-        const project = getProject();
-        const projectTimeSignature = getTimeSignature(project);
-        
-        // 한 박자 길이 계산
-        const beatUnit = projectTimeSignature[1];
-        const noteValueRatio = 4 / beatUnit;
-        const secondsPerBeat = (60 / bpm) * noteValueRatio;
         
         // 마우스가 움직이지 않았으면 (단순 클릭) 한 박자 길이만큼 생성
         const currentDrawing = drawingSustainRef.current;
@@ -336,29 +254,18 @@ export const useSustainPedal = ({
           currentDrawing.startTime,
           currentDrawing.endTime,
           currentPixelsPerSecond,
-          secondsPerBeat
+          mapper.beatDurationAt(currentDrawing.startTime)
         );
         
         // 퀀타이즈 적용 (마디 기준)
         let rangeStart = currentDrawing.startTime;
         let rangeEnd = endTime;
         if (isQuantizeEnabled) {
-          const gridSize = secondsPerBeat;
-          // 상대 시간을 절대 시간으로 변환 (마디 기준)
-          const rangeStartAbsolute = partStartTime + rangeStart;
-          const rangeEndAbsolute = partStartTime + rangeEnd;
-          
-          // 퀀타이즈 적용 (절대 시간 기준)
-          const quantizedRangeStartAbsolute = quantizeNote(rangeStartAbsolute, gridSize);
-          const quantizedRangeEndAbsolute = quantizeNote(rangeEndAbsolute, gridSize);
-          
-          // 절대 시간을 상대 시간으로 변환
-          rangeStart = quantizedRangeStartAbsolute - partStartTime;
-          rangeEnd = quantizedRangeEndAbsolute - partStartTime;
+          rangeStart = mapper.snapLocal(rangeStart);
+          rangeEnd = mapper.snapLocal(rangeEnd);
         }
         
-        rangeStart = Math.min(rangeStart, rangeEnd);
-        rangeEnd = Math.max(rangeStart, rangeEnd);
+        [rangeStart, rangeEnd] = [Math.max(0, Math.min(rangeStart, rangeEnd)), Math.max(0, rangeStart, rangeEnd)];
         
         const rangeStartTick = mapper.rangeToTicks(rangeStart, 0).startTick;
         const rangeEndTick = mapper.rangeToTicks(rangeEnd, 0).startTick;
@@ -401,7 +308,7 @@ export const useSustainPedal = ({
       window.removeEventListener('mousemove', handleSustainMouseMove);
       window.removeEventListener('mouseup', handleSustainMouseUp);
     };
-  }, [mapper, bpm, initialPixelsPerSecond, isDrawingSustain, isDraggingSustainRange, isResizingSustainRange, isQuantizeEnabled, quantizeNote, part?.durationTicks, partDuration, partStartTime, pixelsPerSecond, selectedSustainRange, sustainDragPreview, sustainDragStart, sustainRanges, sustainResizePreview, sustainResizeStart, timeSignature, updateSustainControlChanges, velocityGraphAreaRef]);
+  }, [mapper, bpm, initialPixelsPerSecond, isDrawingSustain, isDraggingSustainRange, isResizingSustainRange, isQuantizeEnabled, part?.durationTicks, partDuration, partStartTime, pixelsPerSecond, selectedSustainRange, sustainDragPreview, sustainDragStart, sustainRanges, sustainResizePreview, sustainResizeStart, timeSignature, updateSustainControlChanges, velocityGraphAreaRef]);
 
   return {
     // States

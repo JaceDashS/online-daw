@@ -22,3 +22,12 @@ for (let tick = 0; tick < 1000; tick++) {
   assert.ok(Math.abs(uniform.tickToLocal(tick) - ticksToSeconds(tick, 0, fixedTempo, [6, 8], 960).startTime) < 1e-10);
 }
 console.log('PASS part-relative timing, anchored drag and endpoint inversion');
+
+assert.deepEqual(map.beatsThrough(960).map(b => [b.index, b.localTime]), [[2, 0.25], [3, 1.25]]);
+assert.equal(map.snapLocal(1.2), 1.25);
+assert.equal(map.snapTick(map.localToTick(1.2)), 720);
+assert.equal(map.beatDurationAt(0), 0.75, 'one beat crossing the tempo boundary');
+assert.equal(boundary.snapTick(410), 480, '6/8 uses eighth-note beat ticks');
+assert.equal(boundary.beatsThrough(480)[1].localTime, 0.5);
+assert.equal(uniform.snapTick(200), 360, 'grid is anchored to project zero, not the part start');
+console.log('PASS editor ruler, grid and snap share absolute beat ticks');

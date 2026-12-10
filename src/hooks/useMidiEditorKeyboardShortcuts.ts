@@ -1,9 +1,8 @@
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useEffect } from 'react';
-import { getProject, getMidiPartNotes, removeMultipleNotesFromMidiPart, updateNoteInMidiPart, undoMidiPart, redoMidiPart, mergeNotes, addMultipleNotesToMidiPart } from '../store/projectStore';
-import { isSplitByKey3Mode, useUIState } from '../store/uiStore';
-import { getPpqn, getTimeSignature } from '../utils/midiTickUtils';
-import { quantizeNote } from '../components/MidiEditor/MidiEditorCalculations';
+import { getProject,getMidiPartNotes,removeMultipleNotesFromMidiPart,updateNoteInMidiPart,undoMidiPart,redoMidiPart,mergeNotes,addMultipleNotesToMidiPart } from '../store/projectStore';
+import { isSplitByKey3Mode,useUIState } from '../store/uiStore';
+import { getPpqn } from '../utils/midiTickUtils';
 import type { AudioEngine } from '../core/audio/AudioEngine';
 import type { MidiNote } from '../types/project';
 
@@ -437,12 +436,6 @@ export const useMidiEditorKeyboardShortcuts = ({
           const part = project.midiParts.find(p => p.id === partId);
           if (!part) return;
           
-          const projectTimeSignature = getTimeSignature(project);
-          const beatUnit = projectTimeSignature[1];
-          const noteValueRatio = 4 / beatUnit;
-          const secondsPerBeat = (60 / bpm) * noteValueRatio;
-          const gridSize = secondsPerBeat;
-          
           const selectedIndices = Array.from(selectedSustainRange)
             .filter(index => index >= 0 && index < sustainRanges.length)
             .sort((a, b) => a - b);
@@ -454,28 +447,8 @@ export const useMidiEditorKeyboardShortcuts = ({
               return range;
             }
             
-            // tick을 seconds로 변환 (상대 시간)
-            const { startTime: startTimeRelative } = mapper.rangeToLocal(range.startTick, 0);
-            const { startTime: endTimeRelative } = mapper.rangeToLocal(range.endTick, 0);
-            
-            // 상대 시간을 절대 시간으로 변환 (마디 기준)
-            const startTimeAbsolute = partStartTime + startTimeRelative;
-            const endTimeAbsolute = partStartTime + endTimeRelative;
-            
-            // 퀀타이즈 적용 (절대 시간 기준)
-            const quantizedStartTimeAbsolute = quantizeNote(startTimeAbsolute, gridSize);
-            const quantizedEndTimeAbsolute = quantizeNote(endTimeAbsolute, gridSize);
-            
-            // 절대 시간을 상대 시간으로 변환
-            const quantizedStartTimeRelative = quantizedStartTimeAbsolute - partStartTime;
-            const quantizedEndTimeRelative = quantizedEndTimeAbsolute - partStartTime;
-            
-            // 상대 시간을 tick으로 변환
-            const { startTick: quantizedStartTick } = mapper.rangeToTicks(quantizedStartTimeRelative, 0);
-            const { startTick: quantizedEndTick } = mapper.rangeToTicks(quantizedEndTimeRelative, 0);
-            
-            const newStartTick = Math.max(0, quantizedStartTick);
-            const newEndTick = Math.max(newStartTick, quantizedEndTick);
+            const newStartTick = Math.max(0, mapper.snapTick(range.startTick));
+            const newEndTick = Math.max(newStartTick, mapper.snapTick(range.endTick));
             
             return {
               startTick: newStartTick,
@@ -493,11 +466,6 @@ export const useMidiEditorKeyboardShortcuts = ({
           const part = project.midiParts.find(p => p.id === partId);
           if (!part) return;
           
-          const projectTimeSignature = getTimeSignature(project);
-          const beatUnit = projectTimeSignature[1];
-          const noteValueRatio = 4 / beatUnit;
-          const secondsPerBeat = (60 / bpm) * noteValueRatio;
-          const gridSize = secondsPerBeat;
           
           const currentNotes = getMidiPartNotes(partId);
           const notesToQuantize = Array.from(selectedNotes)
@@ -507,22 +475,7 @@ export const useMidiEditorKeyboardShortcuts = ({
           notesToQuantize.forEach(({ index, note }) => {
             const originalStartTick = note.startTick ?? 0;
             
-            // tick을 seconds로 변환 (상대 시간)
-            const { startTime: startTimeRelative } = mapper.rangeToLocal(originalStartTick, 0);
-            
-            // 상대 시간을 절대 시간으로 변환 (마디 기준)
-            const startTimeAbsolute = partStartTime + startTimeRelative;
-            
-            // 퀀타이즈 적용 (절대 시간 기준)
-            const quantizedStartTimeAbsolute = quantizeNote(startTimeAbsolute, gridSize);
-            
-            // 절대 시간을 상대 시간으로 변환
-            const quantizedStartTimeRelative = quantizedStartTimeAbsolute - partStartTime;
-            
-            // 상대 시간을 tick으로 변환
-            const { startTick: quantizedStartTick } = mapper.rangeToTicks(quantizedStartTimeRelative, 0);
-            
-            const newStartTick = Math.max(0, quantizedStartTick);
+            const newStartTick = Math.max(0, mapper.snapTick(originalStartTick));
             if (newStartTick === originalStartTick) {
               return;
             }

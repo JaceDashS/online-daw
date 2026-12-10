@@ -36,3 +36,8 @@
 - Input: 480 PPQN, 120 BPM until tick 960 then 60 BPM, part starting at tick 720, note from relative tick 120 to 600.
 - Steps: Open the part at 100 pixels/second, select the note and drag its right edge.
 - Result: The note starts at x=12.5 with width 87.5 px. Its original right edge maps to relative tick 600; resizing keeps the left edge fixed.
+## Editor beat alignment
+
+- Input: The tempo-changing fixture above; the part starts between two quarter-note beats.
+- Steps: Quantize a note or CC64 range near relative time 1.2 seconds.
+- Result: The endpoint lands on the beat at 1.25 seconds in the editor ruler, piano roll and controller lane.

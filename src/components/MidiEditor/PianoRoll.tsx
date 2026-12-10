@@ -1,4 +1,4 @@
-import type { PartTimeMapper } from '../../domain/timing/partTimeMapper';
+import type { EditorBeat, PartTimeMapper } from '../../domain/timing/partTimeMapper';
 import React,{ useRef,useState,useEffect,useCallback,useMemo } from 'react';
 import { NoteLayer,type NoteLayerProps,type LanePosition } from './NoteLayer';
 import styles from './MidiEditor.module.css';
@@ -13,6 +13,7 @@ import { PlaybackPlayhead } from './PlaybackPlayhead';
  */
 export interface PianoRollProps {
   mapper: PartTimeMapper;
+  editorBeats: EditorBeat[];
   /** 피아노 키 높이 스케일 */
   pianoKeyHeightScale: number;
   /** 컨텐츠 너비 (픽셀) */
@@ -85,6 +86,7 @@ export interface PianoRollProps {
  */
 export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
   mapper,
+  editorBeats,
   pianoKeyHeightScale,
   contentWidth,
   calculateLanePositions,
@@ -106,9 +108,6 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
   momentumBlockTimeoutRef,
   momentumBlockRafRef,
   part,
-  partDuration,
-  bpm,
-  timeSignature,
   pixelsPerSecond,
   initialPixelsPerSecond,
   isSelecting,
@@ -473,52 +472,10 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
       </div>
 
       {/* 그리드 표시 (글로벌 BPM과 timeSignature 기준) */}
-      {(() => {
-        if (!part) return [];
-        
-        // 글로벌 기준으로 그리드 계산
-        const beatsPerMeasure = timeSignature[0];
-        const beatUnit = timeSignature[1];
-        const noteValueRatio = 4 / beatUnit;
-        const secondsPerBeat = (60 / bpm) * noteValueRatio;
-        const gridSize = secondsPerBeat; // 1박자 단위 (4/4의 경우 4분음표 단위)
-        const secondsPerMeasure = beatsPerMeasure * secondsPerBeat;
-        
-        // 파트의 startTime 계산 (tick 기반, SMF 표준 정합)
-        const gridLines = [];
-        
-        // 클립의 시작 시간을 고려하여 그리드 생성
-        const startGridIndex = Math.floor(partStartTime / gridSize);
-        const endGridIndex = Math.ceil((partStartTime + partDuration) / gridSize);
-        
-        for (let i = startGridIndex; i <= endGridIndex; i++) {
-          const gridTime = i * gridSize;
-          // 클립 내부의 상대 시간으로 변환
-          const relativeTime = gridTime - partStartTime;
-          if (relativeTime >= 0 && relativeTime <= partDuration) {
-            const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
-            const x = relativeTime * currentPixelsPerSecond;
-            // 마디 경계인지 확인 (글로벌 시간 기준)
-            // gridTime이 마디의 시작인지 확인 (글로벌 시간 기준)
-            const timeInMeasure = gridTime % secondsPerMeasure;
-            const isMeasureBoundary = Math.abs(timeInMeasure) < MIDI_EDITOR_CONSTANTS.FLOAT_EPSILON;
-            
-            gridLines.push(
-              <div
-                key={`grid-${i}`}
-                className={`${styles.gridLine} ${isMeasureBoundary ? styles.gridLineStrong : ''}`}
-                style={{ 
-                  left: `${x}px`,
-                  top: `0px`,
-                  height: `${pianoKeyHeightScale * 100}%`,
-                }}
-              />
-            );
-          }
-        }
-        
-        return gridLines;
-      })()}
+      {editorBeats.map(({ index, beat, localTime }) => (
+        <div key={index} className={`${styles.gridLine} ${beat === 0 ? styles.gridLineStrong : ''}`}
+          style={{ left: localTime * (pixelsPerSecond || initialPixelsPerSecond), top: 0, height: `${pianoKeyHeightScale * 100}%` }} />
+      ))}
       
       {/* Marquee 선택 영역 표시 (피아노롤에서 시작된 경우에만) */}
       {isSelecting && selectionRect && marqueeSelectionSourceRef?.current !== 'footer' && (

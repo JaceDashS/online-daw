@@ -1,7 +1,6 @@
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useCallback } from 'react';
 import { getProject,getMidiPartNotes,addNoteToMidiPart } from '../store/projectStore';
-import { getTimeSignature,getBpm } from '../utils/midiTickUtils';
 import type { MidiNote } from '../types/project';
 import type { AudioEngine } from '../core/audio/AudioEngine';
 
@@ -59,13 +58,9 @@ export const useMidiEditorDoubleClick = ({
     
     // Tick 기반 노트 생성 (더블 클릭, SMF 표준 정합)
     // result.time은 파트 내부의 상대 시간(초)이므로, Tick으로 변환
-    const timeSignature = getTimeSignature(project);
     
     // 그리드 크기 계산
-    const bpm = getBpm(project);
-    const beatUnit = timeSignature[1];
-    const noteValueRatio = 4 / beatUnit;
-    const secondsPerBeat = (60 / bpm) * noteValueRatio;
+    const secondsPerBeat = mapper.beatDurationAt(result.time);
     const { startTick: relativeStartTick, durationTicks: noteDurationTicks } = mapper.rangeToTicks(result.time, secondsPerBeat);
     
     const newNote: MidiNote = {

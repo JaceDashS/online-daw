@@ -1,7 +1,6 @@
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useState,useEffect,useCallback } from 'react';
 import { getProject,getMidiPartNotes,updateNoteInMidiPart } from '../store/projectStore';
-import { getPpqn } from '../utils/midiTickUtils';
 import { MIDI_CONSTANTS } from '../constants/midi';
 import type { MidiNote } from '../types/project';
 
@@ -117,16 +116,14 @@ export const useNoteResize = ({
       if (resizeSide === 'left') {
         nextStart = originalStart + deltaTicks;
         if (isQuantizeEnabled) {
-          const ticksPerBeat = getPpqn(getProject());
-          nextStart = Math.round(nextStart / ticksPerBeat) * ticksPerBeat;
+          nextStart = mapper.snapTick(nextStart);
         }
         nextStart = Math.max(0, Math.min(nextStart, originalEnd - minDuration));
         nextDuration = originalEnd - nextStart;
       } else {
         let nextEnd = originalEnd + deltaTicks;
         if (isQuantizeEnabled) {
-          const ticksPerBeat = getPpqn(getProject());
-          nextEnd = Math.round(nextEnd / ticksPerBeat) * ticksPerBeat;
+          nextEnd = mapper.snapTick(nextEnd);
         }
         nextEnd = Math.max(originalStart + minDuration, Math.min(nextEnd, maxEnd));
         nextDuration = nextEnd - originalStart;

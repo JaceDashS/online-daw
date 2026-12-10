@@ -26,7 +26,6 @@ import { EditorHeader } from './EditorHeader';
 import { PianoRoll } from './PianoRoll';
 import { EditorFooter } from './EditorFooter';
 import { PlaybackPlayhead } from './PlaybackPlayhead';
-import { getTimeSignature } from '../../utils/midiTickUtils';
 import { AudioEngine } from '../../core/audio/AudioEngine';
 import type { MidiEditorProps } from './MidiEditorTypes';
 import {
@@ -34,8 +33,7 @@ clampPianoPitch,
 noteNameToMidiNote,
 getVelocityColor,
 getVelocityBorderColor,
-calculateLanePositions as calculateLanePositionsPure,
-quantizeNote
+calculateLanePositions as calculateLanePositionsPure
 } from './MidiEditorCalculations';
 
 const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSignature, pixelsPerSecond: initialPixelsPerSecond }) => {
@@ -192,34 +190,8 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
       
       // 퀀타이즈가 활성화되어 있으면 드래그 오프셋도 퀀타이즈
       if (ui.isQuantizeEnabled && items.length > 0) {
-        const project = getProject();
-        const projectTimeSignature = getTimeSignature(project);
-        
-        // 드래그 시작 노트의 원본 위치 (첫 번째 노트 기준)
-        const firstOriginalNote = items[0].note;
-        const originalStartTick = firstOriginalNote.startTick ?? 0;
-        
-        // 원본 노트의 상대 시간
-        const { startTime: originalStartTimeRelative } = mapper.rangeToLocal(originalStartTick, 0);
-        
-        // 새로운 위치의 상대 시간 (원본 + 델타)
-        const newStartTimeRelative = originalStartTimeRelative + deltaSeconds;
-        
-        // 상대 시간을 절대 시간으로 변환 (마디 기준)
-        const newStartTimeAbsolute = partStartTime + newStartTimeRelative;
-        
-        // 퀀타이즈 적용 (절대 시간 기준)
-        const beatUnit = projectTimeSignature[1];
-        const noteValueRatio = 4 / beatUnit;
-        const secondsPerBeat = (60 / bpm) * noteValueRatio;
-        const gridSize = secondsPerBeat;
-        const quantizedStartTimeAbsolute = quantizeNote(newStartTimeAbsolute, gridSize);
-        
-        // 절대 시간을 상대 시간으로 변환
-        const quantizedStartTimeRelative = quantizedStartTimeAbsolute - partStartTime;
-        
-        // 델타를 퀀타이즈된 값으로 업데이트
-        deltaSeconds = quantizedStartTimeRelative - originalStartTimeRelative;
+        const anchorTime = mapper.tickToLocal(items[0].note.startTick);
+        deltaSeconds = mapper.snapLocal(anchorTime + deltaSeconds) - anchorTime;
       }
       
       // 현재 마우스 위치 계산
@@ -445,6 +417,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
   // Step 7.9.4: ???? ?? ?? useEffect? useSustainPedal ? ??? ???
   // 파트의 글로벌 시작 시간 계산 (마디 기준 퀀타이즈용)
   const partStartTime = mapper.partStartSeconds;
+  const editorBeats = useMemo(() => mapper.beatsThrough(part?.durationTicks ?? 0), [mapper, part?.durationTicks]);
   
   const {
     isDrawingSustain,
@@ -479,7 +452,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     part: part ?? null,
     velocityGraphAreaRef,
     isQuantizeEnabled: ui.isQuantizeEnabled,
-    quantizeNote,
     partStartTime,
   });
 
@@ -782,7 +754,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     handleDragMouseDown,
     cancelDrag,
     clearSelection,
-    quantizeNote,
     ui,
     partStartTime,
   });
@@ -796,7 +767,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     ui,
     calculateLanePositions,
     getTimeAndPitchFromMouse,
-    quantizeNote,
     partId,
     partNotes,
     bpm,
@@ -865,7 +835,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     initialPixelsPerSecond,
     calculateLanePositions,
     clampPianoPitch,
-    quantizeNote,
     ui,
     partStartTime,
   });
@@ -1269,6 +1238,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
                     style={{ width: `${contentWidth + 1}px` }}
                   >
                     <MeasureRuler
+                      editorBeats={editorBeats}
                       bpm={bpm}
                       timeSignature={timeSignature}
                       pixelsPerSecond={pixelsPerSecond ?? initialPixelsPerSecond}
@@ -1288,6 +1258,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
             })()}
             {/* Step 7.4: 피아노 롤 컨테이너를 PianoRoll 컴포넌트로 교체 */}
             <PianoRoll
+              editorBeats={editorBeats}
               mapper={mapper}
               pianoKeyHeightScale={pianoKeyHeightScale}
               contentWidth={contentWidth}
@@ -1328,6 +1299,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
           </div>
         </div>
         <EditorFooter
+          editorBeats={editorBeats}
           mapper={mapper}
           partId={partId}
           part={part ?? null}
@@ -1370,7 +1342,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
           sustainResizePreview={sustainResizePreview}
           setSustainResizePreview={setSustainResizePreview}
           ui={ui}
-          quantizeNote={quantizeNote}
           isSelecting={isSelecting}
           selectionRect={selectionRect}
           setIsSelecting={setIsSelecting}

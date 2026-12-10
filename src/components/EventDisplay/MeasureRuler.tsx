@@ -5,8 +5,10 @@ import { subscribeToProjectChanges, getProject, setExportRangeMeasure, getExport
 import { secondsToTicksPure, ticksToSecondsPure, getPpqn, getBpm, getTimeSignature } from '../../utils/midiTickUtils';
 import { subscribePlaybackTime } from '../../utils/playbackTimeStore';
 import { calculateTotalWidth } from './EventDisplayCalculations';
+import type { EditorBeat } from '../../domain/timing/partTimeMapper';
 
 interface MeasureRulerProps {
+  editorBeats?: EditorBeat[];
   bpm: number;
   timeSignature: [number, number]; // [beatsPerMeasure, beatUnit]
   pixelsPerSecond?: number; // 초당 픽셀 수 (줌 레벨)
@@ -23,6 +25,7 @@ interface MeasureRulerProps {
 }
 
 const MeasureRuler: React.FC<MeasureRulerProps> = ({
+  editorBeats,
   bpm = 120,
   timeSignature = [4, 4],
   pixelsPerSecond = 50,
@@ -497,6 +500,12 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
   }
   
   const allMarkers = useMemo<UnifiedMarker[]>(() => {
+    if (editorBeats) {
+      return editorBeats.map(({ index, measure, beat, localTime }) => ({
+        type: beat === 0 ? 'strong' : beat % 4 === 0 ? 'medium' : 'weak',
+        measure, beat, x: localTime * pixelsPerSecond, time: localTime + startTime, markerIndex: index,
+      }));
+    }
     const markers: UnifiedMarker[] = [];
     
     for (let measureIndex = 0; measureIndex < 300; measureIndex++) {
@@ -547,7 +556,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
     });
     
     return markers;
-  }, [beatsPerMeasure, pixelsPerSecond, secondsPerBeat, secondsPerMeasure, startTime]);
+  }, [editorBeats, beatsPerMeasure, pixelsPerSecond, secondsPerBeat, secondsPerMeasure, startTime]);
 
   // 초 마커 생성 (10초마다, 메모이제이션)
   // totalWidth와 일치하도록 고정된 시간 범위 사용 (4/4 박자 기준)

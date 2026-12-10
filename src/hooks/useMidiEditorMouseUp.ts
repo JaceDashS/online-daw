@@ -2,7 +2,6 @@ import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useCallback,useEffect } from 'react';
 import { getProject,getMidiPartNotes,addNoteToMidiPart,addMultipleNotesToMidiPart,updateNoteInMidiPart,getMidiPartHistory,mergeNotes } from '../store/projectStore';
 import { useUIState } from '../store/uiStore';
-import { getTimeSignature,getBpm } from '../utils/midiTickUtils';
 import type { MidiNote } from '../types/project';
 import type { AudioEngine } from '../core/audio/AudioEngine';
 import type { SustainRange } from './useSustainPedal';
@@ -71,7 +70,6 @@ export interface UseMidiEditorMouseUpProps {
   // Functions
   calculateLanePositions: () => Array<{ index: number; top: number; height: number; isBlackKey: boolean }>;
   clampPianoPitch: (pitch: number) => number;
-  quantizeNote: (time: number, gridSize: number) => number;
   
   // UI
   ui: UIStateType;
@@ -134,7 +132,6 @@ export const useMidiEditorMouseUp = ({
   initialPixelsPerSecond,
   calculateLanePositions,
   clampPianoPitch,
-  quantizeNote,
   ui,
   partStartTime,
 }: UseMidiEditorMouseUpProps): UseMidiEditorMouseUpReturn => {
@@ -377,14 +374,7 @@ export const useMidiEditorMouseUp = ({
       
       // Tick 기반 노트 생성 (SMF 표준 정합)
       // drawingNote.startTime은 파트 내부의 상대 시간(초)이므로, Tick으로 변환
-      const timeSignature = getTimeSignature(project);
-      
-      // 그리드 크기 계산
-      const bpm = getBpm(project);
-      const beatUnit = timeSignature[1];
-      const noteValueRatio = 4 / beatUnit;
-      const secondsPerBeat = (60 / bpm) * noteValueRatio;
-      const gridSize = secondsPerBeat;
+      const gridSize = mapper.beatDurationAt(drawingNote.startTime);
       
       let endTime = drawingNote.endTime !== undefined 
         ? drawingNote.endTime 
@@ -392,14 +382,7 @@ export const useMidiEditorMouseUp = ({
       
       // 퀀타이즈가 활성화되어 있으면 endTime도 마디 기준으로 퀀타이즈
       if (ui.isQuantizeEnabled) {
-        // 상대 시간을 절대 시간으로 변환 (마디 기준)
-        const endTimeAbsolute = partStartTime + endTime;
-        
-        // 퀀타이즈 적용 (절대 시간 기준)
-        const quantizedEndTimeAbsolute = quantizeNote(endTimeAbsolute, gridSize);
-        
-        // 절대 시간을 상대 시간으로 변환
-        endTime = quantizedEndTimeAbsolute - partStartTime;
+        endTime = mapper.snapLocal(endTime);
         
         // endTime이 startTime보다 작으면 startTime + gridSize로 설정
         if (endTime < drawingNote.startTime) {
@@ -604,7 +587,7 @@ export const useMidiEditorMouseUp = ({
         }, 100); // 100ms 지연으로 마키 선택 완료 직후 오버레이 클릭 시에도 보호
       }
     }
-  }, [mapper, isResizingNote, ui, selectedNotes, isDragging, handleDragMouseUp, dragStartNotes, dragOffset, partId, bpm, isCtrlPressedDuringDrag, clampPianoPitch, setPartNotes, audioEngineRef, lastPreviewedPitchesRef, cancelDrag, setDragOffset, setClickedNoteIndex, dragStartPitchRef, setHoveredNote, isDrawing, drawingNote, setIsDrawing, setDrawingNote, isSelecting, selectionRect, pianoRollRef, velocityGraphAreaRef, velocityTabSelection, sustainRanges, setSelectedSustainRange, calculateLanePositions, partNotes, pixelsPerSecond, initialPixelsPerSecond, setSelectedNotes, setIsSelecting, setSelectionRect, isCtrlPressedDuringMarqueeRef, marqueeSelectionSourceRef, partStartTime, quantizeNote]);
+  }, [mapper, isResizingNote, ui, selectedNotes, isDragging, handleDragMouseUp, dragStartNotes, dragOffset, partId, bpm, isCtrlPressedDuringDrag, clampPianoPitch, setPartNotes, audioEngineRef, lastPreviewedPitchesRef, cancelDrag, setDragOffset, setClickedNoteIndex, dragStartPitchRef, setHoveredNote, isDrawing, drawingNote, setIsDrawing, setDrawingNote, isSelecting, selectionRect, pianoRollRef, velocityGraphAreaRef, velocityTabSelection, sustainRanges, setSelectedSustainRange, calculateLanePositions, partNotes, pixelsPerSecond, initialPixelsPerSecond, setSelectedNotes, setIsSelecting, setSelectionRect, isCtrlPressedDuringMarqueeRef, marqueeSelectionSourceRef, partStartTime]);
 
   useEffect(() => {
     if (!isSelecting || !selectionRect) return;

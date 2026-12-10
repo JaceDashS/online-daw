@@ -76,7 +76,6 @@ export interface UseMidiEditorMouseDownProps {
   handleDragMouseDown: (x: number, y: number, items: Array<{ index: number; note: MidiNote }>, e: React.MouseEvent | MouseEvent) => void;
   cancelDrag: () => void;
   clearSelection: () => void;
-  quantizeNote: (time: number, gridSize: number) => number;
   
   // UI
   ui: UIStateType;
@@ -143,7 +142,6 @@ export const useMidiEditorMouseDown = ({
   handleDragMouseDown,
   cancelDrag,
   clearSelection,
-  quantizeNote,
   ui,
   partStartTime,
 }: UseMidiEditorMouseDownProps): UseMidiEditorMouseDownReturn => {
@@ -269,8 +267,7 @@ export const useMidiEditorMouseDown = ({
           
           // 퀀타이즈가 활성화되어 있으면 Tick 기반으로 스냅 - 프로젝트의 실제 PPQN 사용
           if (ui.isQuantizeEnabled) {
-            const ticksPerBeat = getPpqn(getProject());
-            clickTickRelative = Math.round(clickTickRelative / ticksPerBeat) * ticksPerBeat;
+            clickTickRelative = mapper.snapTick(clickTickRelative);
           }
           
           // 노트 내부 위치인지 확인 (상대 위치 기준)
@@ -304,21 +301,7 @@ export const useMidiEditorMouseDown = ({
         
         // 퀀타이즈가 활성화되어 있으면 마디 기준으로 퀀타이즈
         if (ui.isQuantizeEnabled) {
-          const project = getProject();
-          const projectTimeSignature = getTimeSignature(project);
-          const beatUnit = projectTimeSignature[1];
-          const noteValueRatio = 4 / beatUnit;
-          const secondsPerBeat = (60 / bpm) * noteValueRatio;
-          const gridSize = secondsPerBeat;
-          
-          // 상대 시간을 절대 시간으로 변환 (마디 기준)
-          const startTimeAbsolute = partStartTime + startTime;
-          
-          // 퀀타이즈 적용 (절대 시간 기준)
-          const quantizedStartTimeAbsolute = quantizeNote(startTimeAbsolute, gridSize);
-          
-          // 절대 시간을 상대 시간으로 변환
-          startTime = quantizedStartTimeAbsolute - partStartTime;
+          startTime = Math.max(0, mapper.snapLocal(startTime));
         }
         
         setIsDrawing(true);
@@ -496,7 +479,7 @@ export const useMidiEditorMouseDown = ({
       clearSelection(); // useNoteSelection 훅의 clearSelection 사용
     }
     cancelDrag(); // useNoteDrag 훅의 cancelDrag 사용
-  }, [mapper, calculateLanePositions, getTimeAndPitchFromMouse, pixelsPerSecond, initialPixelsPerSecond, clickedNoteIndex, selectedNotes, setSelectedNotes, partNotes, partId, bpm, ui, clearSelection, handleDragMouseDown, cancelDrag, measureRulerRef, pianoRollRef, setIsDrawing, setDrawingNote, setIsResizingNote, setResizingNoteIndex, setResizeSide, setResizeStartPos, setResizePreview, setPartNotes, setSplitPreviewX, setSplitPreviewNoteIndex, setClickedNoteIndex, audioEngineRef, setIsSelecting, setMarqueeSelectionStart, setSelectionRect, isCtrlPressedDuringMarqueeRef, marqueeSelectionSourceRef, partStartTime, quantizeNote, setSelectedSustainRange]);
+  }, [mapper, calculateLanePositions, getTimeAndPitchFromMouse, pixelsPerSecond, initialPixelsPerSecond, clickedNoteIndex, selectedNotes, setSelectedNotes, partNotes, partId, bpm, ui, clearSelection, handleDragMouseDown, cancelDrag, measureRulerRef, pianoRollRef, setIsDrawing, setDrawingNote, setIsResizingNote, setResizingNoteIndex, setResizeSide, setResizeStartPos, setResizePreview, setPartNotes, setSplitPreviewX, setSplitPreviewNoteIndex, setClickedNoteIndex, audioEngineRef, setIsSelecting, setMarqueeSelectionStart, setSelectionRect, isCtrlPressedDuringMarqueeRef, marqueeSelectionSourceRef, partStartTime, setSelectedSustainRange]);
 
   return {
     handlePianoRollMouseDown,

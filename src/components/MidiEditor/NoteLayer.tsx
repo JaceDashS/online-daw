@@ -93,8 +93,6 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
   partId,
   pixelsPerSecond,
   partDuration,
-  bpm,
-  timeSignature,
   lanes,
   selectedNotes,
   isDragging,
@@ -267,11 +265,7 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
       
       {/* 드래그 중인 노트 표시 */}
       {drawingNote && isDrawing && (() => {
-        // gridSize 계산
-        const beatUnit = timeSignature[1];
-        const noteValueRatio = 4 / beatUnit;
-        const secondsPerBeat = (60 / bpm) * noteValueRatio;
-        const gridSize = secondsPerBeat;
+        const gridSize = mapper.beatDurationAt(drawingNote.startTime);
         
         const noteX = drawingNote.startTime * pixelsPerSecond;
         const endTime = drawingNote.endTime !== undefined 
