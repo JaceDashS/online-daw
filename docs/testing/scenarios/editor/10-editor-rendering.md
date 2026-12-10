@@ -46,3 +46,9 @@
 - Input: The note crossing a tempo change described above.
 - Steps: View it in the arrangement, then move/copy across the tempo boundary and trim the left side.
 - Result: At 100 px/s the original thumbnail starts at 12.5 px and spans 87.5 px. Ghosts use the drop position's tempo; left trim clips the note without moving its absolute onset.
+
+## Move and resize after a tempo change
+
+- Input: PPQN 480, 120 BPM changing to 60 BPM at tick 960. A clip starts at tick 1920 with a one-beat note at relative tick 480.
+- Steps: Open the piano roll, select the note, move it one beat right, then drag its right edge one beat farther. Reload the serialized project.
+- Result: The note starts two seconds into the clip and lasts two seconds, both before and after reload. Playback starts it at project time five seconds. Regression: `scripts/store-tests/index.ts`.
