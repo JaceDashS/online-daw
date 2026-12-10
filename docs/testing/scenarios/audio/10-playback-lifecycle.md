@@ -55,3 +55,9 @@
 - Steps: `stopAll()` increments `stopGeneration`. The load finishes afterwards.
 - Result: The waiting note is discarded and makes no sound.
 - Test: `scripts/unit-tests/audio-engine-lifecycle-tests.ts` → "stopAll discards a pending sample retry".
+# Metronome seek and disposal
+
+- Input: Playback with metronome beats already submitted ahead of the playhead.
+- Steps: Seek backwards, resume through the same beat, then dispose the controller.
+- Result: Old beats stop before audio resumes, revisited beats play once, and no pending click survives disposal.
+

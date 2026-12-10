@@ -405,6 +405,7 @@ export class PlaybackController {
     // Invalidate the old schedule synchronously, before the first await: stop old voices and
     // discard pending sample-load retries so nothing from the old position can start during the wait.
     this.engine.stopAll();
+    this.metronome.clearScheduledTicks();
     await this.engine.ensureRunning();
     if (!this.isPlaying || token !== this.startToken) {
       return null;
@@ -690,6 +691,7 @@ export class PlaybackController {
     this.engine.stopAll();
     
     // AudioEngine 리소스 해제
+    this.metronome.clearScheduledTicks();
     await this.engine.dispose();
     
     // 상태 초기화
