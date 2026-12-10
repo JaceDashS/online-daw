@@ -32,7 +32,7 @@
 npm test
 
 # 필요한 묶음만 실행
-npm run test:unit      # 실제 소스를 불러오는 핵심 정합성 (재생 타임라인, 서비스 공지·로그인·방 API 포함)
+npm run test:unit      # 실제 소스를 불러오는 핵심 정합성 (재생 타임라인, 오디오 엔진 미리듣기·샘플 재시도 수명주기, 서비스 공지·로그인·방 API 포함)
 npm run test:store     # store 모듈
 npm run test:history   # undo/redo 히스토리
 npm run test:sync      # 협업 상태 동기화

@@ -380,12 +380,14 @@ export class PlaybackController {
 
     this.projectSnapshot = project;
     const token = ++this.startToken;
+    // Invalidate the old schedule synchronously, before the first await: stop old voices and
+    // discard pending sample-load retries so nothing from the old position can start during the wait.
+    this.engine.stopAll();
     await this.engine.ensureRunning();
     if (!this.isPlaying || token !== this.startToken) {
       return null;
     }
 
-    this.engine.stopAll();
     const anchor = this.createAnchor(playbackTime);
     this.resetSchedule(playbackTime);
     return anchor;
@@ -400,6 +402,9 @@ export class PlaybackController {
     if (!this.projectSnapshot || !this.playbackAnchor) {
       return;
     }
+    // Full schedule replacement: retries pending from the previous schedule must not fire.
+    // Voices that already play are left alone (stopAll is the caller's choice).
+    this.engine.invalidatePendingSampleRetries();
     this.events = buildPlaybackEvents(this.projectSnapshot);
     this.eventIndex = this.findStartIndex(this.events, playbackTime);
     this.scheduledUntil = playbackTime;

@@ -116,6 +116,9 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
   isSplitMode,
   isRedThemeActive = false,
 }) => {
+  // 같은 시작/음높이/길이를 가진 노트(예: 다른 채널의 유니즌, 제자리 복제)가 같은 key를 갖지 않도록
+  // 렌더링 순서대로 중복 횟수를 붙인다. 중복이 아닌 노트의 key는 그대로 유지된다.
+  const noteKeyCounts = new Map<string, number>();
   return (
     <>
       {/* 미디 노트 렌더링 */}
@@ -175,7 +178,10 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
         const isSelected = selectedNotes.has(index);
         
         // 고유 key 생성
-        const uniqueKey = `${note.startTick}-${note.note}-${note.durationTicks}`;
+        const baseKey = `${note.startTick}-${note.note}-${note.durationTicks}`;
+        const duplicateCount = noteKeyCounts.get(baseKey) ?? 0;
+        noteKeyCounts.set(baseKey, duplicateCount + 1);
+        const uniqueKey = duplicateCount === 0 ? baseKey : `${baseKey}#${duplicateCount}`;
         
         // 벨로시티 값 (기본값 100)
         const velocity = note.velocity ?? 100;

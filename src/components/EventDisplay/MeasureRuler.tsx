@@ -13,6 +13,11 @@ interface MeasureRulerProps {
   startTime?: number; // 시작 시간 (초)
   isRecording?: boolean; // 녹음 중 여부
   disableInteraction?: boolean; // 로케이터 조작 비활성화 (에디터에서 사용)
+  /**
+   * 어레인지 화면의 하단 스크롤바(#timeline-scrollbar)와 그 스타일을 이 룰러가 관리할지 여부.
+   * 미디 에디터 안의 룰러는 자체 스크롤 동기화를 쓰므로 false로 둔다.
+   */
+  ownsTimelineScrollbar?: boolean;
   extendPlayhead?: boolean;
   playheadExtendPx?: number;
 }
@@ -24,6 +29,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
   startTime = 0,
   isRecording = false,
   disableInteraction = false,
+  ownsTimelineScrollbar = true,
   extendPlayhead = false,
   playheadExtendPx = 1200,
 }) => {
@@ -111,6 +117,8 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
 
   // 하단 스크롤바와 동기화
   useEffect(() => {
+    // 어레인지 룰러만 공용 스크롤바의 너비·스크롤·스타일을 관리한다.
+    if (!ownsTimelineScrollbar) return;
     if (!rulerContentRef.current) return;
 
     const rulerContent = rulerContentRef.current;
@@ -219,7 +227,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
         element.remove();
       }
     };
-  }, [totalWidth]);
+  }, [totalWidth, ownsTimelineScrollbar]);
 
   // 플레이 헤드 드래그 처리
   useEffect(() => {

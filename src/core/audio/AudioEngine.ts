@@ -81,6 +81,9 @@ const DRUM_SAMPLES_BASE_PATH = 'samples/drums/FreePatsGM-SFZ+FLAC-20221026/sampl
 const DRUM_KEY_MIN = 35;
 const DRUM_KEY_MAX = 81;
 
+// 샘플 로드가 끝난 뒤 노트를 예약하려면 시작 시각까지 이 정도 여유가 있어야 한다 (초)
+const LATE_SAMPLE_MARGIN_SECONDS = 0.005;
+
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
 
 import type { Effect, Project } from '../../types/project';
@@ -130,8 +133,11 @@ export class AudioEngine {
   private drumSampleMap: Map<number, DrumSample> | null = null;
   private readyPromise: Promise<void> | null = null;
   private activeSources = new Set<AudioBufferSourceNode>();
+  private stopGeneration = 0; // stopAll() 호출마다 증가 (샘플 로드 후 지연 예약 무효화)
   private previewSources = new Map<number, AudioBufferSourceNode>(); // MIDI note -> source for preview
   private previewGainNodes = new Map<number, GainNode>(); // MIDI note -> gainNode for preview (페이드아웃용)
+  private previewRequestTokens = new Map<number, number>(); // MIDI note -> 최신 미리듣기 요청 토큰
+  private previewRequestCounter = 0;
   private bpm: number = 120;
   private timeSignature: [number, number] = [4, 4];
   private masterVolume: number = 1;
@@ -212,6 +218,8 @@ export class AudioEngine {
   }
 
   stopAll(): void {
+    // Invalidate notes that are waiting for a sample to finish loading.
+    this.stopGeneration += 1;
     for (const source of this.activeSources) {
       try {
         source.stop();
@@ -231,6 +239,8 @@ export class AudioEngine {
     }
     this.previewSources.clear();
     this.previewGainNodes.clear();
+    // Cancel preview requests still waiting for readiness or decode.
+    this.previewRequestTokens.clear();
     
     // Clear active notes tracking
     this.activeNotesByPitchClass.clear();
@@ -282,11 +292,12 @@ export class AudioEngine {
       return this.readyPromise;
     }
 
-    this.readyPromise = (async () => {
+    // The inner task resolves to false when the engine could not be prepared.
+    const initTask = (async (): Promise<boolean> => {
       beginAudioLoading();
       if (typeof window === 'undefined') {
         endAudioLoading();
-        return;
+        return true;
       }
 
       try {
@@ -295,7 +306,7 @@ export class AudioEngine {
             window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
           if (!AudioContextClass) {
             console.error('[AudioEngine] AudioContext not available');
-            return;
+            return false;
           }
           const latencyHint = this.desiredLatencyHintSeconds ?? undefined;
           this.context = new AudioContextClass(
@@ -360,12 +371,38 @@ export class AudioEngine {
         }
 
         // Samples are loaded lazily per pitch.
+        return true;
       } finally {
         endAudioLoading();
       }
     })();
 
-    return this.readyPromise;
+    // A failed or incomplete start (e.g. the SFZ fetch failed) must not stay cached forever,
+    // otherwise every later play/preview awaits the same failed promise until reload.
+    // These callbacks run asynchronously, after readyPromise is assigned.
+    const readyPromise: Promise<void> = initTask.then(
+      (ready) => {
+        if (!ready) {
+          this.resetReadyPromise(readyPromise);
+        }
+      },
+      (error: unknown) => {
+        this.resetReadyPromise(readyPromise);
+        throw error;
+      }
+    );
+
+    this.readyPromise = readyPromise;
+    return readyPromise;
+  }
+
+  /**
+   * Clears the cached ready promise if it is still the given one, so ensureReady() can retry.
+   */
+  private resetReadyPromise(promise: Promise<void>): void {
+    if (this.readyPromise === promise) {
+      this.readyPromise = null;
+    }
   }
 
   async ensureRunning(): Promise<void> {
@@ -576,7 +613,7 @@ export class AudioEngine {
 
     const buffer = this.sampleBuffers.get(keySample.sampleUrl);
     if (!buffer) {
-      void this.ensureSampleLoaded(keySample.sampleUrl);
+      this.scheduleAfterSampleLoad(note, keySample.sampleUrl);
       return;
     }
 
@@ -694,19 +731,49 @@ export class AudioEngine {
   }
 
   /**
+   * Discards notes that are waiting for a sample to load, without stopping voices that already play.
+   * Called whenever the playback schedule is rebuilt (start, seek, mute/solo, snapshot replacement),
+   * so a retry from the old schedule cannot sound twice or at an old position.
+   */
+  invalidatePendingSampleRetries(): void {
+    this.stopGeneration += 1;
+  }
+
+  /**
+   * Loads a missing sample and schedules the note once it is decoded, if it can still start on time.
+   * The note is dropped when stopAll() (stop, seek, reschedule) ran in the meantime,
+   * or when its start time has already passed.
+   */
+  private scheduleAfterSampleLoad(note: ScheduledNote, sampleUrl: string): void {
+    const generation = this.stopGeneration;
+    void this.ensureSampleLoaded(sampleUrl).then((loaded) => {
+      if (!loaded || !this.context || generation !== this.stopGeneration) {
+        return;
+      }
+      if (this.context.currentTime + LATE_SAMPLE_MARGIN_SECONDS >= note.audioStartTime) {
+        return;
+      }
+      this.scheduleNote(note);
+    });
+  }
+
+  /**
    * Preview a note immediately (for piano key clicks)
    * @param midi - MIDI note number (0-127)
    * @param velocity - Velocity (0-127, default 100)
    */
   async previewNote(midi: number, velocity: number = 100, instrument: string = 'piano'): Promise<void> {
+    // Claim this pitch before the first await. A later previewNote for the same pitch,
+    // stopPreview (key-up), stopAll or dispose invalidates the token, so a request whose
+    // decode finishes afterwards never starts a voice.
+    this.previewRequestCounter += 1;
+    const token = this.previewRequestCounter;
+    this.previewRequestTokens.set(midi, token);
+
     await this.ensureReady();
-    
-    if (!this.context || !this.masterGain) {
+    if (!this.isPreviewRequestCurrent(midi, token) || !this.context || !this.masterGain) {
       return;
     }
-
-    // Stop any existing preview for this note
-    this.stopPreview(midi);
 
     const keySample = this.getSampleForNote(midi, instrument);
     if (!keySample) {
@@ -717,6 +784,13 @@ export class AudioEngine {
     if (!buffer) {
       return;
     }
+    // Re-check after the decode await: the request may be stale or the engine disposed.
+    if (!this.isPreviewRequestCurrent(midi, token) || !this.context || !this.masterGain) {
+      return;
+    }
+
+    // Fade out the voice that is still sounding for this pitch (does not touch the token).
+    this.fadeOutPreviewSource(midi);
 
     // 드럼은 피치 변경 없이 재생, 피아노는 피치 변경
     const playbackRate = keySample.type === 'piano'
@@ -753,8 +827,8 @@ export class AudioEngine {
       this.previewSources.set(midi, source);
       this.previewGainNodes.set(midi, gainNode);
       source.onended = () => {
-        this.previewSources.delete(midi);
-        this.previewGainNodes.delete(midi);
+        // A newer preview of the same pitch may already own this slot.
+        this.releasePreviewSlot(midi, source);
       };
     } catch (error) {
       console.error('[AudioEngine] Error starting preview', error);
@@ -767,20 +841,40 @@ export class AudioEngine {
    * @param fadeOutMs - Fadeout duration in milliseconds (default: 10ms)
    */
   stopPreview(midi: number, fadeOutMs: number = 10): void {
+    // Key-up also cancels a preview request that is still waiting for its sample.
+    this.previewRequestTokens.delete(midi);
+    this.fadeOutPreviewSource(midi, fadeOutMs);
+  }
+
+  /**
+   * Returns true while the given preview request is still the latest one for its pitch.
+   */
+  private isPreviewRequestCurrent(midi: number, token: number): boolean {
+    return this.previewRequestTokens.get(midi) === token;
+  }
+
+  /**
+   * Fades out and stops the preview voice currently sounding for a pitch.
+   * Pending preview requests are not affected.
+   */
+  private fadeOutPreviewSource(midi: number, fadeOutMs: number = 10): void {
     const source = this.previewSources.get(midi);
     const gainNode = this.previewGainNodes.get(midi);
-    
+
     if (source && gainNode && this.context) {
+      // Free the slot right away so a new preview of the same pitch is never
+      // removed by this fading source's timeout or onended callback.
+      this.releasePreviewSlot(midi, source);
       try {
         const now = this.context.currentTime;
         const fadeOutSeconds = fadeOutMs / 1000;
-        
+
         // 현재 gain 값을 가져와서 페이드아웃
         const currentGain = gainNode.gain.value;
         gainNode.gain.cancelScheduledValues(now);
         gainNode.gain.setValueAtTime(currentGain, now);
         gainNode.gain.linearRampToValueAtTime(0, now + fadeOutSeconds);
-        
+
         // 페이드아웃 완료 후 소스 중지
         setTimeout(() => {
           try {
@@ -788,8 +882,6 @@ export class AudioEngine {
           } catch {
             // Ignore stop errors for nodes that already ended.
           }
-          this.previewSources.delete(midi);
-          this.previewGainNodes.delete(midi);
         }, fadeOutMs);
       } catch {
         // 에러 발생 시 즉시 중지
@@ -798,9 +890,17 @@ export class AudioEngine {
         } catch {
           // Ignore stop errors for nodes that already ended.
         }
-        this.previewSources.delete(midi);
-        this.previewGainNodes.delete(midi);
       }
+    }
+  }
+
+  /**
+   * Removes the preview entry for a pitch only when it still belongs to the given source.
+   */
+  private releasePreviewSlot(midi: number, source: AudioBufferSourceNode): void {
+    if (this.previewSources.get(midi) === source) {
+      this.previewSources.delete(midi);
+      this.previewGainNodes.delete(midi);
     }
   }
 
@@ -1151,6 +1251,9 @@ export class AudioEngine {
     this.activeSources.clear();
     this.previewSources.clear();
     this.previewGainNodes.clear();
+    this.previewRequestTokens.clear();
+    // Requests that started during the close await belong to the disposed engine.
+    this.stopGeneration += 1;
     this.readyPromise = null;
     this.appliedLatencyHintSeconds = null;
   }

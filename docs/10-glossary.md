@@ -24,3 +24,16 @@
 - Input: A project shared by a host with a stored room credential.
 - Steps: The host re-registers its room through `SignalingClient` using the host token.
 - Expected result: The existing room can be reused subject to the server contract without treating the token as an account session.
+
+## Stop Generation
+
+- Definition: A counter in the audio engine that increases on every stop, seek, full schedule rebuild and dispose. Work started before the increase, such as a note waiting for its sample to load, is discarded when the counter has changed.
+- Code: `AudioEngine.stopGeneration`, `AudioEngine.stopAll()`, `AudioEngine.invalidatePendingSampleRetries()`, `AudioEngine.scheduleAfterSampleLoad()`, `PlaybackController.resetSchedule()`.
+- Related documentation: [Playback Lifecycle Scenarios](testing/scenarios/audio/10-playback-lifecycle.md).
+
+## Demo Project
+
+- Definition: The sample MIDI project loaded into an empty project when the web app starts. It is never applied after the user has changed the project.
+- Code: `DEFAULT_MIDI_FILES` and the startup effect in `src/pages/DawPage.tsx`.
+- Avoid: "default project" (the empty project with one track is the default).
+- Related documentation: [Demo Project Loading Scenarios](testing/scenarios/startup/10-demo-project-loading.md).

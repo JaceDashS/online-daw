@@ -138,8 +138,21 @@ sequenceDiagram
 
 ### 동작 방식
 - `scheduleNote()` 호출 시 샘플 버퍼 확인
-- 버퍼가 없으면 `ensureSampleLoaded()` 호출하여 로딩
-- 로딩 완료 후 재생
+- 버퍼가 없으면 `scheduleAfterSampleLoad()`가 `ensureSampleLoaded()`로 로딩한 뒤 같은 노트를 다시 예약
+- 다시 예약하는 조건: 로딩이 노트 시작 시각(`audioStartTime`)보다 `LATE_SAMPLE_MARGIN_SECONDS`(5ms) 이상 먼저 끝났고, 그 사이 `stopAll()`(정지·시크·재예약)이 호출되지 않았을 것
+- `stopAll()`은 `stopGeneration`을 올려 로딩을 기다리는 노트를 모두 무효화하므로, 정지 후에 소리가 나지 않음
+- 스케줄 전체 재구성(`PlaybackController.resetSchedule`: 재생 시작·시크·뮤트/솔로·스냅샷 교체)은 `invalidatePendingSampleRetries()`로 같은 세대를 올림 (이미 울리는 음은 그대로)
+- `seek()`는 첫 await 이전에 `stopAll()`을 호출하므로 대기 중에 이전 위치의 노트가 시작되지 않음
+- 재생 중 새로 추가한 노트는 다음 스케줄 재구성(정지 후 재생, 시크, 뮤트/솔로 변경) 전까지 예약되지 않음 (알려진 제한, 보류)
+
+### 미리듣기 요청 토큰
+- `previewNote()`는 첫 await 전에 음높이별 요청 토큰을 기록하고, 준비·디코드 후마다 토큰과 컨텍스트를 다시 확인
+- 키를 떼면(`stopPreview`), 같은 음의 새 요청, `stopAll()`, `dispose()`가 토큰을 무효화하므로 디코드가 늦게 끝나도 소리가 나지 않음
+- 시작 시각을 이미 지난 노트는 버림 (늦게 울리는 대신 생략)
+
+### 준비 실패 후 재시도
+- `ensureReady()`는 SFZ 로딩 실패나 `AudioContext` 미지원으로 준비에 실패하면 캐시된 `readyPromise`를 비움
+- 다음 재생·미리듣기에서 다시 준비를 시도하므로 일시적인 네트워크 오류 뒤에 새로고침이 필요 없음
 
 ### 중복 로딩 방지
 - `pendingSamples` Map을 사용하여 로딩 중인 샘플 추적

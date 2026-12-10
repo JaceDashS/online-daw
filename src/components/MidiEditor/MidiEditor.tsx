@@ -318,6 +318,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     refreshNotes: refreshDataNotes,
     sustainRanges,
     visibleNotes: dataVisibleNotes,
+    projectUpdateCounter: dataProjectUpdateCounter,
   } = useMidiEditorData(partId, {
     viewportStartTime: visibleTimeRange.start,
     viewportEndTime: visibleTimeRange.end,
@@ -473,6 +474,8 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
   // noteTimings? visibleNotes? useMidiEditorData?? ????, 
   // visibleTimeRange? ???? ????? ?? ??? ?? (?? ???)
   const noteTimings = useMemo(() => {
+    // 템포/박자표 변경 시 노트 배열은 같아도 초 단위 위치가 바뀌므로 변경 카운터로 다시 계산한다.
+    void dataProjectUpdateCounter;
     const project = getProject();
     const timeSignature = getTimeSignature(project);
     const ppqn = getPpqn(project);
@@ -487,7 +490,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
       );
       return { startTime, duration };
     });
-  }, [partNotes]);
+  }, [partNotes, dataProjectUpdateCounter]);
 
   // Step 7.9.4: ???? ?? ?? useEffect? useSustainPedal ? ??? ???
   // 파트의 글로벌 시작 시간 계산 (마디 기준 퀀타이즈용)
@@ -620,6 +623,20 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     const frame = window.requestAnimationFrame(updateVisibleRange);
     return () => window.cancelAnimationFrame(frame);
   }, [updateVisibleRange]);
+
+  // 언마운트 시 대기 중인 스크롤 범위 갱신(rAF 또는 setTimeout)을 취소한다.
+  useEffect(() => {
+    return () => {
+      const pending = scrollRafRef.current;
+      if (pending === null) return;
+      scrollRafRef.current = null;
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(pending);
+      } else {
+        window.clearTimeout(pending);
+      }
+    };
+  }, []);
 
   // Step 7.9.6: 스크롤 동기화 로직을 훅으로 추출
   useMidiEditorScrollSync({
@@ -1352,6 +1369,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
                       pixelsPerSecond={pixelsPerSecond ?? initialPixelsPerSecond}
                       startTime={partStartTime}
                       disableInteraction={true}
+                      ownsTimelineScrollbar={false}
                     />
                     {/* 재생 위치 표시 (playhead) */}
                     <PlaybackPlayhead

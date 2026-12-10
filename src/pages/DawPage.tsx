@@ -9,7 +9,8 @@ import Inspector from '../components/Inspector/Inspector';
 import DeveloperPanel from '../components/Inspector/DeveloperPanel';
 import AdminPreviewPanel from '../components/Inspector/AdminPreviewPanel';
 import Mixer from '../components/Mixer/Mixer';
-import { getProject, updateBpm, updateTimeSignature, subscribeToProjectChanges, setProject, updateTrack } from '../store/projectStore';
+import { getProject, updateBpm, updateTimeSignature, subscribeToProjectChanges, subscribeToTrackChanges, setProject, updateTrack } from '../store/projectStore';
+import { subscribeToMidiPartChanges, subscribeToMidiNoteChanges } from '../store/projectEvents';
 import { addEffectToMaster } from '../store/projectActions';
 import type { Effect } from '../types/project';
 import { useUIState } from '../store/uiStore';
@@ -42,10 +43,29 @@ const DawPage: React.FC = () => {
       return;
     }
 
+    // 데모 응답이 늦게 도착할 수 있으므로, 그 사이 사용자가 프로젝트를 바꾸면 데모를 적용하지 않는다.
+    // (언마운트, Strict Mode 재실행, 파일 열기/트랙 추가 등 모든 프로젝트 변경을 감지)
+    let cancelled = false;
+    let projectTouched = false;
+    const markTouched = () => {
+      projectTouched = true;
+    };
+    const unsubscribers = [
+      subscribeToProjectChanges(markTouched),
+      subscribeToTrackChanges(markTouched),
+      subscribeToMidiPartChanges(markTouched),
+      subscribeToMidiNoteChanges(markTouched),
+    ];
+    const stopWatching = () => {
+      unsubscribers.forEach((unsubscribe) => unsubscribe());
+      unsubscribers.length = 0;
+    };
+
     const loadRandomMidiFile = async () => {
       // 이미 프로젝트에 MIDI 파트가 있으면 로드하지 않음 (새로고침이 아닌 경우)
       const currentProject = getProject();
       if (currentProject.midiParts.length > 0) {
+        stopWatching();
         return;
       }
 
@@ -71,25 +91,24 @@ const DawPage: React.FC = () => {
         const arrayBuffer = await response.arrayBuffer();
         const uint8Array = new Uint8Array(arrayBuffer);
         const project = importMidiFileToProject(uint8Array);
+
+        // 로드 중에 사용자가 작업을 시작했거나 컴포넌트가 사라졌으면 데모를 버린다.
+        if (cancelled || projectTouched || getProject() !== currentProject) {
+          return;
+        }
+        stopWatching();
         
-        // MIDI 파일의 BPM 가져오기 (첫 번째 템포 이벤트의 MPQN을 BPM으로 변환)
-        let midiBpm: number | null = null;
+        // MIDI 파일의 첫 템포를 정수 BPM으로 반올림해 가져온 프로젝트의 템포맵에 직접 기록한다.
+        // (발행 전에 기록하므로 setProject가 최종 BPM을 한 번만 알리고, 발행 뒤 BPM 편집을 덮어쓰는 지연 호출이 없다)
         if (project.timing && project.timing.tempoMap.length > 0) {
           const firstTempoEvent = project.timing.tempoMap[0];
           // MPQN을 BPM으로 변환: BPM = 60,000,000 / MPQN
-          midiBpm = Math.round(60000000 / firstTempoEvent.mpqn);
+          const midiBpm = Math.round(60000000 / firstTempoEvent.mpqn);
+          firstTempoEvent.mpqn = 60000000 / midiBpm;
         }
-        
+
         setProject(project);
-        
-        // 프로젝트 설정 후 BPM 업데이트 (이벤트 구독이 제대로 작동하도록)
-        if (midiBpm !== null) {
-          // 약간의 지연을 두어 setProject가 완전히 처리된 후 updateBpm 호출
-          setTimeout(() => {
-            updateBpm(midiBpm!);
-          }, 0);
-        }
-        
+
         // 첫 번째 트랙의 이름을 파일명에서 추출하여 설정 (확장자 제거)
         if (project.tracks.length > 0) {
           const fileNameWithoutExt = selectedFile.replace(/\.(mid|midi)$/i, '');
@@ -120,10 +139,17 @@ const DawPage: React.FC = () => {
       } catch (error) {
         console.warn('Failed to load random MIDI file:', error);
         // 실패해도 빈 프로젝트로 시작
+      } finally {
+        stopWatching();
       }
     };
 
     loadRandomMidiFile();
+
+    return () => {
+      cancelled = true;
+      stopWatching();
+    };
   }, []); // 빈 배열: 컴포넌트 마운트 시 한 번만 실행
   
   // 초기 파티타임 체크 (컴포넌트 마운트 시)

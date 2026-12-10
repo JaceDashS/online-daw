@@ -80,6 +80,16 @@ export const useMidiEditorData = (
         setPartNotes(newNotes);
         // 프로젝트 업데이트 카운터 증가 (part 재계산 트리거)
         setProjectUpdateCounter(prev => prev + 1);
+        return;
+      }
+      // 템포/박자표 변경이나 프로젝트 전체 교체(partId 없는 midiPart)는 노트 배열은 그대로지만
+      // 초 단위 타이밍과 파트 길이를 바꾸므로 다시 계산하게 한다.
+      if (
+        event.type === 'bpm' ||
+        event.type === 'timeSignature' ||
+        (event.type === 'midiPart' && event.partId === undefined)
+      ) {
+        setProjectUpdateCounter(prev => prev + 1);
       }
     });
 
@@ -123,6 +133,7 @@ export const useMidiEditorData = (
 
   // 노트 타이밍 계산 (각 노트의 시작 시간과 지속 시간)
   const noteTimings = useMemo<NoteTiming[]>(() => {
+    void projectUpdateCounter;
     const project = getProject();
     const timeSignature = getTimeSignature(project);
     const ppqn = getPpqn(project);
@@ -137,7 +148,8 @@ export const useMidiEditorData = (
       );
       return { startTime, duration };
     });
-  }, [partNotes]);
+    // 템포맵/박자표는 제자리에서 바뀌므로 변경 카운터로 다시 계산한다.
+  }, [partNotes, projectUpdateCounter]);
 
   // 뷰포트 내 노트 필터링 (overscan 포함)
   const visibleNotes = useMemo<VisibleNote[]>(() => {
@@ -173,13 +185,15 @@ export const useMidiEditorData = (
 
   // 파트의 duration 계산 (초 단위)
   const partDuration = useMemo(() => {
+    // part 객체는 제자리에서 수정되므로(durationTicks 등) 변경 카운터로 다시 계산한다.
+    void projectUpdateCounter;
     if (!part) return 0;
     const project = getProject();
     const timeSignature = getTimeSignature(project);
     const ppqn = getPpqn(project);
     const tempoMap = project.timing?.tempoMap ?? [];
     return ticksToSecondsPure(0, part.durationTicks, tempoMap, timeSignature, ppqn).duration;
-  }, [part]);
+  }, [part, projectUpdateCounter]);
 
   return {
     // 파트 정보

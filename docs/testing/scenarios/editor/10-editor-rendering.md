@@ -1,0 +1,33 @@
+# Editor Rendering Scenarios
+
+- Code: `src/hooks/useMidiEditorData.ts`, `src/components/MidiEditor/MidiEditor.tsx`, `src/components/MidiEditor/NoteLayer.tsx`, `src/components/EventDisplay/MeasureRuler.tsx`, `src/components/TrackList/TrackList.tsx`.
+
+## Clip Resized While The Editor Is Open
+
+- Input: An open MIDI editor for a 4-bar part. The part is resized to 8 bars in the arrangement view (or by a collaborator or undo).
+- Steps: `updateMidiPart` changes `durationTicks` on the same part object and emits a `midiPart` event. `useMidiEditorData` increments its update counter, and `partDuration` is recalculated.
+- Result: The editor content width grows to 8 bars without reopening the editor.
+
+## Tempo Or Time Signature Changed While The Editor Is Open
+
+- Input: An open MIDI editor with notes. BPM changes from 120 to 60.
+- Steps: The `bpm` event increments the update counter in `useMidiEditorData`. Note timings in the hook and in `MidiEditor` are recalculated.
+- Result: Note positions and the part width match the new tempo, consistent with the arrangement view and playback.
+
+## Editor Ruler Leaves The Arrangement Scrollbar Alone
+
+- Input: The arrangement view scrolled to the right. The MIDI editor is opened, zoomed and closed.
+- Steps: The editor renders `MeasureRuler` with `ownsTimelineScrollbar={false}`, so it does not resize, scroll or restyle `#timeline-scrollbar`.
+- Result: After closing the editor, the arrangement scroll range, position and scrollbar style are unchanged.
+
+## Identical Notes Keep Distinct Keys
+
+- Input: Two notes with the same start tick, pitch and length (a unison on two channels, or an in-place duplicate).
+- Steps: `NoteLayer` builds the key from start, pitch and length and appends `#1`, `#2` and so on for repeated combinations.
+- Result: React reports no duplicate keys. Moving one of the notes leaves no stale or ghost note element.
+
+## Track Resize Interrupted By Unmount
+
+- Input: A track height drag in progress. The window is resized past the layout breakpoint so the track list unmounts, or the window loses focus before mouse release.
+- Steps: The track list's unmount cleanup, or the `blur` handler, removes the document `mousemove` and `mouseup` listeners.
+- Result: No listener keeps changing a detached row, and no console errors appear. A pending editor scroll update frame is also cancelled when the MIDI editor unmounts.

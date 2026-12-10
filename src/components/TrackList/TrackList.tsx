@@ -398,6 +398,16 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
     measureAndUpdateTrackHeights();
   }, [measureAndUpdateTrackHeights]);
 
+  // 진행 중인 트랙 리사이즈 드래그의 document 리스너 해제 함수 (언마운트 시 정리용)
+  const detachResizeListenersRef = React.useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      // 드래그 도중 언마운트되면(예: 반응형 화면 전환) 남은 리스너를 제거한다.
+      detachResizeListenersRef.current?.();
+    };
+  }, []);
+
   // 개별 트랙 리사이즈 핸들러 생성 함수
   const createTrackResizeHandler = useCallback((trackId: string) => {
     return (e: React.MouseEvent<HTMLDivElement>) => {
@@ -405,6 +415,8 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
       e.stopPropagation();
       const trackElement = trackRefs.current.get(trackId);
       if (!trackElement) return;
+      // 이전 드래그가 mouseup 없이 남아 있으면 먼저 정리한다.
+      detachResizeListenersRef.current?.();
 
       const startY = e.clientY;
       const startHeight = trackElement.offsetHeight;
@@ -421,14 +433,25 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
         handleTrackResize(trackId, newHeight);
       };
 
-      const handleMouseUp = () => {
-        handleTrackResizeEnd();
+      const detach = () => {
         document.removeEventListener('mousemove', handleMouseMove);
         document.removeEventListener('mouseup', handleMouseUp);
+        window.removeEventListener('blur', handleMouseUp);
+        if (detachResizeListenersRef.current === detach) {
+          detachResizeListenersRef.current = null;
+        }
       };
+
+      function handleMouseUp() {
+        detach();
+        handleTrackResizeEnd();
+      }
 
       document.addEventListener('mousemove', handleMouseMove);
       document.addEventListener('mouseup', handleMouseUp);
+      // 창 밖에서 버튼을 놓아 mouseup을 못 받는 경우에도 드래그를 끝낸다.
+      window.addEventListener('blur', handleMouseUp);
+      detachResizeListenersRef.current = detach;
     };
   }, [handleTrackResize, handleTrackResizeEnd]);
 
