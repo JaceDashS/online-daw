@@ -12,6 +12,7 @@ import CollaborationButtons from './CollaborationButtons';
 import SaveLoadButtons from './SaveLoadButtons';
 import PanelToggleButtons from './PanelToggleButtons';
 import { useUIState } from '../../store/uiStore';
+import { useIsHoveringPart } from '../../store/partHoverStore';
 import { getProject, cloneMidiPart } from '../../store/projectStore';
 import { ticksToMeasurePure, getTimeSignature, getPpqn } from '../../utils/midiTickUtils';
 
@@ -64,6 +65,8 @@ const Toolbar: React.FC<ToolbarProps> = ({
   onMixerToggle,
 }) => {
   const ui = useUIState();
+  // 호버 여부만 구독한다 (호버 ID는 전역 UI 상태가 아닌 partHoverStore에 있음)
+  const isHoveringPart = useIsHoveringPart();
   
   const handleDuplicate = React.useCallback(() => {
     const selectedPartIds = Array.from(ui.selectedClipIds);
@@ -127,7 +130,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
             duplicateModeActive={ui.duplicateModeActive}
             duplicateFlashActive={ui.duplicateFlashActive}
             hasSelectedParts={ui.selectedClipIds.size > 0}
-            isHoveringPart={ui.hoveredPartId !== null}
+            isHoveringPart={isHoveringPart}
             isDraggingPart={ui.isDraggingPart}
             onSplitToggle={ui.toggleSplit}
             onMergeToggle={ui.toggleMerge}

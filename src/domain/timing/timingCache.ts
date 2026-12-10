@@ -47,8 +47,40 @@ function getOrCompute<T>(
   }
   
   const value = compute();
+  // 포인터 이동처럼 매번 다른 실수 값으로 호출되면 캐시가 끝없이 커지므로 상한에서 비운다.
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    cache.clear();
+  }
   cache.set(key, { value });
   return value;
+}
+
+/**
+ * 캐시 하나에 보관할 최대 항목 수.
+ * 상한에 도달하면 해당 캐시를 통째로 비운다 (단순하고 예측 가능한 메모리 상한).
+ */
+export const MAX_CACHE_ENTRIES = 5000;
+
+/**
+ * 템포맵을 캐시 키 문자열로 만든다 (내부 헬퍼).
+ *
+ * - 템포맵 배열과 이벤트는 제자리에서 수정되므로(updateBpm 등) 객체 참조가 아닌 값으로 키를 만든다.
+ * - 이미 tick 순으로 정렬된 경우(일반적인 경우) 복사·정렬 없이 한 번 순회한다.
+ */
+function createTempoMapKey(tempoMap: TempoEvent[]): string {
+  let sorted = true;
+  for (let i = 1; i < tempoMap.length; i += 1) {
+    if (tempoMap[i].tick < tempoMap[i - 1].tick) {
+      sorted = false;
+      break;
+    }
+  }
+  const events = sorted ? tempoMap : [...tempoMap].sort((a, b) => a.tick - b.tick);
+  let key = '';
+  for (const event of events) {
+    key += `${event.tick}:${event.mpqn},`;
+  }
+  return key;
 }
 
 /**
@@ -122,10 +154,9 @@ export function getCachedTicksToSeconds(
   timeSignature: [number, number],
   ppqn: number
 ): { startTime: number; duration: number } {
-  // tempoMap은 배열이므로 정규화된 버전을 키에 포함
-  // 템포맵이 변경되면 다른 키가 생성되므로 캐시가 자동으로 분리됨
-  const normalizedTempoMap = [...tempoMap].sort((a, b) => a.tick - b.tick);
-  const key = createCacheKey('ticksToSeconds', startTick, durationTicks, normalizedTempoMap, timeSignature, ppqn);
+  // 템포맵 값이 키에 들어가므로 템포가 바뀌면 다른 키가 생성되어 캐시가 자동으로 분리된다.
+  // 박자표는 tick↔초 변환에 영향을 주지 않으므로 키에 넣지 않는다.
+  const key = `ticksToSeconds|${startTick}|${durationTicks}|${ppqn}|${createTempoMapKey(tempoMap)}`;
   
   return getOrCompute(ticksToSecondsCache, key, () => {
     return timingConversions.ticksToSeconds(
@@ -155,9 +186,8 @@ export function getCachedSecondsToTicks(
   timeSignature: [number, number],
   ppqn: number
 ): { startTick: number; durationTicks: number } {
-  // tempoMap은 배열이므로 정규화된 버전을 키에 포함
-  const normalizedTempoMap = [...tempoMap].sort((a, b) => a.tick - b.tick);
-  const key = createCacheKey('secondsToTicks', startTime, duration, normalizedTempoMap, timeSignature, ppqn);
+  // 템포맵 값이 키에 들어가므로 템포가 바뀌면 다른 키가 생성된다. 박자표는 변환에 영향을 주지 않는다.
+  const key = `secondsToTicks|${startTime}|${duration}|${ppqn}|${createTempoMapKey(tempoMap)}`;
   
   return getOrCompute(secondsToTicksCache, key, () => {
     return timingConversions.secondsToTicks(

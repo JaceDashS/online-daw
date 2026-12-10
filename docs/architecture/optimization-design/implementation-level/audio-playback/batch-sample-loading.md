@@ -12,6 +12,8 @@
 
 오디오 샘플 로딩 시 메인 스레드 블로킹을 방지하기 위해 배치 단위로 로딩하고, 지연 로딩과 중복 로딩 방지를 통해 성능을 최적화하는 기법입니다.
 
+피아노와 드럼 이벤트만 프리페치 목록에 샘플 URL을 추가합니다. Bass, Pad, Lead는 오실레이터로 합성되므로 샘플을 다운로드하거나 디코딩하지 않습니다. [악기별 검증 시나리오](../../../..//testing/scenarios/audio/20-instruments.md)를 참고하세요.
+
 ---
 
 ## 목표
@@ -167,7 +169,7 @@ sequenceDiagram
 - 트랙 추가/악기 변경 시에도 프리페치 실행
 
 ### 재생 시작 전 프리페치
-- `PlaybackController`에서 재생 시작 전 `prefetchSamplesForProject()` 호출
+- `PlaybackController`는 재생 이벤트를 한 번 만들어 `prefetchSamplesForEvents()`에 전달한다. 로딩 중 프로젝트가 바뀌면 재생 예약 직전에 다시 만든다.
 - 재생 중단을 방지하기 위해 필요한 샘플을 미리 준비
 
 ### 프리페치 흐름
@@ -184,8 +186,8 @@ sequenceDiagram
     Engine->>Engine: 배치 단위로 로딩
     
     Note over Playback: 재생 시작 전
-    Playback->>Preload: preloadPlaybackSamples(project)
-    Preload->>Engine: prefetchSamplesForProject(project)
+    Playback->>Engine: prefetchSamplesForEvents(events)
+    Engine-->>Playback: 샘플 준비 완료
 ```
 
 ## 효과

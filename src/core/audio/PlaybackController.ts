@@ -1,4 +1,5 @@
 import { subscribeToTrackChanges, getProject, subscribeToProjectChanges } from '../../store/projectStore';
+import { subscribeToMidiPartChanges, subscribeToMidiNoteChanges } from '../../store/projectEvents';
 import { getPlaybackTime } from '../../utils/playbackTimeStore';
 import { getBpm, getTimeSignature } from '../../utils/midiTickUtils';
 import type { Project } from '../../types/project';
@@ -135,6 +136,11 @@ export class PlaybackController {
   /** 리셋 직후 첫 예약은 잔량 0이 정상이므로 고갈로 세지 않는다 */
   private skipNextDepletionCheck = false;
   private events: NoteEvent[] = [];
+  /**
+   * 프로젝트 변경 이벤트(프로젝트·트랙·파트·노트)마다 증가하는 리비전.
+   * 프로젝트 객체는 제자리에서 수정되므로, 미리 만든 재생 이벤트를 재사용해도 되는지 이 값으로 판단한다.
+   */
+  private projectRevision = 0;
   private eventIndex = 0;
   private projectSnapshot: Project | null = null;
   private playbackAnchor: PlaybackAnchor | null = null;
@@ -147,8 +153,15 @@ export class PlaybackController {
   private lastLateScheduleLogAt = 0;
 
   constructor() {
+    const bumpProjectRevision = () => {
+      this.projectRevision += 1;
+    };
+    subscribeToMidiPartChanges(bumpProjectRevision);
+    subscribeToMidiNoteChanges(bumpProjectRevision);
+
     // 프로젝트 변경을 구독하여 BPM/time signature 변경 시 타이밍 업데이트
     subscribeToProjectChanges((event) => {
+      bumpProjectRevision();
       if (event.type === 'bpm' || event.type === 'timeSignature') {
         const project = getProject();
         const bpm = getBpm(project);
@@ -173,6 +186,7 @@ export class PlaybackController {
 
     // 트랙 변경을 구독하여 mute/solo 변경 시 즉시 재스케줄링
     subscribeToTrackChanges((event) => {
+      bumpProjectRevision();
       // mute, solo, mutedBySolo 변경 시에만 재스케줄링
       if (event.changes.mute !== undefined || 
           event.changes.solo !== undefined || 
@@ -304,14 +318,21 @@ export class PlaybackController {
       return null;
     }
 
-    await this.engine.prefetchSamplesForProject(project);
+    // 재생 이벤트를 한 번만 만들어 프리페치와 스케줄링에 함께 쓴다.
+    // 프리페치를 기다리는 동안 프로젝트가 바뀌면(리비전 변경) 스케줄링 직전에 다시 만든다.
+    const prefetchProject = this.projectSnapshot ?? project;
+    const prebuiltEvents = buildPlaybackEvents(prefetchProject);
+    const prebuiltRevision = this.projectRevision;
+    await this.engine.prefetchSamplesForEvents(prebuiltEvents);
     if (!this.isPlaying || token !== this.startToken) {
       return null;
     }
+    // A project replacement during decoding also changes tempo and mixer settings.
+    const currentProject = this.projectSnapshot ?? project;
 
     // BPM과 time signature 설정
-    const bpm = getBpm(project);
-    const timeSignature = getTimeSignature(project);
+    const bpm = getBpm(currentProject);
+    const timeSignature = getTimeSignature(currentProject);
     this.engine.setTiming(bpm, timeSignature);
     
     // 메트로놈 초기화
@@ -323,12 +344,12 @@ export class PlaybackController {
     }
 
     // 마스터 볼륨/패닝/이펙트 초기화
-    this.engine.updateMasterVolume(project.masterVolume ?? 1);
-    this.engine.updateMasterPan(project.masterPan ?? 0);
-    this.engine.updateMasterEffects(project.masterEffects || []);
+    this.engine.updateMasterVolume(currentProject.masterVolume ?? 1);
+    this.engine.updateMasterPan(currentProject.masterPan ?? 0);
+    this.engine.updateMasterEffects(currentProject.masterEffects || []);
     
     // 트랙의 볼륨/패닝/이펙터 초기화 (트랙 노드를 미리 생성하여 볼륨 미터가 작동하도록)
-    for (const track of project.tracks) {
+    for (const track of currentProject.tracks) {
       const trackVolume = track.volume ?? 1;
       const trackPan = track.pan ?? 0;
       // 트랙 노드 생성 (없으면 생성, 있으면 업데이트)
@@ -339,7 +360,8 @@ export class PlaybackController {
 
     const currentPlaybackTime = Number.isFinite(playbackTime) ? playbackTime : getPlaybackTime();
     const anchor = this.createAnchor(currentPlaybackTime);
-    this.resetSchedule(currentPlaybackTime);
+    const canReuseEvents = currentProject === prefetchProject && this.projectRevision === prebuiltRevision;
+    this.resetSchedule(currentPlaybackTime, canReuseEvents ? prebuiltEvents : undefined);
     return anchor;
   }
 
@@ -397,15 +419,17 @@ export class PlaybackController {
    * 재생 스케줄을 리셋합니다
    * 
    * @param playbackTime - 현재 재생 시간 (초)
+   * @param prebuiltEvents - 같은 프로젝트 리비전에서 이미 만든 재생 이벤트 (없으면 새로 만든다)
    */
-  private resetSchedule(playbackTime: number): void {
+  private resetSchedule(playbackTime: number, prebuiltEvents?: NoteEvent[]): void {
     if (!this.projectSnapshot || !this.playbackAnchor) {
       return;
     }
     // Full schedule replacement: retries pending from the previous schedule must not fire.
     // Voices that already play are left alone (stopAll is the caller's choice).
     this.engine.invalidatePendingSampleRetries();
-    this.events = buildPlaybackEvents(this.projectSnapshot);
+    // prebuiltEvents는 start()에서 리비전이 바뀌지 않았음을 확인한 경우에만 전달된다.
+    this.events = prebuiltEvents ?? buildPlaybackEvents(this.projectSnapshot);
     this.eventIndex = this.findStartIndex(this.events, playbackTime);
     this.scheduledUntil = playbackTime;
     this.skipNextDepletionCheck = true;

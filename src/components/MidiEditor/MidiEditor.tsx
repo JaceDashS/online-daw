@@ -348,7 +348,8 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setLocalPartNotes((currentNotes) => {
-        return JSON.stringify(dataPartNotes) === JSON.stringify(currentNotes)
+        return dataPartNotes.length === currentNotes.length &&
+          dataPartNotes.every((note, index) => note === currentNotes[index])
           ? currentNotes
           : dataPartNotes;
       });
