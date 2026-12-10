@@ -157,12 +157,12 @@ export function calculatePartDropPosition({
   isTrackMovingMode,
   isQuantizeEnabled,
   bpm,
-  timeSignature,
   ppqn,
 }: CalculateDropPositionParams): DropPositionResult {
-  const beatUnit = timeSignature[1];
-  const secondsPerBeat = (60 / bpm) * (4 / beatUnit);
-  const ticksPerSecond = ppqn / secondsPerBeat;
+  // PPQN과 BPM은 모두 4분음표 기준이므로 초당 tick 수는 박자표 분모와 무관하다.
+  // (분모를 곱하면 6/8 등에서 드래그 거리가 2배 tick으로 환산되는 오류가 생긴다)
+  const secondsPerQuarter = 60 / bpm;
+  const ticksPerSecond = ppqn / secondsPerQuarter;
   const offsetTicks = Math.round((partDragOffset.x / pixelsPerSecond) * ticksPerSecond);
 
   let baseNewStartTick = Math.max(0, partDragStart.partStartTick + offsetTicks);

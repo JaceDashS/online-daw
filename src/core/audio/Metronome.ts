@@ -33,6 +33,18 @@ export class Metronome {
   }
 
   /**
+   * 초당 박 수를 계산합니다.
+   * BPM은 4분음표 기준이고, 메트로놈 박은 박자표 분모 단위입니다.
+   * 박 길이 = (60 / bpm) * (4 / beatUnit) 초
+   * 예: 6/8 @120 BPM → 8분음표 박 0.25초, 마디 1.5초
+   */
+  private getBeatsPerSecond(): number {
+    const beatUnit = this.timeSignature[1];
+    const secondsPerBeat = (60 / this.bpm) * (4 / beatUnit);
+    return 1 / secondsPerBeat;
+  }
+
+  /**
    * 볼륨을 설정합니다 (0-1)
    */
   setVolume(volume: number): void {
@@ -161,8 +173,7 @@ export class Metronome {
    * @returns 박자 번호 (0부터 시작, 마디 시작 = 0)
    */
   getBeatNumber(playbackTime: number): number {
-    const beatsPerMinute = this.bpm;
-    const beatsPerSecond = beatsPerMinute / 60;
+    const beatsPerSecond = this.getBeatsPerSecond();
     const beatNumber = Math.floor(playbackTime * beatsPerSecond);
     return beatNumber % this.timeSignature[0];
   }
@@ -174,8 +185,7 @@ export class Metronome {
    * @returns 마디 번호 (0부터 시작)
    */
   getMeasureNumber(playbackTime: number): number {
-    const beatsPerMinute = this.bpm;
-    const beatsPerSecond = beatsPerMinute / 60;
+    const beatsPerSecond = this.getBeatsPerSecond();
     const totalBeats = Math.floor(playbackTime * beatsPerSecond);
     return Math.floor(totalBeats / this.timeSignature[0]);
   }
@@ -192,8 +202,7 @@ export class Metronome {
       return;
     }
 
-    const beatsPerMinute = this.bpm;
-    const beatsPerSecond = beatsPerMinute / 60;
+    const beatsPerSecond = this.getBeatsPerSecond();
     const beatsPerMeasure = this.timeSignature[0];
 
     // 윈도우 내의 첫 번째 박자와 마지막 박자 계산

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { exportProjectToSmf } from '../../src/core/midi/MidiExporter';
 import { importMidiFileToProject, parseSmfFromBinary } from '../../src/core/midi/MidiParser';
 import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
+import { Metronome } from '../../src/core/audio/Metronome';
 import { resolveSustainDrawEndTime } from '../../src/hooks/useSustainPedal';
 import { bpmToMpqn, measureToTicks, ticksToMeasure, ticksToSeconds } from '../../src/utils/midiTickUtils';
 import { canOpenPartEditor, createPartDragResetState, getPartClickSelectionMode } from '../../src/components/EventDisplay/EventDisplayLogic';
@@ -404,6 +405,29 @@ test('calculatePartDropPosition clamps the base part at tick zero', () => {
 
   assert.equal(result.baseTickDelta, -480);
   assert.deepEqual(result.partDropPositions.map((position) => position.newStartTick), [0, 480]);
+});
+
+test('calculatePartDropPosition converts drag distance with quarter-note ticks in 6/8', () => {
+  // 50px at 100px/s = 0.5s = one quarter note at 120 BPM = 480 ticks, regardless of the meter.
+  const result = calculatePartDropPosition({
+    ...baseDropPositionParams,
+    timeSignature: [6, 8],
+  });
+
+  assert.equal(result.baseTickDelta, 480);
+});
+
+test('Metronome beats follow the time signature denominator (6/8 @120 BPM)', () => {
+  const metronome = new Metronome();
+  metronome.setTiming(120, [6, 8]);
+  // Eighth-note beat = 0.25s, measure = 6 beats = 1.5s.
+  assert.equal(metronome.getBeatNumber(0.25), 1);
+  assert.equal(metronome.getMeasureNumber(1.49), 0);
+  assert.equal(metronome.getMeasureNumber(1.5), 1);
+
+  metronome.setTiming(120, [4, 4]);
+  assert.equal(metronome.getBeatNumber(0.5), 1);
+  assert.equal(metronome.getMeasureNumber(2), 1);
 });
 
 test('calculatePartDropPosition quantizes the base part to the nearest beat', () => {
