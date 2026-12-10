@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { exportProjectToMidiFile, exportProjectToSmf } from '../../src/core/midi/MidiExporter';
 import { importMidiFileToProject, parseSmfFromBinary } from '../../src/core/midi/MidiParser';
 import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
+import { planMidiMerge } from '../../src/core/midi/importPlan';
 import { Metronome } from '../../src/core/audio/Metronome';
 import { resolveSustainDrawEndTime } from '../../src/hooks/useSustainPedal';
 import { bpmToMpqn, measureToTicks, ticksToMeasure, ticksToSeconds } from '../../src/utils/midiTickUtils';
@@ -635,6 +636,30 @@ test('exportProjectToSmf: same-tick NoteOff comes before NoteOn (same pitch retr
     .map(({ e }) => e.type);
 
   assert.deepEqual(at480, ['NoteOff', 'NoteOn']);
+});
+
+test('MIDI merge plans reuse slots, append only missing tracks and rescale absolute endpoints', () => {
+  const track = { id: 'a', name: 'A', instrument: 'pad', volume: 1, pan: 0, effects: [], solo: false, mute: false, mutedBySolo: false };
+  const source: Project = { version: 2, timing: { ppqn: 960, tempoMap: [], timeSigMap: [] },
+    tracks: [track, { ...track, id: 'b' }], midiParts: [
+      { id: 'p', trackId: 'b', startTick: 3, durationTicks: 1920,
+        notes: [{ note: 60, velocity: 80, startTick: 1, durationTicks: 960 }, { note: 61, velocity: 80, startTick: 1919, durationTicks: 1 }],
+        controlChanges: [{ tick: 5, controller: 64, value: 127, channel: 2 }] },
+    ] };
+  const destination: Project = { ...source, timing: { ppqn: 480, tempoMap: [], timeSigMap: [] }, midiParts: [],
+    tracks: Array.from({ length: 9 }, (_, i) => ({ ...track, id: `d${i}`, instrument: 'lead' })) };
+  const plan = planMidiMerge(source, destination, 9, false, 'id');
+  assert.equal(plan.tracks.length, 1);
+  assert.equal(plan.parts[0].trackId, plan.tracks[0].id);
+  assert.equal(plan.parts[0].startTick, 2);
+  assert.deepEqual(plan.parts[0].notes.map(n => [n.startTick, n.durationTicks]), [[0, 480], [959, 1]]);
+  assert.equal(plan.parts[0].controlChanges?.[0].tick, 2);
+  const flat = planMidiMerge(source, destination, 8, true, 'flat');
+  assert.equal(flat.tracks.length, 0);
+  assert.equal(flat.parts[0].trackId, 'd7');
+  assert.throws(() => planMidiMerge(source, destination, 10, false, 'overflow'), /10-track/);
+  assert.equal(destination.tracks.length, 9);
+  assert.equal(source.midiParts[0].notes[0].durationTicks, 960);
 });
 
 test('SMF track roles preserve channels and use the program sounding at each note', () => {

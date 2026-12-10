@@ -52,3 +52,8 @@
 - Input: In the multi-tempo benchmark, a clipped note ends at tick 264000 and CC64 goes down on the same channel at that exact tick.
 - Steps: Build playback events, with the pedal released 480 ticks later.
 - Result: CC64-down at note-off sustains the voice: 0.675 seconds instead of the legacy 0.075 seconds caused by floating-point ordering. A pedal-up at note-off releases it; other channels do not participate.
+## Merge at a different MIDI resolution
+
+- Input: A 960-PPQN source containing two tracks and a 480-PPQN destination with nine tracks.
+- Steps: Merge starting at track 9, then try starting at track 10.
+- Result: The first merge reuses track 9 and adds track 10; one source quarter remains one destination quarter. The second request on the original nine-track project fails before adding anything.

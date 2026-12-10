@@ -387,3 +387,4 @@ function isValidProject(obj: unknown): obj is Project {
 - [Standard MIDI File Format](https://www.midi.org/specifications-old/item/standard-midi-files-smf)
 - [Project Type Definition](../../src/types/project.ts)
 SMF export clips note endpoints to their owning part before locator overlap filtering. JSON retains the original editable note lengths and signed offsets.
+When merging MIDI into an open song, the selected destination slots are reused and only missing tracks are appended. Absolute endpoints and controller positions are rescaled to the destination PPQN; its tempo map and existing instruments remain in effect. Opening as a new project preserves source timing.

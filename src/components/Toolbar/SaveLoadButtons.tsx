@@ -1,3 +1,5 @@
+import { planMidiMerge } from '../../core/midi/importPlan';
+import { generateUUID } from '../../core/sync/utils/uuid';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import styles from './SaveLoadButtons.module.css';
 import { getProject, setProject } from '../../store/projectStore';
@@ -692,120 +694,16 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         setProject(pendingProject);
       }
     } else {
-      // 기존 프로젝트에 임포트
-      const currentProject = getProject();
-      
-      if (importToSingleTrack) {
-        // 단일 트랙에 모두 넣기
-        if (startFromTrack < 1 || startFromTrack > currentProject.tracks.length) {
-          alert(`Error: Track ${startFromTrack} does not exist. Please select a valid track.`);
-          return;
-        }
-        
-        const targetTrackId = currentProject.tracks[startFromTrack - 1]?.id;
-        if (!targetTrackId) {
-          alert(`Error: Track ${startFromTrack} does not exist. Please select a valid track.`);
-          return;
-        }
-        
-        // 모든 MIDI 파트를 선택한 트랙에 추가
-        pendingProject.midiParts.forEach(newPart => {
-          const partToAdd = {
-            ...newPart,
-            id: `part-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-            trackId: targetTrackId,
-          };
-          addMidiPart(partToAdd, false);
-        });
-      } else {
-        // 트랙 번호부터 시작하여 임포트
-        const newTracksCount = pendingProject.tracks.length;
-        const currentTracksCount = currentProject.tracks.length;
-        const startTrackIndex = startFromTrack - 1;
-        
-        // 트랙 범위 검증
-        if (startFromTrack < 1) {
-          alert(`Error: Start track number must be at least 1.`);
-          return;
-        }
-        
-        // 새 트랙을 추가하는 경우 (startFromTrack이 현재 트랙 수보다 큰 경우)
-        if (startFromTrack > currentTracksCount) {
-          const tracksToAdd = startFromTrack - currentTracksCount;
-          const totalTracksAfterAdd = currentTracksCount + tracksToAdd + newTracksCount;
-          
-          if (totalTracksAfterAdd > 10) {
-            const maxNewTracks = 10 - currentTracksCount;
-            alert(`Error: Cannot import. Adding ${tracksToAdd} new tracks and ${newTracksCount} imported tracks would exceed the maximum of 10 tracks. Maximum ${maxNewTracks} new tracks can be added.`);
-            return;
-          }
-        } else {
-          // 기존 트랙부터 시작하는 경우
-          const tracksNeeded = startTrackIndex + newTracksCount;
-          
-          if (tracksNeeded > 10) {
-            const maxTracksFromStart = 10 - startTrackIndex;
-            alert(`Error: Cannot import. Starting from track ${startFromTrack} and adding ${newTracksCount} tracks would exceed the maximum of 10 tracks. Maximum ${maxTracksFromStart} tracks can be added from track ${startFromTrack}.`);
-            return;
-          }
-          
-          // 기존 트랙이 부족한 경우 새 트랙 추가 필요
-          const existingTracksAvailable = currentTracksCount - startTrackIndex;
-          const newTracksNeeded = newTracksCount - existingTracksAvailable;
-          
-          if (newTracksNeeded > 0) {
-            const totalTracksAfterAdd = currentTracksCount + newTracksNeeded;
-            if (totalTracksAfterAdd > 10) {
-              const maxNewTracks = 10 - currentTracksCount;
-              alert(`Error: Cannot import. Need ${newTracksNeeded} new tracks but only ${maxNewTracks} can be added (maximum 10 tracks).`);
-              return;
-            }
-          }
-        }
-        
-        // 새 프로젝트의 트랙들을 기존 프로젝트에 추가
-        pendingProject.tracks.forEach((newTrack, index) => {
-          // 최대 10개 제한 확인
-          if (currentProject.tracks.length >= 10) {
-            return;
-          }
-          
-          // 트랙 ID 충돌 방지를 위해 새 ID 생성
-          const trackToAdd = {
-            ...newTrack,
-            id: `track-${Date.now()}-${Math.random().toString(36).substr(2, 9)}-${index}`,
-          };
-          
-          try {
-            addTrack(trackToAdd);
-          } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-            alert(`Error: Failed to add track ${index + 1}: ${errorMessage}`);
-            return;
-          }
-        });
-        
-        // 새 프로젝트의 MIDI 파트들을 기존 프로젝트에 추가
-        pendingProject.midiParts.forEach((newPart, index) => {
-          // 원본 트랙 인덱스 찾기
-          const originalTrackIndex = pendingProject.tracks.findIndex(t => t.id === newPart.trackId);
-          const targetTrackIndex = startFromTrack - 1 + originalTrackIndex;
-          const targetTrack = currentProject.tracks[targetTrackIndex];
-          
-          if (targetTrack) {
-            const partToAdd = {
-              ...newPart,
-              id: `part-${Date.now()}-${Math.random().toString(36).substr(2, 9)}-${index}`,
-              trackId: targetTrack.id,
-            };
-            addMidiPart(partToAdd, false);
-          } else {
-            console.warn(`Warning: Target track at index ${targetTrackIndex} not found for part ${index}`);
-          }
-        });
+      try {
+        const plan = planMidiMerge(pendingProject, getProject(), startFromTrack, importToSingleTrack, generateUUID());
+        plan.tracks.forEach(track => addTrack(track));
+        plan.parts.forEach(part => addMidiPart(part));
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'Failed to merge MIDI.');
+        return;
       }
     }
-    
+
     // 파일 입력 초기화
     if (pendingFileInput) {
       pendingFileInput.value = '';
