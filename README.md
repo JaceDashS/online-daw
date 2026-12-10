@@ -12,7 +12,7 @@ It provides MIDI editing and client-side real-time collaboration.
 - **Standard MIDI File (SMF) support**: import and export MIDI files following the MIDI 1.0 specification
 - **Real-time collaboration**: WebSocket signaling and WebRTC peer-to-peer collaboration
 - **Multi-track**: per-track volume, pan and effects
-- **Audio engine**: sample-based playback (SFZ: piano, GM drums) with a custom effect chain
+- **Instruments**: sampled piano and GM drums, plus oscillator-based synth bass, pad and lead. All five use the track mixer and effect chain during playback.
 - **Audio effects**: EQ, delay, compressor, reverb and more on tracks and the master channel
 - **Project files**: save and load projects as JSON and MIDI
 - **History**: undo / redo for notes and parts

@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { parse } from 'node:path';
 
 // Load the app's engine singleton first, as the app does. Importing AudioEngine directly first
 // hits the existing AudioEngine -> store -> audioPreload -> playbackAudioEngine import cycle.
 import '../../src/core/audio/playbackAudioEngine';
-import { AudioEngine } from '../../src/core/audio/AudioEngine';
+import { AudioEngine, DRUM_SAMPLE_MAP } from '../../src/core/audio/AudioEngine';
+import type { NoteEvent } from '../../src/core/audio/buildPlaybackEvents';
 
 // AudioEngine preview and sample-retry lifecycle, run against fake Web Audio nodes
 // with decode promises the test resolves by hand.
@@ -50,12 +53,25 @@ type FakeSource = ReturnType<typeof fakeNode> & {
   stop(): void;
 };
 
+const fakeOscillator = () => ({
+  ...fakeNode(),
+  type: 'sine',
+  frequency: fakeParam(),
+  detune: fakeParam(),
+  onended: null as (() => void) | null,
+  startTime: -1,
+  stopTime: -1,
+  start(time: number) { this.startTime = time; },
+  stop(time = 0) { this.stopTime = time; },
+});
+
 const SAMPLE_URL = 'test://piano/C4.flac';
 const BUFFER = { duration: 2 };
 
 type Harness = {
   engine: AudioEngine;
   sources: FakeSource[];
+  oscillators: ReturnType<typeof fakeOscillator>[];
   scheduleCalls: () => number;
   nextDecode: () => Deferred<unknown>;
 };
@@ -67,8 +83,15 @@ type Harness = {
 function createHarness(): Harness {
   const engine = new AudioEngine();
   const sources: FakeSource[] = [];
+  const oscillators: ReturnType<typeof fakeOscillator>[] = [];
   const context = {
     currentTime: 0,
+    createOscillator() {
+      const oscillator = fakeOscillator();
+      oscillators.push(oscillator);
+      return oscillator;
+    },
+    createBiquadFilter: () => ({ ...fakeNode(), frequency: fakeParam() }),
     createBufferSource(): FakeSource {
       const source: FakeSource = {
         ...fakeNode(),
@@ -96,6 +119,7 @@ function createHarness(): Harness {
   const internals = engine as unknown as Record<string, unknown>;
   internals.context = context;
   internals.masterGain = fakeNode();
+  internals.getOrCreateTrackNodes = () => ({ gain: fakeNode(), panner: fakeNode() });
   internals.pianoKeyMap = pianoKeyMap;
   internals.drumSampleMap = new Map();
   internals.readyPromise = Promise.resolve();
@@ -114,6 +138,7 @@ function createHarness(): Harness {
   return {
     engine,
     sources,
+    oscillators,
     scheduleCalls: () => scheduleCount,
     nextDecode: () => {
       assert.ok(pendingDecode, 'expected a pending decode');
@@ -181,8 +206,8 @@ test('warm preview still starts and is released by key-up', async () => {
   await preview;
   assert.equal(startedCount(sources), 1);
   engine.stopPreview(60);
-  const internals = engine as unknown as { previewSources: Map<number, unknown> };
-  assert.equal(internals.previewSources.has(60), false);
+  const internals = engine as unknown as { previewVoices: Map<number, unknown> };
+  assert.equal(internals.previewVoices.has(60), false);
 });
 
 const scheduledNote = {
@@ -197,6 +222,65 @@ const scheduledNote = {
   trackPan: 0,
   instrument: 'piano',
 };
+
+test('GM percussion accents and the original kick alias reference bundled samples', async () => {
+  const names = {
+    36: 'AcousticBassDrum', 37: 'SideStick', 39: 'HandClap',
+    41: 'LowTom', 43: 'LowTom', 45: 'MidTom',
+    54: 'Tambourine', 56: 'Cowbell', 58: 'Vibraslap',
+  };
+  assert.equal(DRUM_SAMPLE_MAP[35], DRUM_SAMPLE_MAP[36]);
+  for (const [key, expectedName] of Object.entries(names)) {
+    const filename = DRUM_SAMPLE_MAP[Number(key)];
+    assert.equal(parse(filename).name, expectedName);
+    assert.ok(existsSync(`public/samples/drums/FreePatsGM-SFZ+FLAC-20221026/samples/Percussion/${filename}`));
+  }
+});
+
+test('unknown instrument previews piano', async () => {
+  const { engine, sources, nextDecode } = createHarness();
+  const preview = engine.previewNote(60, 100, 'legacy');
+  await flush();
+  nextDecode().resolve(BUFFER);
+  await preview;
+  assert.equal(startedCount(sources), 1);
+  assert.equal(sources[0].buffer, BUFFER);
+});
+
+test('synth previews release all oscillators and stale endings cannot stop the next voice', async () => {
+  const { engine, oscillators } = createHarness();
+  await engine.previewNote(69, 127, 'bass');
+  assert.deepEqual(oscillators.map(osc => [osc.type, osc.frequency.value, osc.detune.value]), [
+    ['sawtooth', 440, 0], ['square', 440, -1200],
+  ]);
+  await engine.previewNote(69, 127, 'pad');
+  assert.deepEqual(oscillators.slice(0, 2).map(osc => osc.stopTime), [0.01, 0.01]);
+  oscillators[0].onended?.();
+  oscillators[1].onended?.();
+  engine.stopPreview(69);
+  assert.deepEqual(oscillators.slice(2).map(osc => [osc.detune.value, osc.stopTime]), [[-7, 0.5], [7, 0.5]]);
+  engine.stopAll();
+  assert.deepEqual(oscillators.slice(2).map(osc => osc.stopTime), [0, 0]);
+});
+
+test('synth playback skips sample prefetch and plays only the remaining duration plus release', async () => {
+  const { engine, oscillators } = createHarness();
+  const sampleUrls: string[] = [];
+  (engine as unknown as Record<string, unknown>).ensureSampleLoaded = (url: string) => { sampleUrls.push(url); };
+  const presets = ['bass', 'pad', 'lead'];
+  await engine.prefetchSamplesForEvents(presets.map(instrument => ({
+    note: { note: 69 }, track: { instrument },
+  } as NoteEvent)));
+  engine.scheduleNote({ ...scheduledNote, instrument: 'lead', playbackTime: 1.25 });
+  engine.scheduleNote({ ...scheduledNote, instrument: 'lead', playbackTime: 1.5 });
+  assert.deepEqual(sampleUrls, []);
+  assert.equal(oscillators.length, 1);
+  assert.equal(oscillators[0].type, 'square');
+  assert.equal(oscillators[0].startTime, 1.25);
+  assert.equal(oscillators[0].stopTime, 1.5 + 0.12);
+  engine.stopAll();
+  assert.equal(oscillators[0].stopTime, 0);
+});
 
 test('a scheduled note retries once after its sample loads in time', async () => {
   const { engine, scheduleCalls, nextDecode } = createHarness();

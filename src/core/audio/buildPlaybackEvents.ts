@@ -16,6 +16,7 @@ import {
   getPpqn
 } from '../../domain/timing/timingUtils';
 import type { Project, MidiNote, Track } from '../../types/project';
+import { isPlayableInstrument } from './instruments';
 
 const SUSTAIN_CONTROLLER = 64; // CC64 = Sustain Pedal
 
@@ -95,7 +96,7 @@ export function buildPlaybackEvents(project: Project): NoteEvent[] {
     if (!hasSolo && (track.mute || track.mutedBySolo)) {
       continue;
     }
-    if (track.instrument !== 'piano' && track.instrument !== 'drum') {
+    if (!isPlayableInstrument(track.instrument)) {
       continue;
     }
 

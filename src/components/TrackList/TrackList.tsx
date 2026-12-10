@@ -1,6 +1,7 @@
 import React, { useState, useImperativeHandle, forwardRef, useCallback, useEffect } from 'react';
 import { getProject, updateTrack, addTrack, removeTrack, subscribeToProjectChanges, subscribeToTrackChanges } from '../../store/projectStore';
 import type { Track } from '../../types/project';
+import { INSTRUMENTS } from '../../core/audio/instruments';
 import styles from './TrackList.module.css';
 import { UI_CONSTANTS, AUDIO_CONSTANTS } from '../../constants/ui';
 
@@ -665,8 +666,9 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
                 onChange={(e) => handleInstrumentChange(track.id, e.target.value)}
                 onClick={(e) => e.stopPropagation()}
               >
-                <option value="piano">Piano</option>
-                <option value="drum">Drum</option>
+                {INSTRUMENTS.map(({ id, label }) => (
+                  <option key={id} value={id}>{label}</option>
+                ))}
               </select>
             </div>
           </div>

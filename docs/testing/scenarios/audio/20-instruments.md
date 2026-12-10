@@ -1,0 +1,35 @@
+# Instrument Scenarios
+
+## Track Selection and Mixing
+
+- Input: Three tracks with MIDI notes and different velocities.
+- Steps: Select Bass, Pad and Lead, one per track. Preview each from its editor, then play all three tracks. Solo one track and adjust its volume, pan and effects.
+- Result: The editor previews the selected timbre. Playback uses the track's mixer path and responds to solo, volume, pan and effects. Synth notes generate no sample downloads.
+
+## Retrigger and Stop
+
+- Input: A bass preview on MIDI 69 followed immediately by a pad preview on the same pitch.
+- Steps: Start the second preview, let the first end, then release the key. Stop the engine during the pad's release.
+- Result: Both bass oscillators fade on retrigger. Both pad oscillators respond to key-up, and stop silences the release immediately.
+- Test: `scripts/unit-tests/audio-engine-lifecycle-tests.ts` → "synth previews release all oscillators and stale endings cannot stop the next voice".
+
+## Partial Note Scheduling
+
+- Input: A lead note from 1.0 to 1.5 seconds passed to the audio engine with playback time 1.25 seconds.
+- Steps: Schedule the note, then let the oscillator reach note-off.
+- Result: The oscillator plays the remaining 250 ms, then releases for 120 ms. An already-ended note produces no oscillator.
+- Test: `scripts/unit-tests/audio-engine-lifecycle-tests.ts` → "synth playback skips sample prefetch and plays only the remaining duration plus release".
+
+## GM Percussion Keys
+
+- Input: A drum track with notes 35, 36, 37, 39, 41, 43, 45, 54, 56 and 58.
+- Steps: Preview and play each note.
+- Result: 35 and 36 use the same acoustic kick. Keys 41 and 43 share LowTom, and 45 uses MidTom. Keys 37, 39, 54, 56 and 58 trigger side stick, hand clap, tambourine, cowbell and vibraslap, respectively.
+- Test: `scripts/unit-tests/audio-engine-lifecycle-tests.ts` checks the mapping and the presence of its files. Listening is a manual check.
+
+## Project Compatibility
+
+- Input: A shared project with a pad track and a track with an unrecognized instrument ID.
+- Steps: Sync the project, preview a middle C on both tracks and start playback.
+- Result: The pad ID survives sync. The unrecognized ID previews piano and produces no playback events.
+- Test: `scripts/sync-tests/index.ts` (initial state), `scripts/unit-tests/index.ts` (event building), `scripts/unit-tests/audio-engine-lifecycle-tests.ts` (preview fallback).

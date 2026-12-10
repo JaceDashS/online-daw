@@ -167,6 +167,7 @@ test('SyncManager: onGuestConnected sends JSON-safe initial project state', () =
     nested?: { value: string; callback?: () => string };
   };
 
+  project.tracks[0].instrument = 'pad';
   project.self = project;
   project.transient = () => 'ignored';
   project.nested = {

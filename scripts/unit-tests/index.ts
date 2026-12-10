@@ -815,10 +815,10 @@ test('ticksToMeasure respects beat unit (6/8)', () => {
 });
 
 test('buildPlaybackEvents isolates sustain by track and MIDI channel', () => {
-  const track = (id: string) => ({
+  const track = (id: string, instrument = 'piano') => ({
     id,
     name: id,
-    instrument: 'piano',
+    instrument,
     volume: 1,
     pan: 0,
     effects: [],
@@ -835,7 +835,7 @@ test('buildPlaybackEvents isolates sustain by track and MIDI channel', () => {
     },
     bpm: 120,
     timeSignature: [4, 4],
-    tracks: [track('pedal-track'), track('other-track')],
+    tracks: [track('pedal-track'), track('other-track', 'bass')],
     midiParts: [
       {
         id: 'pedal-part',
@@ -875,6 +875,11 @@ test('buildPlaybackEvents isolates sustain by track and MIDI channel', () => {
   approxEqual(sustained.duration, 0.875);
   approxEqual(otherChannel.duration, 0.125);
   approxEqual(otherTrack.duration, 0.125);
+
+  for (const instrument of ['pad', 'lead', 'legacy']) {
+    project.tracks[1].instrument = instrument;
+    assert.equal(buildPlaybackEvents(project).some(event => event.track.id === 'other-track'), instrument !== 'legacy');
+  }
 });
 
 test('resolveSustainDrawEndTime preserves drag length and defaults clicks to one beat', () => {

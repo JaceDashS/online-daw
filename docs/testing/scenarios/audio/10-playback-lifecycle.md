@@ -6,8 +6,8 @@
 ## Repeated Preview Of The Same Pitch
 
 - Input: A piano key or note at MIDI 60 previewed twice within 10 ms (fast double click or a drag that returns to the same pitch).
-- Steps: The first `previewNote(60)` starts a source. The second call runs `stopPreview(60)`, which frees the slot at once and fades the old source. The new source takes the slot. Release calls `stopPreview(60)`.
-- Result: The newest preview stops within the 10 ms fade on release. The old source's timeout and `onended` callback do not remove the new entry, so no preview rings for the full 2 seconds.
+- Steps: The first `previewNote(60)` starts a source. The second call frees the slot and schedules a 10 ms fade on the audio clock for the old voice. The new voice takes the slot. Release calls `stopPreview(60)`.
+- Result: The newest piano preview stops within the 10 ms fade on release. The old voice's `onended` callback cannot remove the new entry.
 
 ## Preview Released Before Its Sample Is Decoded
 

@@ -13,6 +13,17 @@
 - Notes: Distinct from the signed-in account session and its CSRF token.
 - Related documentation: [Collaboration Contract](specs/collaboration-specification/server-api.md).
 
+## Instrument
+
+- Definition: The sound assigned to a track. The project stores a string ID: `piano` and `drum` select recorded samples; `bass`, `pad` and `lead` select synthesizer presets.
+- Code: `Track.instrument`, `INSTRUMENTS` in `src/core/audio/instruments.ts`.
+
+## Synth Voice
+
+- Definition: The oscillators, low-pass filter and volume envelope created for one synthesized note. A chord creates a separate voice for each note.
+- Code: `startSynthVoice` in `src/core/audio/synthVoice.ts`.
+- Related documentation: [Instrument Scenarios](testing/scenarios/audio/20-instruments.md).
+
 ## Commit Tree
 
 - Definition: The Git snapshot containing all tracked file paths, contents and modes for a commit.
