@@ -190,3 +190,6 @@ sequenceDiagram
 ---
 
 **Last Updated**: 2026-11-03
+## Live edits
+
+MIDI and timing changes coalesce in a microtask. Playback rebuilds its event list and seeks the event cursor to the previous window's exclusive end without moving the transport anchor. Replacing the entire project invalidates the previous voices and applies the replacement mixer and timing.

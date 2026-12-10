@@ -2,6 +2,11 @@
 
 ## Project
 
+### Unscheduled Tail
+
+- Definition: Playback events with an onset at or after the exclusive end of the last submitted lookahead window.
+- Code: `PlaybackController.refreshEditedEvents`.
+
 - Definition: The editable arrangement containing tracks, parts, MIDI notes and timing information.
 - Code: Project state, MIDI import and export modules under `src/core/midi/`.
 - Related documentation: [Project Save and Load](specs/project-save-load-specification.md).

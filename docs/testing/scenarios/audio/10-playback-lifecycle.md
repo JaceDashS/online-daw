@@ -61,3 +61,8 @@
 - Steps: Seek backwards, resume through the same beat, then dispose the controller.
 - Result: Old beats stop before audio resumes, revisited beats play once, and no pending click survives disposal.
 
+## Edits before the next scheduling window
+
+- Input: A running transport or a start waiting for sample prefetch.
+- Steps: Replace the project during prefetch; after startup add a note exactly at the window end, remove another future note, then change tempo.
+- Result: The replacement mixer and notes are used; surviving future notes play once at the edited times.

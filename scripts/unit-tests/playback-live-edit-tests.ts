@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import '../../src/core/audio/playbackAudioEngine';
 import { playbackController as controller } from '../../src/core/audio/PlaybackController';
-import { getProject } from '../../src/store/projectStore';
+import { addNoteToMidiPart, getProject, removeNoteFromMidiPart, setProject, updateBpm } from '../../src/store/projectStore';
+import type { Project } from '../../src/types/project';
 
 // Exercise the public transport methods without a real-time clock or a browser.
 Object.assign(globalThis, { window: { setInterval: () => 1, clearInterval() {} } });
 const engine = controller.getEngine();
 const submitted = new Set<number>([1.5]);
 const metronome = {
+  setTiming() {},
   clearScheduledTicks() { submitted.clear(); },
   scheduleTicks(start: number, end: number) {
     for (let beat = Math.ceil(start * 2) / 2; beat < end; beat += 0.5) submitted.add(beat);
@@ -32,3 +34,55 @@ await nextSeek;
 await controller.dispose();
 assert.equal(submitted.size, 0, 'dispose clears future beats');
 console.log('PASS metronome seek and disposal lifecycle');
+
+const project: Project = {
+  ...getProject(),
+  timing: { ppqn: 480, tempoMap: [{ tick: 0, mpqn: 500000 }], timeSigMap: [{ tick: 0, num: 4, den: 4 }] },
+  tracks: [{ id: 't', name: 'Test', instrument: 'pad', mute: false, solo: false, mutedBySolo: false, pan: 0, volume: 1, effects: [] }],
+  midiParts: [{ id: 'p', trackId: 't', startTick: 0, durationTicks: 9600, notes: [] }],
+};
+const pitches: number[] = [];
+let currentTime = 0;
+let tick!: () => void;
+let finishPrefetch!: () => void;
+const masterVolumes: number[] = [];
+Object.assign(window, { setInterval: (fn: () => void) => { tick = fn; return 1; } });
+Object.assign(engine, {
+  ensureRunning: async () => {}, getCurrentTime: () => currentTime,
+  prefetchSamplesForEvents: () => new Promise<void>(resolve => { finishPrefetch = resolve; }),
+  updateMasterVolume: (value: number) => masterVolumes.push(value),
+  updateTrackVolume() {}, updateTrackPan() {}, updateTrackEffects() {},
+  scheduleNote: (note: { midi: number }) => { pitches.push(note.midi); },
+});
+setProject(project, true);
+const start = controller.start(0, project);
+await Promise.resolve();
+const replacement = structuredClone(project);
+replacement.masterVolume = 0.3;
+replacement.midiParts[0].notes = [{ note: 65, startTick: 0, durationTicks: 120, velocity: 100 }];
+setProject(replacement, true);
+finishPrefetch();
+await start;
+assert.deepEqual(pitches, [65]);
+assert.equal(masterVolumes.at(-1), 0.3);
+const note = { note: 70, startTick: 720, durationTicks: 120, velocity: 100 };
+addNoteToMidiPart('p', note, true); // Exactly on the exclusive window end.
+addNoteToMidiPart('p', { ...note, note: 71, startTick: 960 }, true);
+removeNoteFromMidiPart('p', 2, true);
+await Promise.resolve();
+currentTime = 0.575;
+tick();
+assert.deepEqual(pitches, [65, 70]);
+addNoteToMidiPart('p', { ...note, note: 72, startTick: 1920 }, true);
+updateBpm(60);
+await Promise.resolve();
+currentTime = 2.1;
+tick();
+assert.ok(!pitches.includes(72));
+currentTime = 3.6;
+tick();
+assert.ok(pitches.includes(72));
+setProject({ ...replacement, tracks: [], midiParts: [] }, true);
+await Promise.resolve();
+controller.stop();
+console.log('PASS live tail edits, tempo change and project replacement during prefetch');

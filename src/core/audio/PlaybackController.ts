@@ -143,6 +143,10 @@ export class PlaybackController {
   private projectRevision = 0;
   private eventIndex = 0;
   private projectSnapshot: Project | null = null;
+  private eventsDirty = false;
+  private projectReplaced = false;
+  private clickTimingDirty = false;
+  private clickTimingKey = '';
   private playbackAnchor: PlaybackAnchor | null = null;
   private lastScheduleTickPerf = 0;
   private lastSpikeLogAt = 0;
@@ -156,18 +160,34 @@ export class PlaybackController {
     const bumpProjectRevision = () => {
       this.projectRevision += 1;
     };
-    subscribeToMidiPartChanges(bumpProjectRevision);
-    subscribeToMidiNoteChanges(bumpProjectRevision);
+    const markEdited = () => {
+      bumpProjectRevision();
+      this.queueEventRefresh();
+    };
+    subscribeToMidiPartChanges(markEdited);
+    subscribeToMidiNoteChanges(markEdited);
 
     // 프로젝트 변경을 구독하여 BPM/time signature 변경 시 타이밍 업데이트
     subscribeToProjectChanges((event) => {
       bumpProjectRevision();
+      const project = getProject();
+      if (this.isPlaying && this.projectSnapshot !== project) {
+        this.projectSnapshot = project;
+        this.projectReplaced = true;
+        this.engine.stopAll();
+        this.metronome.clearScheduledTicks();
+        this.queueEventRefresh();
+      }
+      if (event.type === 'midiPart' || event.type === 'track') this.queueEventRefresh();
       if (event.type === 'bpm' || event.type === 'timeSignature') {
-        const project = getProject();
         const bpm = getBpm(project);
         const timeSignature = getTimeSignature(project);
+        const key = `${bpm}:${timeSignature.join('/')}`;
+        if (key !== this.clickTimingKey) this.clickTimingDirty = true;
+        this.clickTimingKey = key;
         this.engine.setTiming(bpm, timeSignature);
         this.metronome.setTiming(bpm, timeSignature);
+        this.queueEventRefresh();
       }
       
       // 마스터 볼륨/패닝/이펙트 변경 시 즉시 업데이트
@@ -187,6 +207,7 @@ export class PlaybackController {
     // 트랙 변경을 구독하여 mute/solo 변경 시 즉시 재스케줄링
     subscribeToTrackChanges((event) => {
       bumpProjectRevision();
+      if (event.changes.instrument !== undefined) this.queueEventRefresh();
       // mute, solo, mutedBySolo 변경 시에만 재스케줄링
       if (event.changes.mute !== undefined || 
           event.changes.solo !== undefined || 
@@ -223,6 +244,7 @@ export class PlaybackController {
     const project = getProject();
     const bpm = getBpm(project);
     const timeSignature = getTimeSignature(project);
+    this.clickTimingKey = `${bpm}:${timeSignature.join('/')}`;
     this.engine.setTiming(bpm, timeSignature);
     this.metronome.setTiming(bpm, timeSignature);
   }
@@ -233,8 +255,16 @@ export class PlaybackController {
    * @param project - 프로젝트 스냅샷
    */
   updateProjectSnapshot(project: Project): void {
+    if (this.isPlaying) {
+      this.engine.stopAll();
+      this.metronome.clearScheduledTicks();
+    }
     this.projectSnapshot = project;
-    
+    this.applyProjectSettings(project);
+    if (this.isPlaying && this.playbackAnchor) this.resetSchedule(this.getCurrentTimelineTime());
+  }
+
+  private applyProjectSettings(project: Project): void {
       // BPM과 time signature 업데이트
       const bpm = getBpm(project);
       const timeSignature = getTimeSignature(project);
@@ -256,13 +286,6 @@ export class PlaybackController {
       this.engine.updateTrackEffects(track.id, track.effects || []);
     }
     
-    // 재생 중이면 즉시 재스케줄링
-    if (this.isPlaying) {
-      const playbackTime = this.getCurrentTimelineTime();
-      if (Number.isFinite(playbackTime)) {
-        this.resetSchedule(playbackTime);
-      }
-    }
   }
 
   /**
@@ -310,6 +333,8 @@ export class PlaybackController {
    */
   async start(playbackTime: number, project: Project): Promise<PlaybackAnchor | null> {
     this.projectSnapshot = project;
+    this.playbackAnchor = null;
+    this.eventsDirty = false;
     this.isPlaying = true;
     const token = ++this.startToken;
 
@@ -402,6 +427,8 @@ export class PlaybackController {
 
     this.projectSnapshot = project;
     const token = ++this.startToken;
+    this.playbackAnchor = null;
+    this.eventsDirty = false;
     // Invalidate the old schedule synchronously, before the first await: stop old voices and
     // discard pending sample-load retries so nothing from the old position can start during the wait.
     this.engine.stopAll();
@@ -429,6 +456,9 @@ export class PlaybackController {
     // Full schedule replacement: retries pending from the previous schedule must not fire.
     // Voices that already play are left alone (stopAll is the caller's choice).
     this.engine.invalidatePendingSampleRetries();
+    this.eventsDirty = false;
+    this.projectReplaced = false;
+    this.clickTimingDirty = false;
     // prebuiltEvents는 start()에서 리비전이 바뀌지 않았음을 확인한 경우에만 전달된다.
     this.events = prebuiltEvents ?? buildPlaybackEvents(this.projectSnapshot);
     this.eventIndex = this.findStartIndex(this.events, playbackTime);
@@ -468,7 +498,37 @@ export class PlaybackController {
    * 앞으로의 이벤트를 미리 스케줄링합니다 (Lookahead)
    * SCHEDULE_LOOKAHEAD_SECONDS만큼 앞서서 스케줄링하여 지연을 방지합니다
    */
+  private queueEventRefresh(): void {
+    if (!this.isPlaying || !this.playbackAnchor || this.eventsDirty) return;
+    this.eventsDirty = true;
+    const token = this.startToken;
+    queueMicrotask(() => {
+      if (this.isPlaying && token === this.startToken) this.refreshEditedEvents();
+    });
+  }
+
+  private refreshEditedEvents(): void {
+    if (!this.eventsDirty || !this.projectSnapshot || !this.playbackAnchor) return;
+    this.eventsDirty = false;
+    if (this.projectReplaced) {
+      // The old voices were invalidated synchronously on replacement.
+      this.projectReplaced = false;
+      this.applyProjectSettings(this.projectSnapshot);
+      this.resetSchedule(this.getCurrentTimelineTime());
+      return;
+    }
+    this.events = buildPlaybackEvents(this.projectSnapshot);
+    this.eventIndex = this.findStartIndex(this.events, this.scheduledUntil);
+    if (this.clickTimingDirty && this.isMetronomeEnabled) {
+      this.metronome.clearScheduledTicks();
+      const offset = this.playbackAnchor.audioTime - this.playbackAnchor.timelineTime;
+      this.metronome.scheduleTicks(this.getCurrentTimelineTime(), this.scheduledUntil, offset);
+    }
+    this.clickTimingDirty = false;
+  }
+
   private scheduleLookahead(): void {
+    this.refreshEditedEvents();
     const nowPerf = getPerfNow();
     if (this.lastScheduleTickPerf > 0) {
       const tickDelta = nowPerf - this.lastScheduleTickPerf;
