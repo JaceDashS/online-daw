@@ -37,3 +37,8 @@
 - Input: A project saved before this fix in 6/8 (or 2/2) with notes and a tempo.
 - Steps: Open it. Stored ticks and MPQN are unchanged.
 - Result: Playback is slower than before in x/8 (half speed) and faster in x/2 (double speed), and now matches the ruler, the metronome and other MIDI players. Projects in x/4 meters are unchanged.
+## Part-relative time
+
+- Input: A nonzero part origin before an imported tempo change.
+- Steps: Convert a note's endpoints to local seconds and invert each endpoint.
+- Result: Both stored ticks round-trip; meter changes do not alter elapsed seconds at a fixed tick.

@@ -1,18 +1,18 @@
-import React, { useMemo } from 'react';
+import type { PartTimeMapper } from '../../domain/timing/partTimeMapper';
+import React from 'react';
 import styles from './MidiEditor.module.css';
 import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
-import { ticksToSecondsPure, getTimeSignature, getPpqn } from '../../utils/midiTickUtils';
-import { getProject } from '../../store/projectStore';
 import type { MidiPart } from '../../types/project';
 import type { UIState } from '../../store/uiStore';
 import { isSplitMode } from '../../store/uiStore';
-import type { VisibleNote, SustainRange } from '../../hooks/useMidiEditorData';
-import { getVelocityColor, getVelocityBorderColor } from './MidiEditorCalculations';
+import type { VisibleNote,SustainRange } from '../../hooks/useMidiEditorData';
+import { getVelocityColor,getVelocityBorderColor } from './MidiEditorCalculations';
 
 /**
  * EditorFooter 컴포넌트 Props
  */
 export interface EditorFooterProps {
+  mapper: PartTimeMapper;
   partId: string;
   part: MidiPart | null;
   visibleNotes: VisibleNote[];
@@ -79,6 +79,7 @@ export interface EditorFooterProps {
  * 벨로시티 탭 및 서스테인 페달 표시를 담당합니다.
  */
 export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
+  mapper,
   part,
   visibleNotes,
   sustainRanges,
@@ -131,24 +132,7 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
   setMarqueeSelectionSource,
 }) => {
   // Tick 기반으로 시간 계산 (SMF 표준 정합)
-  const partStartTime = useMemo(() => {
-    if (!part) {
-      return 0;
-    }
-
-    const project = getProject();
-    const projectTimeSignature = getTimeSignature(project);
-    const ppqn = getPpqn(project);
-    const tempoMap = project.timing?.tempoMap ?? [];
-    const { startTime } = ticksToSecondsPure(
-      part.startTick,
-      part.durationTicks,
-      tempoMap,
-      projectTimeSignature,
-      ppqn
-    );
-    return startTime;
-  }, [part]);
+  const partStartTime = mapper.partStartSeconds;
 
   if (!part) return null;
   const pianoKeysWidth = MIDI_EDITOR_CONSTANTS.PIANO_KEYS_WIDTH; // 80px
@@ -525,25 +509,9 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
             {/* 서스테인 페달 표시 (단일 레인) */}
             {velocityTabSelection === 'sustain' && (() => {
               const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
-              const project = getProject();
-              const projectTimeSignature = getTimeSignature(project);
-              const ppqn = getPpqn(project);
-              const tempoMap = project.timing?.tempoMap ?? [];
               return displayedSustainRanges.map((range, index) => {
-                const { startTime: startTimeRaw } = ticksToSecondsPure(
-                  range.startTick,
-                  0,
-                  tempoMap,
-                  projectTimeSignature,
-                  ppqn
-                );
-                const { startTime: endTimeRaw } = ticksToSecondsPure(
-                  range.endTick,
-                  0,
-                  tempoMap,
-                  projectTimeSignature,
-                  ppqn
-                );
+                const { startTime: startTimeRaw } = mapper.rangeToLocal(range.startTick, 0);
+                const { startTime: endTimeRaw } = mapper.rangeToLocal(range.endTick, 0);
             
                 const rangeStart = Math.min(startTimeRaw, endTimeRaw);
                 const rangeEnd = Math.max(startTimeRaw, endTimeRaw);

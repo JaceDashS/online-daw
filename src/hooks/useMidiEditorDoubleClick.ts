@@ -1,6 +1,7 @@
+import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useCallback } from 'react';
-import { getProject, getMidiPartNotes, addNoteToMidiPart } from '../store/projectStore';
-import { secondsToTicksPure, getTimeSignature, getPpqn, getBpm } from '../utils/midiTickUtils';
+import { getProject,getMidiPartNotes,addNoteToMidiPart } from '../store/projectStore';
+import { getTimeSignature,getBpm } from '../utils/midiTickUtils';
 import type { MidiNote } from '../types/project';
 import type { AudioEngine } from '../core/audio/AudioEngine';
 
@@ -9,6 +10,7 @@ import type { AudioEngine } from '../core/audio/AudioEngine';
  * Phase 7.9.3.4: 더블클릭 핸들러를 훅으로 추출
  */
 export interface UseMidiEditorDoubleClickProps {
+  mapper: PartTimeMapper;
   // Refs
   audioEngineRef: React.RefObject<AudioEngine | null>;
   
@@ -37,6 +39,7 @@ export interface UseMidiEditorDoubleClickReturn {
  * Phase 7.9.3.4: 더블클릭 핸들러를 훅으로 추출
  */
 export const useMidiEditorDoubleClick = ({
+  mapper,
   audioEngineRef,
   getTimeAndPitchFromMouse,
   clampPianoPitch,
@@ -57,21 +60,13 @@ export const useMidiEditorDoubleClick = ({
     // Tick 기반 노트 생성 (더블 클릭, SMF 표준 정합)
     // result.time은 파트 내부의 상대 시간(초)이므로, Tick으로 변환
     const timeSignature = getTimeSignature(project);
-    const ppqn = getPpqn(project);
-    const tempoMap = project.timing?.tempoMap ?? [];
     
     // 그리드 크기 계산
     const bpm = getBpm(project);
     const beatUnit = timeSignature[1];
     const noteValueRatio = 4 / beatUnit;
     const secondsPerBeat = (60 / bpm) * noteValueRatio;
-    const { startTick: relativeStartTick, durationTicks: noteDurationTicks } = secondsToTicksPure(
-      result.time,
-      secondsPerBeat,
-      tempoMap,
-      timeSignature,
-      ppqn
-    );
+    const { startTick: relativeStartTick, durationTicks: noteDurationTicks } = mapper.rangeToTicks(result.time, secondsPerBeat);
     
     const newNote: MidiNote = {
       note: clampPianoPitch(result.pitch),
@@ -89,7 +84,7 @@ export const useMidiEditorDoubleClick = ({
       const instrument = track?.instrument || 'piano';
       void audioEngineRef.current.previewNote(newNote.note, newNote.velocity ?? 100, instrument);
     }
-  }, [getTimeAndPitchFromMouse, clampPianoPitch, partId, setPartNotes, audioEngineRef]);
+  }, [mapper, getTimeAndPitchFromMouse, clampPianoPitch, partId, setPartNotes, audioEngineRef]);
 
   return {
     handlePianoRollDoubleClick,

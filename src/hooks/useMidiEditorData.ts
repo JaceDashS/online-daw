@@ -1,7 +1,8 @@
+import { createPartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { getProject, getMidiPartNotes, subscribeToProjectChanges } from '../store/projectStore';
 import type { MidiNote, MidiPart } from '../types/project';
-import { ticksToSecondsPure, getTimeSignature, getPpqn } from '../utils/midiTickUtils';
+import { getTimeSignature, getPpqn } from '../utils/midiTickUtils';
 
 /**
  * Sustain 범위 타입
@@ -132,24 +133,13 @@ export const useMidiEditorData = (
   }, [part, projectUpdateCounter]);
 
   // 노트 타이밍 계산 (각 노트의 시작 시간과 지속 시간)
-  const noteTimings = useMemo<NoteTiming[]>(() => {
+  const mapper = useMemo(() => {
     void projectUpdateCounter;
     const project = getProject();
-    const timeSignature = getTimeSignature(project);
-    const ppqn = getPpqn(project);
-    const tempoMap = project.timing?.tempoMap ?? [];
-    return partNotes.map((note) => {
-      const { startTime, duration } = ticksToSecondsPure(
-        note.startTick ?? 0,
-        note.durationTicks ?? 0,
-        tempoMap,
-        timeSignature,
-        ppqn
-      );
-      return { startTime, duration };
-    });
-    // 템포맵/박자표는 제자리에서 바뀌므로 변경 카운터로 다시 계산한다.
-  }, [partNotes, projectUpdateCounter]);
+    return createPartTimeMapper(project.timing?.tempoMap ?? [], getTimeSignature(project), getPpqn(project), part?.startTick ?? 0);
+  }, [part, projectUpdateCounter]);
+  const noteTimings = useMemo(() => partNotes.map(note =>
+    mapper.rangeToLocal(note.startTick, note.durationTicks)), [partNotes, mapper]);
 
   // 뷰포트 내 노트 필터링 (overscan 포함)
   const visibleNotes = useMemo<VisibleNote[]>(() => {
@@ -184,24 +174,17 @@ export const useMidiEditorData = (
   }, [partId]);
 
   // 파트의 duration 계산 (초 단위)
-  const partDuration = useMemo(() => {
-    // part 객체는 제자리에서 수정되므로(durationTicks 등) 변경 카운터로 다시 계산한다.
-    void projectUpdateCounter;
-    if (!part) return 0;
-    const project = getProject();
-    const timeSignature = getTimeSignature(project);
-    const ppqn = getPpqn(project);
-    const tempoMap = project.timing?.tempoMap ?? [];
-    return ticksToSecondsPure(0, part.durationTicks, tempoMap, timeSignature, ppqn).duration;
-  }, [part, projectUpdateCounter]);
+  const partDuration = mapper.tickToLocal(part?.durationTicks ?? 0);
 
   return {
     // 파트 정보
     part,
     partDuration,
+    mapper,
     
     // 노트 데이터
     partNotes,
+    setPartNotes,
     refreshNotes,
     
     // 파생된 데이터

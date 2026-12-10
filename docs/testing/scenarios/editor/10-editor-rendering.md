@@ -31,3 +31,8 @@
 - Input: A track height drag in progress. The window is resized past the layout breakpoint so the track list unmounts, or the window loses focus before mouse release.
 - Steps: The track list's unmount cleanup, or the `blur` handler, removes the document `mousemove` and `mouseup` listeners.
 - Result: No listener keeps changing a detached row, and no console errors appear. A pending editor scroll update frame is also cancelled when the MIDI editor unmounts.
+## Note crossing an imported tempo change
+
+- Input: 480 PPQN, 120 BPM until tick 960 then 60 BPM, part starting at tick 720, note from relative tick 120 to 600.
+- Steps: Open the part at 100 pixels/second, select the note and drag its right edge.
+- Result: The note starts at x=12.5 with width 87.5 px. Its original right edge maps to relative tick 600; resizing keeps the left edge fixed.

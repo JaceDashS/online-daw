@@ -1,15 +1,20 @@
 # Glossary
 
-## Project
-
-### Unscheduled Tail
+## Unscheduled Tail
 
 - Definition: Playback events with an onset at or after the exclusive end of the last submitted lookahead window.
 - Code: `PlaybackController.refreshEditedEvents`.
 
+## Project
+
 - Definition: The editable arrangement containing tracks, parts, MIDI notes and timing information.
 - Code: Project state, MIDI import and export modules under `src/core/midi/`.
 - Related documentation: [Project Save and Load](specs/project-save-load-specification.md).
+
+## Part Time Mapper
+
+- Definition: The editor's bidirectional conversion between ticks relative to a MIDI part and elapsed seconds since its absolute start.
+- Code: `createPartTimeMapper` in `src/domain/timing/partTimeMapper.ts`.
 
 ## Host Token
 
@@ -18,12 +23,12 @@
 - Notes: Distinct from the signed-in account session and its CSRF token.
 - Related documentation: [Collaboration Contract](specs/collaboration-specification/server-api.md).
 
-## Instrument
-
-### Lookahead Ledger
+## Lookahead Ledger
 
 - Definition: The multiset of still-future note onsets already handed to the audio engine. An edit keeps matching voices and cancels only removed future voices.
 - Code: `PlaybackController.reconcileFutureVoices`.
+
+## Instrument
 
 - Definition: The sound assigned to a track. The project stores a string ID: `piano` and `drum` select recorded samples; `bass`, `pad` and `lead` select synthesizer presets.
 - Code: `Track.instrument`, `INSTRUMENTS` in `src/core/audio/instruments.ts`.

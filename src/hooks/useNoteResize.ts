@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
-import { getProject, getMidiPartNotes, updateNoteInMidiPart } from '../store/projectStore';
-import { secondsToTicksPure, getPpqn, getTimeSignature } from '../utils/midiTickUtils';
+import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
+import { useState,useEffect,useCallback } from 'react';
+import { getProject,getMidiPartNotes,updateNoteInMidiPart } from '../store/projectStore';
+import { getPpqn } from '../utils/midiTickUtils';
 import { MIDI_CONSTANTS } from '../constants/midi';
 import type { MidiNote } from '../types/project';
 
@@ -9,6 +10,7 @@ import type { MidiNote } from '../types/project';
  * Phase 7.9.5: 노트 리사이즈 로직을 훅으로 추출
  */
 export interface UseNoteResizeProps {
+  mapper: PartTimeMapper;
   // Data
   partId: string;
   bpm: number;
@@ -51,6 +53,7 @@ export interface UseNoteResizeReturn {
  * Phase 7.9.5: 노트 리사이즈 로직을 훅으로 추출
  */
 export const useNoteResize = ({
+  mapper,
   partId,
   bpm,
   timeSignature,
@@ -82,7 +85,7 @@ export const useNoteResize = ({
     setResizeSide(null);
     setResizeStartPos(null);
     setResizePreview(null);
-  }, [partId, resizePreview, resizingNoteIndex, setPartNotes]);
+  }, [mapper, partId, resizePreview, resizingNoteIndex, setPartNotes]);
 
   // 전역 마우스 이벤트 리스너 (리사이즈용)
   useEffect(() => {
@@ -99,21 +102,13 @@ export const useNoteResize = ({
 
       const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
       const deltaSeconds = (x - resizeStartPos.x) / currentPixelsPerSecond;
-      const timeSignature = getTimeSignature(project);
-      const ppqn = getPpqn(project);
-      const tempoMap = project.timing?.tempoMap ?? [];
-      const { startTick: deltaTicks } = secondsToTicksPure(
-        deltaSeconds,
-        0,
-        tempoMap,
-        timeSignature,
-        ppqn
-      );
+
 
       const minDuration = MIDI_CONSTANTS.MIN_NOTE_DURATION_TICKS;
       const originalStart = resizeStartPos.originalStartTick;
       const originalDuration = resizeStartPos.originalDurationTicks;
       const originalEnd = originalStart + originalDuration;
+      const deltaTicks = mapper.tickDelta(resizeSide === 'left' ? originalStart : originalEnd, deltaSeconds);
       const maxEnd = part.durationTicks ?? originalEnd;
 
       let nextStart = originalStart;
@@ -165,7 +160,7 @@ export const useNoteResize = ({
       window.removeEventListener('mousemove', handleResizeMove);
       window.removeEventListener('mouseup', handleResizeUp);
     };
-  }, [bpm, initialPixelsPerSecond, isResizingNote, isQuantizeEnabled, partId, pixelsPerSecond, resizePreview, resizeSide, resizeStartPos, resizingNoteIndex, setPartNotes, timeSignature, pianoRollRef]);
+  }, [mapper, bpm, initialPixelsPerSecond, isResizingNote, isQuantizeEnabled, partId, pixelsPerSecond, resizePreview, resizeSide, resizeStartPos, resizingNoteIndex, setPartNotes, timeSignature, pianoRollRef]);
 
   return {
     // States

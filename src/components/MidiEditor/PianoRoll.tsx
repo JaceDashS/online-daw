@@ -1,9 +1,8 @@
-import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
-import { NoteLayer, type NoteLayerProps, type LanePosition } from './NoteLayer';
+import type { PartTimeMapper } from '../../domain/timing/partTimeMapper';
+import React,{ useRef,useState,useEffect,useCallback,useMemo } from 'react';
+import { NoteLayer,type NoteLayerProps,type LanePosition } from './NoteLayer';
 import styles from './MidiEditor.module.css';
 import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
-import { ticksToSecondsPure, getTimeSignature, getPpqn } from '../../utils/midiTickUtils';
-import { getProject } from '../../store/projectStore';
 import { useUIState } from '../../store/uiStore';
 import type { MidiPart } from '../../types/project';
 import { PlaybackPlayhead } from './PlaybackPlayhead';
@@ -13,6 +12,7 @@ import { PlaybackPlayhead } from './PlaybackPlayhead';
  * Phase 7.4: 피아노 롤 UI 분리
  */
 export interface PianoRollProps {
+  mapper: PartTimeMapper;
   /** 피아노 키 높이 스케일 */
   pianoKeyHeightScale: number;
   /** 컨텐츠 너비 (픽셀) */
@@ -84,6 +84,7 @@ export interface PianoRollProps {
  * 피아노 키 영역과 노트 레인 영역을 포함합니다.
  */
 export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
+  mapper,
   pianoKeyHeightScale,
   contentWidth,
   calculateLanePositions,
@@ -127,21 +128,7 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
   // 레인 위치 계산
   const lanes = useMemo(() => calculateLanePositions(), [calculateLanePositions]);
 
-  const partStartTime = useMemo(() => {
-    if (!part) return 0;
-    const project = getProject();
-    const projectTimeSignature = getTimeSignature(project);
-    const ppqn = getPpqn(project);
-    const tempoMap = project.timing?.tempoMap ?? [];
-    const { startTime } = ticksToSecondsPure(
-      part.startTick,
-      part.durationTicks,
-      tempoMap,
-      projectTimeSignature,
-      ppqn
-    );
-    return startTime;
-  }, [part]);
+  const partStartTime = mapper.partStartSeconds;
 
   // Step 7.4: 피아노 롤 컨테이너를 PianoRoll 컴포넌트로 교체
   // pianoRollContainerRef div와 그 내부를 모두 반환

@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { getProject, updateMidiPart } from '../store/projectStore';
-import { secondsToTicksPure, ticksToSecondsPure, getTimeSignature, getPpqn } from '../utils/midiTickUtils';
+import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
+import { useState,useEffect,useCallback,useMemo,useRef } from 'react';
+import { getProject,updateMidiPart } from '../store/projectStore';
+import { getTimeSignature } from '../utils/midiTickUtils';
 
 /**
  * SustainRange 타입 정의
@@ -26,6 +27,7 @@ export function resolveSustainDrawEndTime(
  * Phase 7.9.4: 서스테인 페달 로직을 훅으로 추출
  */
 export interface UseSustainPedalProps {
+  mapper: PartTimeMapper;
   // Data
   partId: string;
   bpm: number;
@@ -81,6 +83,7 @@ export interface UseSustainPedalReturn {
  * Phase 7.9.4: 서스테인 페달 로직을 훅으로 추출
  */
 export const useSustainPedal = ({
+  mapper,
   partId,
   bpm,
   timeSignature,
@@ -113,12 +116,12 @@ export const useSustainPedal = ({
   // drawingSustain ref 업데이트
   useEffect(() => {
     drawingSustainRef.current = drawingSustain;
-  }, [drawingSustain]);
+  }, [mapper, drawingSustain]);
 
   // isDrawingSustain ref 업데이트
   useEffect(() => {
     isDrawingSustainRef.current = isDrawingSustain;
-  }, [isDrawingSustain]);
+  }, [mapper, isDrawingSustain]);
 
   const displayedSustainRanges = useMemo(() => {
     if (!sustainRanges.length) return sustainRanges;
@@ -133,7 +136,7 @@ export const useSustainPedal = ({
       }
       return range;
     });
-  }, [sustainRanges, selectedSustainRange, sustainDragPreview, sustainResizePreview]);
+  }, [mapper, sustainRanges, selectedSustainRange, sustainDragPreview, sustainResizePreview]);
 
   const updateSustainControlChanges = useCallback((nextRanges: SustainRange[], nextSelectedIndices?: Set<number> | null) => {
     const project = getProject();
@@ -167,7 +170,7 @@ export const useSustainPedal = ({
     if (nextSelectedIndices !== undefined) {
       setSelectedSustainRange(nextSelectedIndices === null ? new Set() : nextSelectedIndices);
     }
-  }, [partId]);
+  }, [mapper, partId]);
 
   useEffect(() => {
     if (!isDrawingSustain && !isDraggingSustainRange && !isResizingSustainRange) {
@@ -197,15 +200,7 @@ export const useSustainPedal = ({
         const project = getProject();
         const deltaSeconds = (x - sustainDragStart.mouseX) / currentPixelsPerSecond;
         const projectTimeSignature = getTimeSignature(project);
-        const ppqn = getPpqn(project);
-        const tempoMap = project.timing?.tempoMap ?? [];
-        const { startTick: deltaTick } = secondsToTicksPure(
-          deltaSeconds,
-          0,
-          tempoMap,
-          projectTimeSignature,
-          ppqn
-        );
+        const deltaTick = mapper.tickDelta(sustainDragStart.startTick, deltaSeconds);
         let newStartTick = Math.max(0, sustainDragStart.startTick + deltaTick);
         let newEndTick = Math.max(newStartTick, sustainDragStart.endTick + deltaTick);
         
@@ -217,8 +212,8 @@ export const useSustainPedal = ({
           const gridSize = secondsPerBeat;
           
           // tick을 seconds로 변환 (상대 시간)
-          const { startTime: startTimeRelative } = ticksToSecondsPure(newStartTick, 0, tempoMap, projectTimeSignature, ppqn);
-          const { startTime: endTimeRelative } = ticksToSecondsPure(newEndTick, 0, tempoMap, projectTimeSignature, ppqn);
+          const { startTime: startTimeRelative } = mapper.rangeToLocal(newStartTick, 0);
+          const { startTime: endTimeRelative } = mapper.rangeToLocal(newEndTick, 0);
           
           // 상대 시간을 절대 시간으로 변환 (마디 기준)
           const startTimeAbsolute = partStartTime + startTimeRelative;
@@ -233,8 +228,8 @@ export const useSustainPedal = ({
           const quantizedEndTimeRelative = quantizedEndTimeAbsolute - partStartTime;
           
           // 상대 시간을 tick으로 변환
-          const { startTick: quantizedStartTick } = secondsToTicksPure(quantizedStartTimeRelative, 0, tempoMap, projectTimeSignature, ppqn);
-          const { startTick: quantizedEndTick } = secondsToTicksPure(quantizedEndTimeRelative, 0, tempoMap, projectTimeSignature, ppqn);
+          const { startTick: quantizedStartTick } = mapper.rangeToTicks(quantizedStartTimeRelative, 0);
+          const { startTick: quantizedEndTick } = mapper.rangeToTicks(quantizedEndTimeRelative, 0);
           
           newStartTick = Math.max(0, quantizedStartTick);
           newEndTick = Math.max(newStartTick, quantizedEndTick);
@@ -248,15 +243,7 @@ export const useSustainPedal = ({
         const project = getProject();
         const deltaSeconds = (x - sustainResizeStart.mouseX) / currentPixelsPerSecond;
         const projectTimeSignature = getTimeSignature(project);
-        const ppqn = getPpqn(project);
-        const tempoMap = project.timing?.tempoMap ?? [];
-        const { startTick: deltaTick } = secondsToTicksPure(
-          deltaSeconds,
-          0,
-          tempoMap,
-          projectTimeSignature,
-          ppqn
-        );
+        const deltaTick = mapper.tickDelta(sustainResizeStart.edge === 'left' ? sustainResizeStart.startTick : sustainResizeStart.endTick, deltaSeconds);
         if (sustainResizeStart.edge === 'left') {
           let newStartTick = Math.max(0, Math.min(sustainResizeStart.startTick + deltaTick, sustainResizeStart.endTick));
           
@@ -268,7 +255,7 @@ export const useSustainPedal = ({
             const gridSize = secondsPerBeat;
             
             // tick을 seconds로 변환 (상대 시간)
-            const { startTime: startTimeRelative } = ticksToSecondsPure(newStartTick, 0, tempoMap, projectTimeSignature, ppqn);
+            const { startTime: startTimeRelative } = mapper.rangeToLocal(newStartTick, 0);
             
             // 상대 시간을 절대 시간으로 변환 (마디 기준)
             const startTimeAbsolute = partStartTime + startTimeRelative;
@@ -280,7 +267,7 @@ export const useSustainPedal = ({
             const quantizedStartTimeRelative = quantizedStartTimeAbsolute - partStartTime;
             
             // 상대 시간을 tick으로 변환
-            const { startTick: quantizedStartTick } = secondsToTicksPure(quantizedStartTimeRelative, 0, tempoMap, projectTimeSignature, ppqn);
+            const { startTick: quantizedStartTick } = mapper.rangeToTicks(quantizedStartTimeRelative, 0);
             
             newStartTick = Math.max(0, Math.min(quantizedStartTick, sustainResizeStart.endTick));
           }
@@ -301,7 +288,7 @@ export const useSustainPedal = ({
             const gridSize = secondsPerBeat;
             
             // tick을 seconds로 변환 (상대 시간)
-            const { startTime: endTimeRelative } = ticksToSecondsPure(newEndTick, 0, tempoMap, projectTimeSignature, ppqn);
+            const { startTime: endTimeRelative } = mapper.rangeToLocal(newEndTick, 0);
             
             // 상대 시간을 절대 시간으로 변환 (마디 기준)
             const endTimeAbsolute = partStartTime + endTimeRelative;
@@ -313,7 +300,7 @@ export const useSustainPedal = ({
             const quantizedEndTimeRelative = quantizedEndTimeAbsolute - partStartTime;
             
             // 상대 시간을 tick으로 변환
-            const { startTick: quantizedEndTick } = secondsToTicksPure(quantizedEndTimeRelative, 0, tempoMap, projectTimeSignature, ppqn);
+            const { startTick: quantizedEndTick } = mapper.rangeToTicks(quantizedEndTimeRelative, 0);
             
             newEndTick = Math.max(
               sustainResizeStart.startTick,
@@ -373,10 +360,8 @@ export const useSustainPedal = ({
         rangeStart = Math.min(rangeStart, rangeEnd);
         rangeEnd = Math.max(rangeStart, rangeEnd);
         
-        const ppqn = getPpqn(project);
-        const tempoMap = project.timing?.tempoMap ?? [];
-        const rangeStartTick = secondsToTicksPure(rangeStart, 0, tempoMap, projectTimeSignature, ppqn).startTick;
-        const rangeEndTick = secondsToTicksPure(rangeEnd, 0, tempoMap, projectTimeSignature, ppqn).startTick;
+        const rangeStartTick = mapper.rangeToTicks(rangeStart, 0).startTick;
+        const rangeEndTick = mapper.rangeToTicks(rangeEnd, 0).startTick;
         const currentRanges = sustainRanges;
         const newRange: SustainRange = {
           startTick: rangeStartTick,
@@ -416,7 +401,7 @@ export const useSustainPedal = ({
       window.removeEventListener('mousemove', handleSustainMouseMove);
       window.removeEventListener('mouseup', handleSustainMouseUp);
     };
-  }, [bpm, initialPixelsPerSecond, isDrawingSustain, isDraggingSustainRange, isResizingSustainRange, isQuantizeEnabled, quantizeNote, part?.durationTicks, partDuration, partStartTime, pixelsPerSecond, selectedSustainRange, sustainDragPreview, sustainDragStart, sustainRanges, sustainResizePreview, sustainResizeStart, timeSignature, updateSustainControlChanges, velocityGraphAreaRef]);
+  }, [mapper, bpm, initialPixelsPerSecond, isDrawingSustain, isDraggingSustainRange, isResizingSustainRange, isQuantizeEnabled, quantizeNote, part?.durationTicks, partDuration, partStartTime, pixelsPerSecond, selectedSustainRange, sustainDragPreview, sustainDragStart, sustainRanges, sustainResizePreview, sustainResizeStart, timeSignature, updateSustainControlChanges, velocityGraphAreaRef]);
 
   return {
     // States

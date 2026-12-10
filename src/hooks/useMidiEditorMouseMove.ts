@@ -1,7 +1,8 @@
-import { useCallback, useEffect } from 'react';
+import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
+import { useCallback,useEffect } from 'react';
 import { getProject } from '../store/projectStore';
-import { isSplitMode, useUIState } from '../store/uiStore';
-import { ticksToSecondsPure, getTimeSignature, getPpqn } from '../utils/midiTickUtils';
+import { isSplitMode,useUIState } from '../store/uiStore';
+import { getTimeSignature } from '../utils/midiTickUtils';
 import type { MidiNote } from '../types/project';
 
 type UIStateType = ReturnType<typeof useUIState>;
@@ -11,6 +12,7 @@ type UIStateType = ReturnType<typeof useUIState>;
  * Phase 7.9.3.2: 마우스 이동 핸들러를 훅으로 추출
  */
 export interface UseMidiEditorMouseMoveProps {
+  mapper: PartTimeMapper;
   // Refs
   pianoRollRef: React.RefObject<HTMLDivElement>;
   
@@ -71,6 +73,7 @@ export interface UseMidiEditorMouseMoveReturn {
  * Phase 7.9.3.2: 마우스 이동 핸들러를 훅으로 추출
  */
 export const useMidiEditorMouseMove = ({
+  mapper,
   pianoRollRef,
   handleDragMouseMove,
   isDragging,
@@ -140,15 +143,7 @@ export const useMidiEditorMouseMove = ({
           const noteStartTickRelative = note.startTick;
           const noteDurationTicks = note.durationTicks ?? 0;
           const timeSignature = getTimeSignature(project);
-          const ppqn = getPpqn(project);
-          const tempoMap = project.timing?.tempoMap ?? [];
-          const { startTime: noteStartTime, duration: noteDuration } = ticksToSecondsPure(
-            noteStartTickRelative,
-            noteDurationTicks,
-            tempoMap,
-            timeSignature,
-            ppqn
-          );
+          const { startTime: noteStartTime, duration: noteDuration } = mapper.rangeToLocal(noteStartTickRelative, noteDurationTicks);
           const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
           const noteX = noteStartTime * currentPixelsPerSecond;
           const noteWidth = noteDuration * currentPixelsPerSecond;
@@ -212,19 +207,9 @@ export const useMidiEditorMouseMove = ({
           if (!note) continue;
           // Tick 기반으로 노트 위치 계산 (SMF 표준 정합)
           // 노트는 파트 내부의 상대 위치로 저장되어 있음
-          const project = getProject();
           const noteStartTickRelative = note.startTick;
           const noteDurationTicks = note.durationTicks ?? 0;
-          const timeSignature = getTimeSignature(project);
-          const ppqn = getPpqn(project);
-          const tempoMap = project.timing?.tempoMap ?? [];
-          const { startTime: noteStartTime, duration: noteDuration } = ticksToSecondsPure(
-            noteStartTickRelative,
-            noteDurationTicks,
-            tempoMap,
-            timeSignature,
-            ppqn
-          );
+          const { startTime: noteStartTime, duration: noteDuration } = mapper.rangeToLocal(noteStartTickRelative, noteDurationTicks);
           const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
           const noteX = noteStartTime * currentPixelsPerSecond;
           const noteWidth = noteDuration * currentPixelsPerSecond;
@@ -310,7 +295,7 @@ export const useMidiEditorMouseMove = ({
         endY: y,
       });
     }
-  }, [pianoRollRef, handleDragMouseMove, isDragging, ui, calculateLanePositions, getTimeAndPitchFromMouse, quantizeNote, partId, partNotes, bpm, pixelsPerSecond, initialPixelsPerSecond, setSplitPreviewX, setSplitPreviewNoteIndex, isResizingNote, selectedNotes, setHoveredResizeHandle, isDrawing, drawingNote, setDrawingNote, setHoveredNote, isSelecting, selectionRect, setSelectionRect, partStartTime]);
+  }, [mapper, pianoRollRef, handleDragMouseMove, isDragging, ui, calculateLanePositions, getTimeAndPitchFromMouse, quantizeNote, partId, partNotes, bpm, pixelsPerSecond, initialPixelsPerSecond, setSplitPreviewX, setSplitPreviewNoteIndex, isResizingNote, selectedNotes, setHoveredResizeHandle, isDrawing, drawingNote, setDrawingNote, setHoveredNote, isSelecting, selectionRect, setSelectionRect, partStartTime]);
 
   useEffect(() => {
     if (!isSelecting || !selectionRect) return;
@@ -328,7 +313,7 @@ export const useMidiEditorMouseMove = ({
     return () => {
       window.removeEventListener('mousemove', handleWindowMouseMove);
     };
-  }, [isSelecting, selectionRect, setSelectionRect, pianoRollRef, marqueeSelectionSourceRef]);
+  }, [mapper, isSelecting, selectionRect, setSelectionRect, pianoRollRef, marqueeSelectionSourceRef]);
 
   return {
     handlePianoRollMouseMove,

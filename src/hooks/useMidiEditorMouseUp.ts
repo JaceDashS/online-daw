@@ -1,7 +1,8 @@
-import { useCallback, useEffect } from 'react';
-import { getProject, getMidiPartNotes, addNoteToMidiPart, addMultipleNotesToMidiPart, updateNoteInMidiPart, getMidiPartHistory, mergeNotes } from '../store/projectStore';
+import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
+import { useCallback,useEffect } from 'react';
+import { getProject,getMidiPartNotes,addNoteToMidiPart,addMultipleNotesToMidiPart,updateNoteInMidiPart,getMidiPartHistory,mergeNotes } from '../store/projectStore';
 import { useUIState } from '../store/uiStore';
-import { ticksToSecondsPure, secondsToTicksPure, getPpqn, getTimeSignature, getBpm } from '../utils/midiTickUtils';
+import { getTimeSignature,getBpm } from '../utils/midiTickUtils';
 import type { MidiNote } from '../types/project';
 import type { AudioEngine } from '../core/audio/AudioEngine';
 import type { SustainRange } from './useSustainPedal';
@@ -13,6 +14,7 @@ type UIStateType = ReturnType<typeof useUIState>;
  * Phase 7.9.3.3: 마우스 업 핸들러를 훅으로 추출
  */
 export interface UseMidiEditorMouseUpProps {
+  mapper: PartTimeMapper;
   // Refs
   pianoRollRef: React.RefObject<HTMLDivElement>;
   audioEngineRef: React.RefObject<AudioEngine | null>;
@@ -90,6 +92,7 @@ export interface UseMidiEditorMouseUpReturn {
  * Phase 7.9.3.3: 마우스 업 핸들러를 훅으로 추출
  */
 export const useMidiEditorMouseUp = ({
+  mapper,
   pianoRollRef,
   audioEngineRef,
   lastPreviewedPitchesRef,
@@ -166,6 +169,8 @@ export const useMidiEditorMouseUp = ({
       const part = project.midiParts.find(p => p.id === partId);
       if (!part) return;
       
+      const timeOffsetTicks = mapper.tickDelta(dragStartNotes[0].note.startTick, dragOffset.time);
+
       // Ctrl 키가 눌려있으면 복제 모드
       if (isCtrlPressedDuringDrag) {
         // 복제 모드: 원본 노트는 유지하고 새로운 노트 추가
@@ -177,50 +182,7 @@ export const useMidiEditorMouseUp = ({
           const originalDurationTicks = originalNote.durationTicks ?? 0;
           
           // 시간 오프셋을 Tick으로 변환
-          const project = getProject();
-          const timeSignature = getTimeSignature(project);
-          const ppqn = getPpqn(project);
-          const tempoMap = project.timing?.tempoMap ?? [];
-          const { startTick: timeOffsetTicks } = secondsToTicksPure(
-            dragOffset.time,
-            0,
-            tempoMap,
-            timeSignature,
-            ppqn
-          );
-          
-          // 새로운 Tick 위치 계산
-          let newStartTick = originalStartTick + timeOffsetTicks;
-          newStartTick = Math.max(0, newStartTick);
-          
-          // 퀀타이즈가 활성화되어 있으면 마디 기준으로 퀀타이즈
-          if (ui.isQuantizeEnabled) {
-            const project = getProject();
-            const projectTimeSignature = getTimeSignature(project);
-            const ppqn = getPpqn(project);
-            const tempoMap = project.timing?.tempoMap ?? [];
-            const beatUnit = projectTimeSignature[1];
-            const noteValueRatio = 4 / beatUnit;
-            const secondsPerBeat = (60 / bpm) * noteValueRatio;
-            const gridSize = secondsPerBeat;
-            
-            // tick을 seconds로 변환 (상대 시간)
-            const { startTime: startTimeRelative } = ticksToSecondsPure(newStartTick, 0, tempoMap, projectTimeSignature, ppqn);
-            
-            // 상대 시간을 절대 시간으로 변환 (마디 기준)
-            const startTimeAbsolute = partStartTime + startTimeRelative;
-            
-            // 퀀타이즈 적용 (절대 시간 기준)
-            const quantizedStartTimeAbsolute = quantizeNote(startTimeAbsolute, gridSize);
-            
-            // 절대 시간을 상대 시간으로 변환
-            const quantizedStartTimeRelative = quantizedStartTimeAbsolute - partStartTime;
-            
-            // 상대 시간을 tick으로 변환
-            const { startTick: quantizedStartTick } = secondsToTicksPure(quantizedStartTimeRelative, 0, tempoMap, projectTimeSignature, ppqn);
-            
-            newStartTick = Math.max(0, quantizedStartTick);
-          }
+          const newStartTick = Math.max(0, originalStartTick + timeOffsetTicks);
           
           // 파트의 Tick 길이
           const partDurationTicks = part.durationTicks;
@@ -302,51 +264,7 @@ export const useMidiEditorMouseUp = ({
         if (freshIndex >= 0) {
           // Tick 기반 드래그 완료 처리 (SMF 표준 정합, 미디파트 드래그와 동일한 델타 방식)
           // 시간 오프셋을 Tick으로 변환 (음수도 허용)
-          const project = getProject();
-          const timeSignature = getTimeSignature(project);
-          const ppqn = getPpqn(project);
-          const tempoMap = project.timing?.tempoMap ?? [];
-          const { startTick: timeOffsetTicks } = secondsToTicksPure(
-            dragOffset.time,
-            0,
-            tempoMap,
-            timeSignature,
-            ppqn
-          );
-          
-          // 새로운 Tick 위치 계산 (음수도 허용하되, 최종 위치는 0 이상으로 클램핑)
-          // 미디파트 드래그와 동일한 방식: 델타를 먼저 계산하고 최종 위치만 클램핑
-          let newStartTick = originalStartTick + timeOffsetTicks;
-          newStartTick = Math.max(0, newStartTick);  // 최종 위치만 0 이상으로 클램핑
-          
-          // 퀀타이즈가 활성화되어 있으면 마디 기준으로 퀀타이즈
-          if (ui.isQuantizeEnabled) {
-            const project = getProject();
-            const projectTimeSignature = getTimeSignature(project);
-            const ppqn = getPpqn(project);
-            const tempoMap = project.timing?.tempoMap ?? [];
-            const beatUnit = projectTimeSignature[1];
-            const noteValueRatio = 4 / beatUnit;
-            const secondsPerBeat = (60 / bpm) * noteValueRatio;
-            const gridSize = secondsPerBeat;
-            
-            // tick을 seconds로 변환 (상대 시간)
-            const { startTime: startTimeRelative } = ticksToSecondsPure(newStartTick, 0, tempoMap, projectTimeSignature, ppqn);
-            
-            // 상대 시간을 절대 시간으로 변환 (마디 기준)
-            const startTimeAbsolute = partStartTime + startTimeRelative;
-            
-            // 퀀타이즈 적용 (절대 시간 기준)
-            const quantizedStartTimeAbsolute = quantizeNote(startTimeAbsolute, gridSize);
-            
-            // 절대 시간을 상대 시간으로 변환
-            const quantizedStartTimeRelative = quantizedStartTimeAbsolute - partStartTime;
-            
-            // 상대 시간을 tick으로 변환
-            const { startTick: quantizedStartTick } = secondsToTicksPure(quantizedStartTimeRelative, 0, tempoMap, projectTimeSignature, ppqn);
-            
-            newStartTick = Math.max(0, quantizedStartTick);
-          }
+          const newStartTick = Math.max(0, originalStartTick + timeOffsetTicks);
           
           // 파트의 Tick 길이 (직접 사용, SMF 표준 정합)
           const partDurationTicks = part.durationTicks;
@@ -460,8 +378,6 @@ export const useMidiEditorMouseUp = ({
       // Tick 기반 노트 생성 (SMF 표준 정합)
       // drawingNote.startTime은 파트 내부의 상대 시간(초)이므로, Tick으로 변환
       const timeSignature = getTimeSignature(project);
-      const ppqn = getPpqn(project);
-      const tempoMap = project.timing?.tempoMap ?? [];
       
       // 그리드 크기 계산
       const bpm = getBpm(project);
@@ -492,13 +408,7 @@ export const useMidiEditorMouseUp = ({
       }
       
       const duration = Math.max(gridSize, endTime - drawingNote.startTime);
-      const { startTick: relativeStartTick, durationTicks: noteDurationTicks } = secondsToTicksPure(
-        drawingNote.startTime,
-        duration,
-        tempoMap,
-        timeSignature,
-        ppqn
-      );
+      const { startTick: relativeStartTick, durationTicks: noteDurationTicks } = mapper.rangeToTicks(drawingNote.startTime, duration);
       
       const newNote: MidiNote = {
         note: clampPianoPitch(drawingNote.note),
@@ -550,28 +460,12 @@ export const useMidiEditorMouseUp = ({
         if (velocityTabSelection === 'sustain' && sustainRanges && setSelectedSustainRange) {
           // 서스테인 탭: 선택 영역과 겹치는 sustain range 선택
           const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
-          const project = getProject();
-          const timeSignature = getTimeSignature(project);
-          const ppqn = getPpqn(project);
-          const tempoMap = project.timing?.tempoMap ?? [];
           
           // 선택 영역과 겹치는 sustain range 찾기
           const selectedSustainIndices: number[] = [];
           sustainRanges.forEach((range, index) => {
-            const { startTime: rangeStartTime } = ticksToSecondsPure(
-              range.startTick,
-              0,
-              tempoMap,
-              timeSignature,
-              ppqn
-            );
-            const { startTime: rangeEndTime } = ticksToSecondsPure(
-              range.endTick,
-              0,
-              tempoMap,
-              timeSignature,
-              ppqn
-            );
+            const { startTime: rangeStartTime } = mapper.rangeToLocal(range.startTick, 0);
+            const { startTime: rangeEndTime } = mapper.rangeToLocal(range.endTick, 0);
             const rangeX = rangeStartTime * currentPixelsPerSecond;
             const rangeWidth = (rangeEndTime - rangeStartTime) * currentPixelsPerSecond;
             
@@ -606,19 +500,9 @@ export const useMidiEditorMouseUp = ({
           
           partNotes.forEach((note, index) => {
             // Tick 기반으로 노트 위치 계산 (SMF 표준 정합)
-            const project = getProject();
             const noteStartTick = note.startTick ?? 0;
             const noteDurationTicks = note.durationTicks ?? 0;
-            const timeSignature = getTimeSignature(project);
-            const ppqn = getPpqn(project);
-            const tempoMap = project.timing?.tempoMap ?? [];
-            const { startTime: noteStartTime, duration: noteDuration } = ticksToSecondsPure(
-              noteStartTick,
-              noteDurationTicks,
-              tempoMap,
-              timeSignature,
-              ppqn
-            );
+            const { startTime: noteStartTime, duration: noteDuration } = mapper.rangeToLocal(noteStartTick, noteDurationTicks);
             const noteX = noteStartTime * currentPixelsPerSecond;
             const noteWidth = noteDuration * currentPixelsPerSecond;
             
@@ -635,19 +519,9 @@ export const useMidiEditorMouseUp = ({
         
         partNotes.forEach((note, index) => {
           // Tick 기반으로 노트 위치 계산 (SMF 표준 정합)
-          const project = getProject();
           const noteStartTick = note.startTick ?? 0;
           const noteDurationTicks = note.durationTicks ?? 0;
-          const timeSignature = getTimeSignature(project);
-          const ppqn = getPpqn(project);
-          const tempoMap = project.timing?.tempoMap ?? [];
-          const { startTime: noteStartTime, duration: noteDuration } = ticksToSecondsPure(
-            noteStartTick,
-            noteDurationTicks,
-            tempoMap,
-            timeSignature,
-            ppqn
-          );
+          const { startTime: noteStartTime, duration: noteDuration } = mapper.rangeToLocal(noteStartTick, noteDurationTicks);
           const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
           const noteX = noteStartTime * currentPixelsPerSecond;
           const noteWidth = noteDuration * currentPixelsPerSecond;
@@ -730,7 +604,7 @@ export const useMidiEditorMouseUp = ({
         }, 100); // 100ms 지연으로 마키 선택 완료 직후 오버레이 클릭 시에도 보호
       }
     }
-  }, [isResizingNote, ui, selectedNotes, isDragging, handleDragMouseUp, dragStartNotes, dragOffset, partId, bpm, isCtrlPressedDuringDrag, clampPianoPitch, setPartNotes, audioEngineRef, lastPreviewedPitchesRef, cancelDrag, setDragOffset, setClickedNoteIndex, dragStartPitchRef, setHoveredNote, isDrawing, drawingNote, setIsDrawing, setDrawingNote, isSelecting, selectionRect, pianoRollRef, velocityGraphAreaRef, velocityTabSelection, sustainRanges, setSelectedSustainRange, calculateLanePositions, partNotes, pixelsPerSecond, initialPixelsPerSecond, setSelectedNotes, setIsSelecting, setSelectionRect, isCtrlPressedDuringMarqueeRef, marqueeSelectionSourceRef, partStartTime, quantizeNote]);
+  }, [mapper, isResizingNote, ui, selectedNotes, isDragging, handleDragMouseUp, dragStartNotes, dragOffset, partId, bpm, isCtrlPressedDuringDrag, clampPianoPitch, setPartNotes, audioEngineRef, lastPreviewedPitchesRef, cancelDrag, setDragOffset, setClickedNoteIndex, dragStartPitchRef, setHoveredNote, isDrawing, drawingNote, setIsDrawing, setDrawingNote, isSelecting, selectionRect, pianoRollRef, velocityGraphAreaRef, velocityTabSelection, sustainRanges, setSelectedSustainRange, calculateLanePositions, partNotes, pixelsPerSecond, initialPixelsPerSecond, setSelectedNotes, setIsSelecting, setSelectionRect, isCtrlPressedDuringMarqueeRef, marqueeSelectionSourceRef, partStartTime, quantizeNote]);
 
   useEffect(() => {
     if (!isSelecting || !selectionRect) return;
@@ -744,7 +618,7 @@ export const useMidiEditorMouseUp = ({
     return () => {
       window.removeEventListener('mouseup', handleWindowMouseUp);
     };
-  }, [isSelecting, selectionRect, marqueeSelectionSourceRef, handlePianoRollMouseUp]);
+  }, [mapper, isSelecting, selectionRect, marqueeSelectionSourceRef, handlePianoRollMouseUp]);
 
   return {
     handlePianoRollMouseUp,
