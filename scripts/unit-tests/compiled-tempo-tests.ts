@@ -48,6 +48,23 @@ for (const ppqn of [96, 480, 960]) {
   }
 }
 
+// The randomized spans above end between CC ticks. Exercise exact ties separately.
+for (const { name, pedal, duration } of [
+  { name: 'pedal-up at note-off', pedal: [[0, 127], [480, 0]], duration: 0.5 },
+  { name: 'pedal-down at note-off', pedal: [[480, 127]], duration: 1 },
+  { name: 'pedal-down then up at note-off', pedal: [[480, 127], [480, 0]], duration: 0.5 },
+]) {
+  const project: Project = {
+    version: 2, tracks: [track], timing: { ppqn: 480, tempoMap: [{ tick: 0, mpqn: 500000 }], timeSigMap: [] },
+    midiParts: [{
+      id: 'pedal-test', trackId: track.id, startTick: 0, durationTicks: 960,
+      notes: [{ startTick: 0, durationTicks: 480, note: 60, velocity: 80 }],
+      controlChanges: [...pedal, [960, 0]].map(([tick, value]) => ({ tick, controller: 64, value })),
+    }],
+  };
+  assert.deepEqual(buildPlaybackEvents(project).map(event => event.duration), [duration], name);
+}
+
 // Explicit exception: p0_21 in the 50k fixture ends exactly at the following part's pedal-down.
 const tempos: TempoEvent[] = Array.from({ length: 51 }, (_, i) =>
   ({ tick: i * 7680, mpqn: i === 0 ? 500000 : 400000 + (i % 5) * 50000 }));
