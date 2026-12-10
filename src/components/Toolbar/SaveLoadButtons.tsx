@@ -1,3 +1,5 @@
+import { getDocumentGeneration } from '../../store/projectState';
+import { saveNativeProjectAs, type ProjectFile } from './projectFiles';
 import { planMidiMerge } from '../../core/midi/importPlan';
 import { generateUUID } from '../../core/sync/utils/uuid';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
@@ -66,12 +68,11 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   const [showSaveNameModal, setShowSaveNameModal] = useState(false);
   const [saveMode, setSaveMode] = useState<'project' | 'midi'>('project');
   const [projectName, setProjectName] = useState('project');
-  const [loadedProjectFile, setLoadedProjectFile] = useState<{
-    name: string;
-    midiFileName: string;
-    jsonHandle?: string; // Electron 파일 경로 (덮어쓰기용)
-    midiHandle?: string; // Electron 파일 경로 (덮어쓰기용)
-  } | null>(null);
+  const [loadedProjectFile, setLoadedProjectFile] = useState<ProjectFile | null>(null);
+  const saveAttempt = useRef(0);
+  const currentFile = useCallback(() =>
+    loadedProjectFile?.generation === getDocumentGeneration() ? loadedProjectFile : null,
+  [loadedProjectFile]);
   const [pendingProject, setPendingProject] = useState<Project | null>(null);
   const [pendingFileInput, setPendingFileInput] = useState<HTMLInputElement | null>(null);
   const [startAsNewProject, setStartAsNewProject] = useState(true);
@@ -84,11 +85,12 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   const isNarrowScreen = windowWidth <= BREAKPOINTS.ICON_ONLY;
 
   const handleQuickSave = useCallback(async () => {
-    if (!loadedProjectFile) return;
+    const destination = currentFile();
+    if (!destination) return;
     
     const project = getProject();
-    const baseFileName = loadedProjectFile.name;
-    const midiFileName = loadedProjectFile.midiFileName;
+    const baseFileName = destination.name;
+    const midiFileName = destination.midiFileName;
     
     // 로케이터 범위가 설정되어 있으면 해당 범위 내의 MIDI만 저장
     let rangeStartTick: number | undefined;
@@ -134,19 +136,20 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     const json = JSON.stringify(savedProject, null, 2);
     
     // Electron 환경: 파일 핸들로 덮어쓰기
-    if (!isWeb && window.electronAPI && loadedProjectFile.jsonHandle && loadedProjectFile.midiHandle) {
+    if (!isWeb && window.electronAPI && destination.jsonHandle) {
       try {
+        const midiData = destination.midiHandle ? exportProjectToMidiFile(project, rangeStartTick, rangeEndTick) : null;
         // JSON 파일 저장
         await window.electronAPI.saveFileHandle({
-          filePath: loadedProjectFile.jsonHandle,
+          filePath: destination.jsonHandle,
           content: json,
           isBinary: false,
         });
         
         // MIDI 파일 저장
-        const midiData = exportProjectToMidiFile(project, rangeStartTick, rangeEndTick);
+        if (!destination.midiHandle || !midiData) return;
         await window.electronAPI.saveFileHandle({
-          filePath: loadedProjectFile.midiHandle,
+          filePath: destination.midiHandle,
           content: midiData.buffer as ArrayBuffer,
           isBinary: true,
         });
@@ -186,28 +189,28 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       console.error('Failed to export MIDI file:', error);
       alert('Failed to export MIDI file');
     }
-  }, [loadedProjectFile, exportRangeStart, exportRangeEnd, isWeb]);
+  }, [currentFile, exportRangeStart, exportRangeEnd, isWeb]);
 
   const handleSaveProjectAs = useCallback(() => {
     // Save As: 항상 프로젝트명 입력 모달 표시
     // 웹에서는 사용되지 않지만, React Native 확장을 위해 유지
     setSaveMode('project');
     setShowSaveNameModal(true);
-    setProjectName(loadedProjectFile?.name || 'project');
+    setProjectName(currentFile()?.name || 'project');
     // 모달이 열릴 때 입력 필드에 포커스
     setTimeout(() => {
       projectNameInputRef.current?.focus();
       projectNameInputRef.current?.select();
     }, 0);
     setShowSaveDropdown(false);
-  }, [loadedProjectFile]);
+  }, [currentFile]);
 
   const handleSaveProject = useCallback(() => {
     if (isWeb) {
       // 웹 환경: 항상 파일명 입력 모달 표시 (덮어쓰기 불가능하므로)
       setSaveMode('project');
       setShowSaveNameModal(true);
-      setProjectName(loadedProjectFile?.name || 'project');
+      setProjectName(currentFile()?.name || 'project');
       // 모달이 열릴 때 입력 필드에 포커스
       setTimeout(() => {
         projectNameInputRef.current?.focus();
@@ -217,14 +220,14 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     } else {
       // React Native 환경: 로드된 파일이 있으면 바로 저장, 없으면 Save As
       // TODO: React Native에서 File System Access API 사용하여 덮어쓰기 구현
-      if (loadedProjectFile) {
+      if (currentFile()) {
         void handleQuickSave();
         setShowFileDropdown(false);
       } else {
         handleSaveProjectAs();
       }
     }
-  }, [isWeb, loadedProjectFile, handleQuickSave, handleSaveProjectAs]);
+  }, [isWeb, currentFile, handleQuickSave, handleSaveProjectAs]);
 
   const handleConfirmSave = async () => {
     const project = getProject();
@@ -299,35 +302,12 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     // Electron 환경: 파일 저장 다이얼로그 사용
     if (!isWeb && window.electronAPI) {
       try {
-        // JSON 파일 저장
-        const jsonResult = await window.electronAPI.saveFile({
-          fileName: `${baseFileName}.json`,
-          content: json,
-          isBinary: false,
+        const generation = getDocumentGeneration();
+        const attempt = ++saveAttempt.current;
+        const midi = exportProjectToMidiFile(project, rangeStartTick, rangeEndTick);
+        await saveNativeProjectAs(window.electronAPI, baseFileName, json, midi, generation, file => {
+          if (attempt === saveAttempt.current && generation === getDocumentGeneration()) setLoadedProjectFile(file);
         });
-        
-        if (jsonResult.canceled) {
-          setShowSaveNameModal(false);
-          return;
-        }
-        
-        // MIDI 파일 저장
-        const midiData = exportProjectToMidiFile(project, rangeStartTick, rangeEndTick);
-        const midiResult = await window.electronAPI.saveFile({
-          fileName: midiFileName,
-          content: midiData.buffer as ArrayBuffer,
-          isBinary: true,
-        });
-        
-        if (!midiResult.canceled && jsonResult.filePath) {
-          // 파일 핸들 저장 (다음 Save 시 덮어쓰기용)
-          setLoadedProjectFile({
-            name: baseFileName,
-            midiFileName: midiFileName,
-            jsonHandle: jsonResult.filePath,
-            midiHandle: midiResult.filePath || undefined,
-          });
-        }
       } catch (error) {
         console.error('Failed to save file:', error);
         alert('Failed to save file');
@@ -368,6 +348,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     
     // 저장한 파일 정보를 추적하도록 업데이트 (웹에서는 파일명만 저장)
     setLoadedProjectFile({
+      generation: getDocumentGeneration(),
       name: baseFileName,
       midiFileName: midiFileName,
     });
@@ -429,12 +410,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         const jsonDir = result.filePath.substring(0, result.filePath.lastIndexOf('/') || result.filePath.lastIndexOf('\\'));
         const midiPath = `${jsonDir}/${midiFileName}`;
         
-        setLoadedProjectFile({
-          name: baseFileName,
-          midiFileName: midiFileName,
-          jsonHandle: result.filePath,
-          midiHandle: midiPath, // MIDI 파일이 실제로 존재하는지는 확인하지 않음
-        });
+
         
         // 프로젝트 로드
         if (onLoad) {
@@ -442,6 +418,13 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         } else {
           setProject(project);
         }
+        setLoadedProjectFile({
+          generation: getDocumentGeneration(),
+          name: baseFileName,
+          midiFileName: midiFileName,
+          jsonHandle: result.filePath,
+          midiHandle: midiPath, // MIDI 파일이 실제로 존재하는지는 확인하지 않음
+        });
       } catch (error) {
         console.error('Failed to load project:', error);
         alert('Failed to load project file');
@@ -642,10 +625,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         // 로드된 파일 정보 저장 (파일명만 저장)
         const baseFileName = file.name.replace(/\.json$/i, '');
         const midiFileName = project.midiFileName || `${baseFileName}.mid`;
-        setLoadedProjectFile({
-          name: baseFileName,
-          midiFileName: midiFileName,
-        });
+
         
         // 프로젝트 로드 (마이그레이션은 setProject 내부에서 자동 처리)
         if (onLoad) {
@@ -654,6 +634,11 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
           // 기본 동작: 프로젝트를 스토어에 로드
           setProject(project);
         }
+        setLoadedProjectFile({
+          generation: getDocumentGeneration(),
+          name: baseFileName,
+          midiFileName: midiFileName,
+        });
       } catch (error) {
         console.error('Failed to load project:', error);
         alert('Failed to load project file');

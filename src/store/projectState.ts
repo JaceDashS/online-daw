@@ -59,6 +59,9 @@ const initialProject: Project = {
 /**
  * 현재 프로젝트 상태
  */
+let documentGeneration = 0;
+export const getDocumentGeneration = () => documentGeneration;
+
 let currentProject: Project = { ...initialProject };
 
 // 초기 프로젝트 상태에 대해 인덱스 초기화
@@ -127,6 +130,7 @@ export const setProject = (project: Project, skipMigration = false): void => {
   // 인덱스 재구축 (프로젝트 로드 시)
   rebuildIndexes(currentProject);
   if (replaced) {
+    documentGeneration++;
     clearProjectNoteHistory();
     clearProjectPartHistory();
   }

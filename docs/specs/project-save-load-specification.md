@@ -389,3 +389,7 @@ function isValidProject(obj: unknown): obj is Project {
 SMF export clips note endpoints to their owning part before locator overlap filtering. JSON retains the original editable note lengths and signed offsets.
 When merging MIDI into an open song, the selected destination slots are reused and only missing tracks are appended. Absolute endpoints and controller positions are rescaled to the destination PPQN; its tempo map and existing instruments remain in effect. Opening as a new project preserves source timing.
 SMF export allocates channels across the project, not per track. Piano/bass/lead/pad emit programs 0/33/80/89 at tick zero before notes. Drums use MIDI channel 10; mixed imported lanes retain percussion routing. Conflicting melodic routes use spare channels without displacing a nonconflicting explicit route; if none remains the source channel is kept and a warning is logged. JSON channel data is never modified.
+
+## Desktop save destination
+
+A native destination belongs to the active document. Replacing the document invalidates its destination immediately, including pending dialog results. A MIDI merge retains it. Save As binds the JSON path after the write succeeds and binds an optional MIDI path after its own write succeeds.

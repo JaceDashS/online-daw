@@ -69,3 +69,7 @@
 ## Track Gate
 
 - Definition: A post-effect gain node that controls a track's audibility without changing its fader or stopping unrelated voices. Both the track meters and the master bus follow it.
+
+## Document generation
+
+A local identity for the currently installed document. Native quick-save destinations are valid only for the generation that acquired them.

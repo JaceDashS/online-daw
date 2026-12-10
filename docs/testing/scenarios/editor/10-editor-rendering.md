@@ -82,3 +82,9 @@
 - Input: Two overlapping Cs with another pitch between their array positions, or two coincident notes on different channels.
 - Steps: Merge the same-channel Cs, undo/redo; separately add and undo a different-channel unison.
 - Result: The unrelated note retains its original position and both merge endpoints survive. Undo removes only the inserted occurrence; mismatched history preconditions leave notes unchanged.
+
+## Saving a replacement document
+
+- Input: Document A has a native save destination.
+- Steps: Import MIDI B as a new document, then choose Save.
+- Result: Save As opens for B. Merging MIDI into A instead retains A’s destination.
