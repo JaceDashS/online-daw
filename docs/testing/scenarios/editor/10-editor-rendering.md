@@ -41,3 +41,8 @@
 - Input: The tempo-changing fixture above; the part starts between two quarter-note beats.
 - Steps: Quantize a note or CC64 range near relative time 1.2 seconds.
 - Result: The endpoint lands on the beat at 1.25 seconds in the editor ruler, piano roll and controller lane.
+## Arrangement clip thumbnails
+
+- Input: The note crossing a tempo change described above.
+- Steps: View it in the arrangement, then move/copy across the tempo boundary and trim the left side.
+- Result: At 100 px/s the original thumbnail starts at 12.5 px and spans 87.5 px. Ghosts use the drop position's tempo; left trim clips the note without moving its absolute onset.

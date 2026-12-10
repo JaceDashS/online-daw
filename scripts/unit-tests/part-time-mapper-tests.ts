@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createPartTimeMapper } from '../../src/domain/timing/partTimeMapper';
 import { ticksToSeconds } from '../../src/domain/timing/timingConversions';
+import { createClipThumbnail } from '../../src/components/EventDisplay/clipThumbnail';
 
 const tempo = [{ tick: 0, mpqn: 500000 }, { tick: 960, mpqn: 1000000 }];
 const map = createPartTimeMapper(tempo, [4, 4], 480, 720);
@@ -31,3 +32,17 @@ assert.equal(boundary.snapTick(410), 480, '6/8 uses eighth-note beat ticks');
 assert.equal(boundary.beatsThrough(480)[1].localTime, 0.5);
 assert.equal(uniform.snapTick(200), 360, 'grid is anchored to project zero, not the part start');
 console.log('PASS editor ruler, grid and snap share absolute beat ticks');
+
+const thumbnail = createClipThumbnail(map, 960, 0, 3);
+const geometry = thumbnail.note(120, 480)!;
+assert.equal(geometry.noteX * thumbnail.duration, 12.5);
+assert.equal(geometry.noteWidth * thumbnail.duration, 87.5);
+assert.equal(createClipThumbnail(map, 960, 3, 4).visible, false);
+assert.equal(createClipThumbnail(map, 960, 1.9, 2).note(120, 480), null);
+const moved = createClipThumbnail(createPartTimeMapper(tempo, [4, 4], 480, 1440), 960, 2, 4);
+assert.equal(moved.note(120, 480)?.noteX, 12.5);
+assert.equal(moved.note(120, 480)?.noteWidth, 50);
+const trimmed = createClipThumbnail(createPartTimeMapper(tempo, [4, 4], 480, 960), 720, 0, 3);
+assert.deepEqual(trimmed.note(120 - 240, 480), { noteX: 0, noteWidth: 50 });
+assert.equal(createClipThumbnail(map, 0, 0, 3).note(0, 1), null);
+console.log('PASS arrangement thumbnail and ghost geometry, trim and viewport culling');
