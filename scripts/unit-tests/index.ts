@@ -662,6 +662,34 @@ test('MIDI merge plans reuse slots, append only missing tracks and rescale absol
   assert.equal(source.midiParts[0].notes[0].durationTicks, 960);
 });
 
+test('MIDI lane numbers count created lanes, including named tracks, but not the conductor', () => {
+  const conductor = Uint8Array.from([0, 255, 81, 3, 7, 161, 32, 0, 255, 47, 0]);
+  const music = [0, 0x90, 60, 80, 96, 0x80, 60, 0, 0, 255, 47, 0];
+  const named = Uint8Array.from([0, 255, 3, 3, ...new TextEncoder().encode('Pad'), ...music]);
+  const bytes = makeSmfBinary({ format: 1, tracks: 4, timeDivision: 96,
+    trackData: [conductor, Uint8Array.from(music), named, Uint8Array.from(music)] });
+  const project = importMidiFileToProject(bytes);
+  assert.deepEqual(project.tracks.map(({ id, name }) => [id, name]), [
+    ['track-1', 'Track 1'], ['track-2', 'Pad'], ['track-3', 'Track 3'],
+  ]);
+  assert.deepEqual(project.midiParts.map(part => part.trackId), ['track-1', 'track-2', 'track-3']);
+});
+
+test('running-status ProgramChange stops at the track chunk boundary', () => {
+  for (const [tail, programs] of [
+    [[7, 35], [33, 35]], // Last byte in the chunk is the program payload.
+    [[7], [33]],         // Delta only: never borrow a byte from the next MTrk.
+  ] as const) {
+    const bytes = makeSmfBinary({ format: 1, tracks: 2, timeDivision: 96, trackData: [
+      Uint8Array.from([0, 0xc0, 33, ...tail]),
+      Uint8Array.from([0, 0x90, 60, 80, 96, 0x80, 60, 0, 0, 255, 47, 0]),
+    ] });
+    const smf = parseSmfFromBinary(bytes);
+    assert.deepEqual(smf.tracks[0].events.map(event => event.program), programs);
+    assert.equal(smf.tracks[1].events[0].type, 'NoteOn');
+  }
+});
+
 test('SMF track roles preserve channels and use the program sounding at each note', () => {
   for (const [channel, program, expected] of [[9, 33, 'drum'], [0, 35, 'bass'], [1, 83, 'lead'], [2, 94, 'pad'], [1, 23, 'piano']] as const) {
     const music = [0, 0xc0 + channel, 0, 4, program, 3, 0x90 + channel, 60, 80, 96, 0x80 + channel, 60, 0, 0, 255, 47, 0];

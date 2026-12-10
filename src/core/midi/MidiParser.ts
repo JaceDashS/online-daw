@@ -354,6 +354,12 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
         const channel = running & 0x0F;
         const dataLen = getChannelDataLength(eventType);
         if (dataLen === 0) break;
+        if (eventType === 0xC) {
+          if (offset >= trackEnd) break;
+          events.push({ type: 'ProgramChange', channel, program: data[offset++], deltaTime: pendingDelta });
+          pendingDelta = 0;
+          continue;
+        }
         if (offset + (dataLen - 1) >= trackEnd) break;
         
         if (eventType === 0x9) {
@@ -409,10 +415,6 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
           });
           pendingDelta = 0;
         } else {
-          if (eventType === 0xC) {
-            events.push({ type: 'ProgramChange', channel, program: data[offset], deltaTime: pendingDelta });
-            pendingDelta = 0;
-          }
           offset += dataLen;
         }
       } else {
@@ -780,12 +782,13 @@ export function importSmfToProject(smfFile: SmfFile): Project {
     if (smfFile.header.format === 1 && i === 0 && !smfTrack.hasChannelData &&
         smfTrack.events.every(e => e.type === 'Meta') &&
         smfTrack.events.some(e => e.metaType === 'SetTempo' || e.metaType === 'TimeSignature')) continue;
-    const trackId = `track-${i + 1}`;
+    const laneNumber = tracks.length + 1;
+    const trackId = `track-${laneNumber}`;
     
     // 트랙 생성
     const track: Track = {
       id: trackId,
-      name: smfTrack.name || `Track ${i + 1}`,
+      name: smfTrack.name || `Track ${laneNumber}`,
       instrument: inferTrackInstrument(smfTrack.events),
       volume: 100 / 120,
       pan: 0.0,
