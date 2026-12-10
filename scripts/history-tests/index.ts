@@ -10,6 +10,8 @@
  * - npx tsx scripts/history-tests/index.ts
  */
 
+import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
+import { exportProjectToMidiFile } from '../../src/core/midi/MidiExporter';
 import assert from 'node:assert/strict';
 
 import type { MidiNote, MidiPart, Project, Track } from '../../src/types/project';
@@ -256,6 +258,28 @@ test('splitPart undo/redo keeps original notes', () => {
   assert.equal(findMidiPart('part-split'), undefined);
   assert.ok(findMidiPart(firstPartId));
   assert.ok(findMidiPart(secondPartId));
+});
+
+test('merging trimmed clips preserves playback, exported bytes and hidden undo data', () => {
+  resetState();
+  const note = (pitch: number, startTick: number, durationTicks: number) =>
+    ({ note: pitch, velocity: 80, channel: 2, releaseVelocity: 20, startTick, durationTicks });
+  const parts = [
+    { id: 'a', trackId: 'track-1', startTick: 20, durationTicks: 100,
+      notes: [note(60, -20, 40), note(61, 80, 50), note(62, 101, 30)] },
+    { id: 'b', trackId: 'track-1', startTick: 200, durationTicks: 100, notes: [note(65, 0, 20)] },
+  ];
+  for (const part of parts) addMidiPart(part, true);
+  const audible = () => buildPlaybackEvents(getProject()).map(e => [e.note.note, e.startTime, e.duration]);
+  const before = audible();
+  const midi = exportProjectToMidiFile(getProject());
+  assert.ok(mergeMidiParts(['b', 'a']));
+  assert.deepEqual(audible(), before);
+  assert.deepEqual(exportProjectToMidiFile(getProject()), midi);
+  undoMidiPartLevel();
+  assert.deepEqual(findMidiPart('a')?.notes, parts[0].notes);
+  redoMidiPartLevel();
+  assert.deepEqual(exportProjectToMidiFile(getProject()), midi);
 });
 
 test('mergeParts undo/redo restores originals and keeps notes', () => {

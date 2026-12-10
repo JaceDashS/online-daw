@@ -94,3 +94,9 @@
 - Input: A JSON project containing a Unicode name and a sibling MIDI filename.
 - Steps: Open the project in its original directory, then save.
 - Result: The name survives decoding and the companion resolves inside that directory on Windows and POSIX.
+
+## Merging trimmed clips
+
+- Input: Two disjoint clips with notes crossing both trim edges and one wholly hidden note.
+- Steps: Merge the clips, export MIDI, undo and redo.
+- Result: Playback and exported note events stay identical. Undo restores hidden source data.

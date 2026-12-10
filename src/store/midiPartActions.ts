@@ -5,6 +5,7 @@
  * Phase 4 리팩토링의 일부로 projectStore.ts에서 분리되었습니다.
  */
 
+import { clipNoteTicks } from '../domain/timing/clipNoteTicks';
 import type { MidiPart, MidiNote, MidiControlChange } from '../types/project';
 import { getProject, addMidiPartToProject, removeMidiPartFromProject, removeMultipleMidiPartsFromProject, findMidiPartById, updateMidiPartInIndex } from './projectState';
 import { notifyProjectChange, notifyMidiPartChange } from './projectEvents';
@@ -583,9 +584,8 @@ export const mergeMidiParts = (partIds: string[]): { mergedPartId: string } | nu
   }
 
   // 선택된 파트들 가져오기 (인덱스 사용)
-  const selectedParts = partIds
-    .map(id => findMidiPartById(id))
-    .filter((part): part is MidiPart => part !== undefined);
+  const selectedIds = new Set(partIds);
+  const selectedParts = getProject().midiParts.filter(part => selectedIds.has(part.id));
 
   if (selectedParts.length < 2) {
     return null; // 유효한 파트가 2개 미만
@@ -620,31 +620,26 @@ export const mergeMidiParts = (partIds: string[]): { mergedPartId: string } | nu
   const mergedDurationTicks = mergedEndTick - mergedStartTick;
   
   // 기준 파트는 가장 왼쪽 파트 (노트 위치 변환 기준)
-  selectedParts.sort((a, b) => a.startTick - b.startTick);
-  const basePart = selectedParts[0];
+
 
   // 모든 선택된 파트의 노트를 수집 (기준 파트 기준 상대 위치로 변환)
   const mergedNotes: MidiNote[] = [];
   for (const part of selectedParts) {
     // 각 파트의 노트는 파트 내부의 상대 위치로 저장되어 있음
     // 기준 파트 기준으로 상대 위치 변환 필요
-    const partOffsetTicks = part.startTick - basePart.startTick; // 기준 파트 대비 오프셋
+    const partOffsetTicks = part.startTick - mergedStartTick; // 기준 파트 대비 오프셋
     
     for (const note of part.notes) {
       const noteWithTicks = ensureNoteHasTicks(note);
-      // 노트의 상대 위치를 기준 파트 기준 상대 위치로 변환
-      const mergedNoteBase: MidiNote = {
-        ...noteWithTicks,
-        startTick: noteWithTicks.startTick + partOffsetTicks, // 기준 파트 기준 상대 위치
-      };
-      mergedNotes.push(ensureNoteHasTicks(mergedNoteBase));
+      const audible = clipNoteTicks(noteWithTicks.startTick, noteWithTicks.durationTicks, part.durationTicks);
+      if (audible) mergedNotes.push({ ...noteWithTicks, ...audible, startTick: partOffsetTicks + audible.startTick });
     }
   }
 
   // 새로운 병합된 파트 생성 (undo/redo 히스토리를 별도로 관리하기 위해)
   const mergedControlChanges: MidiControlChange[] = [];
   for (const part of selectedParts) {
-    const partOffsetTicks = part.startTick - basePart.startTick;
+    const partOffsetTicks = part.startTick - mergedStartTick;
     if (part.controlChanges) {
       for (const cc of part.controlChanges) {
         mergedControlChanges.push({
