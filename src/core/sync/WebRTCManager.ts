@@ -5,6 +5,9 @@
  * 호스트와 게스트 모두에서 사용됩니다.
  */
 
+import { encodeTransfer, FrameReceiver } from './messageFrames';
+import { generateUUID } from './utils/uuid';
+import { showWarning } from '../../utils/toastStore';
 import { getIceServers } from './config/iceServers';
 import type { SignalingMessage } from './SignalingClient';
 import type { P2PMessage, PeerInfo, ConnectionState } from './types/p2p';
@@ -33,6 +36,11 @@ export class WebRTCManager {
   private pendingIceCandidates: Map<string, RTCIceCandidateInit[]> = new Map();
   private pendingMessages: Map<string, P2PMessage[]> = new Map();
   
+  private receivers = new Map<string, FrameReceiver>();
+  private versions = new Map<string, number>();
+  private outboundFrames = new Map<string, { frames: string[]; next: number }>();
+  private awaitingSnapshot = new Set<string>();
+
   // シグナリング
   private signalingCallback?: (message: OutboundSignalingMessage) => void;
 
@@ -70,6 +78,7 @@ export class WebRTCManager {
       state: 'connecting',
       connection: peerConnection
     };
+    this.awaitingSnapshot.add(guestId);
     this.guestConnections.set(guestId, peerInfo);
 
     // 게스트가 생성한 DataChannel을 수신합니다.
@@ -268,6 +277,8 @@ export class WebRTCManager {
       throw new Error('Only host can remove guests');
     }
 
+    this.clearTransfer(guestId);
+    this.pendingMessages.delete(guestId);
     const peerInfo = this.guestConnections.get(guestId);
     if (peerInfo) {
       if (peerInfo.dataChannel) {
@@ -290,6 +301,8 @@ export class WebRTCManager {
     }
 
     const peerInfo = this.guestConnections.get(guestId);
+    if (this.awaitingSnapshot.has(guestId) && message.type === 'change') return;
+    if (message.type === 'initial-state') this.awaitingSnapshot.delete(guestId);
     this.queueMessage(guestId, message);
     if (peerInfo?.dataChannel) this.flushPendingMessages(guestId, peerInfo.dataChannel);
   }
@@ -377,7 +390,11 @@ export class WebRTCManager {
    * 모든 WebRTC 연결을 종료합니다.
    */
   disconnect(): void {
+    for (const peerId of this.receivers.keys()) this.clearTransfer(peerId);
     this.pendingMessages.clear();
+    this.outboundFrames.clear();
+    this.versions.clear();
+    this.awaitingSnapshot.clear();
 
     if (this.isHost) {
       // 모든 게스트 연결 종료
@@ -406,11 +423,35 @@ export class WebRTCManager {
   /**
    * DataChannel을 설정합니다.
    */
+  private clearTransfer(peerId: string) {
+    this.receivers.get(peerId)?.clear();
+    this.receivers.delete(peerId);
+    this.versions.delete(peerId);
+    this.outboundFrames.delete(peerId);
+    this.awaitingSnapshot.delete(peerId);
+  }
+
   private setupDataChannel(dataChannel: RTCDataChannel, peerId: string): void {
     if (!this.isHost && peerId !== 'host' && this.pendingMessages.has('host')) {
       this.pendingMessages.set(peerId, [...this.pendingMessages.get('host')!, ...(this.pendingMessages.get(peerId) ?? [])]);
       this.pendingMessages.delete('host');
     }
+    this.receivers.get(peerId)?.clear();
+    let recovering = false;
+    const receiver = new FrameReceiver(() => {
+      if (recovering) return;
+      recovering = true;
+      showWarning('Collaboration transfer interrupted. Restoring the project from the host.');
+      if (this.isHost) {
+        this.messageCallbacks.forEach(cb => cb({ id: generateUUID(), type: 'state-request',
+          protocolVersion: 3, from: peerId, timestamp: Date.now() }));
+        recovering = false;
+      } else {
+        this.sendToHost({ type: 'state-request', id: generateUUID(), protocolVersion: 3,
+          from: this.clientId, timestamp: Date.now() });
+      }
+    });
+    this.receivers.set(peerId, receiver);
     dataChannel.bufferedAmountLowThreshold = 64 * 1024;
     dataChannel.onbufferedamountlow = () => this.flushPendingMessages(peerId, dataChannel);
     dataChannel.onopen = () => {
@@ -431,6 +472,10 @@ export class WebRTCManager {
     };
 
     dataChannel.onclose = () => {
+      receiver.clear();
+      if (this.receivers.get(peerId) !== receiver) return;
+      this.clearTransfer(peerId);
+      if (this.isHost) this.awaitingSnapshot.add(peerId);
       
       // DataChannel이 닫히면 연결 상태를 disconnected로 갱신합니다.
       const peerInfo = this.isHost 
@@ -452,7 +497,17 @@ export class WebRTCManager {
 
     dataChannel.onmessage = (event) => {
       try {
-        const message: P2PMessage = JSON.parse(event.data);
+        const message = receiver.receive(event.data);
+        if (!message) return;
+        if (message.type === 'state-request' || message.type === 'initial-state') {
+          this.versions.set(peerId, message.protocolVersion ?? 1);
+        }
+        if (message.type === 'initial-state') recovering = false;
+        if (recovering && message.type === 'change') return;
+        if (message.type === 'error') {
+          showWarning('Collaboration transfer failed. Update both peers and reconnect.');
+          return;
+        }
 
         this.messageCallbacks.forEach(cb => cb(message));
       } catch (error) {
@@ -502,14 +557,33 @@ export class WebRTCManager {
       const message = pending[processed];
       let payload: string | undefined;
       try {
-        payload = JSON.stringify(message);
-        dataChannel.send(payload);
+        let batch = this.outboundFrames.get(peerId);
+        if (!batch) {
+          const connection = this.isHost ? this.guestConnections.get(peerId)?.connection : this.hostConnection?.connection;
+          try {
+            batch = { frames: encodeTransfer(message, connection?.sctp?.maxMessageSize,
+              (this.versions.get(peerId) ?? 1) >= 3), next: 0 };
+          } catch (error) {
+            showWarning(error instanceof Error ? error.message : 'Collaboration transfer failed.');
+            if (message.type === 'initial-state') this.awaitingSnapshot.add(peerId);
+            dataChannel.send(JSON.stringify({ type: 'error', from: this.clientId, id: generateUUID(), timestamp: Date.now() }));
+            throw error;
+          }
+          this.outboundFrames.set(peerId, batch);
+        }
+        while (batch.next < batch.frames.length && dataChannel.bufferedAmount <= 256 * 1024) {
+          payload = batch.frames[batch.next];
+          dataChannel.send(payload);
+          batch.next++;
+        }
+        if (batch.next < batch.frames.length) break;
       } catch (error) {
         if (dataChannel.readyState !== 'open') break; // Retry this message after reconnect.
         console.error(`[WebRTCManager] Dropping unsendable message to ${peerId}:`, {
           type: message.type, bytes: payload === undefined ? null : new TextEncoder().encode(payload).byteLength,
         }, error);
       }
+      this.outboundFrames.delete(peerId);
       processed++;
     }
     pending.splice(0, processed);

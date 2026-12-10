@@ -13,6 +13,7 @@ import { mergeNotes, splitNote, undoMidiPart, redoMidiPart } from '../../src/sto
 import { SyncManager } from '../../src/core/sync/SyncManager';
 import { playbackController } from '../../src/core/audio/PlaybackController';
 import { CollaborationManager } from '../../src/core/sync/CollaborationManager';
+import { encodeTransfer, FrameReceiver } from '../../src/core/sync/messageFrames';
 import { WebRTCManager } from '../../src/core/sync/WebRTCManager';
 import type { ChangeMessage, P2PMessage, RemoteChange } from '../../src/core/sync/types/p2p';
 import { getProject, setProject } from '../../src/store/projectState';
@@ -486,6 +487,56 @@ test('CollaborationManager: distinct message IDs survive timestamp collisions', 
   dispatchP2PMessage({ ...baseMessage, id: 'message-1' });
 
   assert.deepEqual(receivedMessages.map((message) => message.id), ['message-1', 'message-2']);
+});
+
+test('negotiated frames transfer a large Unicode score under a hard byte limit', () => {
+  const state = createTestProject();
+  state.tracks[0].name = '곡🎵'.repeat(2000);
+  state.midiParts[0].notes = Array.from({ length: 10000 }, (_, startTick) =>
+    ({ note: 60, velocity: 80, startTick, durationTicks: 4 }));
+  const message: P2PMessage = { protocolVersion: 3, id: 'snapshot', type: 'initial-state', from: 'host',
+    timestamp: 1, data: { projectState: state, isInitial: true } };
+  const frames = encodeTransfer(message, 4096, true);
+  const failures: string[] = [];
+  const receiver = new FrameReceiver(() => failures.push('retry'));
+  assert.ok(frames.length > 1 && frames.every(f => Buffer.byteLength(f) <= 4096));
+  assert.deepEqual(frames.map(f => receiver.receive(f)).filter(Boolean), [message]);
+  assert.equal(receiver.receive(frames[0]), undefined);
+  assert.equal(receiver.receive(frames[2]), undefined);
+  assert.deepEqual(failures, ['retry']);
+  assert.throws(() => encodeTransfer(message, 4096, false), /Update required/);
+  assert.deepEqual(frames.map(f => receiver.receive(f)).filter(Boolean), [message]);
+  receiver.clear();
+});
+
+test('backpressure keeps snapshot frames before a queued delta and installs once', () => {
+  const manager = new WebRTCManager('host', true, { iceServers: [] });
+  const receiver = new FrameReceiver(() => assert.fail('unexpected incomplete transfer'));
+  const delivered: string[] = [];
+  const channel = {
+    readyState: 'open', bufferedAmount: 0, close() {},
+    onbufferedamountlow: () => {}, onmessage: (_event: { data: string }) => {},
+    send(payload: string) {
+      assert.ok(Buffer.byteLength(payload) <= 1000);
+      const message = receiver.receive(payload);
+      if (message) delivered.push(message.id);
+      this.bufferedAmount += 300000;
+    },
+  };
+  const transport = manager as unknown as {
+    guestConnections: Map<string, unknown>; setupDataChannel(channel: unknown, id: string): void;
+  };
+  transport.guestConnections.set('guest', { dataChannel: channel, connection: { sctp: { maxMessageSize: 1000 }, close() {} } });
+  transport.setupDataChannel(channel, 'guest');
+  channel.onmessage({ data: JSON.stringify({ id: 'request', type: 'state-request', protocolVersion: 3, from: 'guest' }) });
+  manager.sendToGuest('guest', { id: 'large', type: 'initial-state', from: 'host', timestamp: 1, data: '곡🎵'.repeat(2000) });
+  manager.sendToGuest('guest', { id: 'edit', type: 'change', from: 'host', timestamp: 2 });
+  for (let i = 0; i < 100 && delivered.length < 2; i++) {
+    channel.bufferedAmount = 0;
+    channel.onbufferedamountlow();
+  }
+  assert.deepEqual(delivered, ['large', 'edit']);
+  manager.disconnect();
 });
 
 test('WebRTCManager: an oversized message cannot block later edits on an open channel', () => {

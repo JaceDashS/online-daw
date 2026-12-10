@@ -77,3 +77,7 @@ A local identity for the currently installed document. Native quick-save destina
 ## Note patch
 
 An ordered batch of checked note-array splices representing one compound edit or history action.
+
+## Sync frame
+
+One ordered transport message carrying a byte slice of a logical collaboration message. Receivers dispatch the logical message after complete reassembly.

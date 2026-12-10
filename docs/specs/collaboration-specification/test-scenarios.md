@@ -39,3 +39,9 @@
 - Input: Host and guest share a clip with one note.
 - Steps: Split, merge, undo and redo, then replay a patch against a stale note.
 - Result: Four edits converge without echo. A stale patch leaves the clip intact and requests authoritative repair.
+
+## Framed snapshot
+
+- Input: A 10,000-note score with a Unicode track name and a 4 KiB channel.
+- Steps: Transfer the score, then repeat with a missing middle frame.
+- Result: Complete transfer installs identical data once. A broken transfer triggers recovery without publishing a partial score.

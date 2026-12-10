@@ -61,6 +61,7 @@ export class SyncManager {
   private messageHistory: Set<string> = new Set(); // 중복 메시지 방지
   private maxHistorySize: number = 1000;
   private suppressOutgoing: boolean = false;
+  private awaitingBaseline = false;
   private legacyPeers = new Set<string>();
   private waitingParts = new Map<string, MidiPart[]>();
   private removedTracks = new Set<string>();
@@ -238,6 +239,10 @@ export class SyncManager {
       throw new Error('Host cannot send change to host');
     }
 
+    if (this.awaitingBaseline) {
+      showWarning('Waiting for the host project. This edit could not be shared.');
+      return;
+    }
     this.deliverLocalChange(change, value => this.sendChangeToHostMessage(value));
   }
 
@@ -299,6 +304,7 @@ export class SyncManager {
       throw new Error('Host cannot request initial state');
     }
 
+    this.awaitingBaseline = true;
     const requestMessage: P2PMessage = {
       protocolVersion: PROTOCOL_VERSION,
       id: generateUUID(),
@@ -357,6 +363,7 @@ export class SyncManager {
       const initialStateMessage = message as InitialStateMessage;
       if (!this.isHost) {
         this.applyProjectState(initialStateMessage.data.projectState);
+        this.awaitingBaseline = false;
       }
     } else if (message.type === 'state-request') {
       if (this.isHost) {
@@ -364,6 +371,7 @@ export class SyncManager {
       }
     } else if (message.type === 'change') {
       // 변경사항 수신
+      if (!this.isHost && this.awaitingBaseline) return;
       const changeMessage = message as ChangeMessage;
       const change = changeMessage.data.change;
 

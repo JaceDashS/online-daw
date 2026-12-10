@@ -144,3 +144,7 @@ Sync envelopes advertise `protocolVersion: 2`; an absent version denotes v1. `tr
 ### Compound notes in protocol version 3
 
 Split, merge and note history emit one ordered splice batch. Each splice describes its base length, neighboring notes, index, removed notes and inserted notes. Receivers verify each intermediate state on a scratch copy before publishing. A rejected batch is never relayed. The guest requests a scoped part repair or the host sends it to the optimistic origin. Older peers receive a capability warning.
+
+### Framed transfer and bootstrap
+
+The guest advertises its protocol in a state request on each connection. The host replies once per request and places the snapshot before subsequent changes. Version 3 can split UTF-8 JSON bytes into ordered base64 frames sized for the negotiated SCTP maximum including headers. An absent or zero maximum uses 64 KiB. Reassembly allows one transfer per channel, up to 64 MiB and 65,536 frames, with a 30-second timeout. The receiver requests a fresh baseline if assembly fails. Oversized legacy transfers produce an update notice.
