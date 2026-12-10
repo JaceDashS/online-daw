@@ -29,7 +29,7 @@ import {
 } from '../domain/timing/timingUtils';
 import { addMidiPart, removeMidiPart, updateMidiPart, updateMultipleMidiParts, trimMidiPartStart } from './midiPartActions';
 import { getProject } from './projectState';
-import { notifyProjectChange } from './projectEvents';
+import { notifyProjectChange, notifyMidiNoteChange } from './projectEvents';
 
 
 
@@ -285,7 +285,8 @@ function replayPartNotes(partId: string, undo: boolean): void {
   replay(partId, (action: MidiPartHistoryAction) => {
     const next = replayNotes(part.notes, action, undo);
     if (!next) return false;
-    part.notes = next;
+    part.notes = next.notes;
+    notifyMidiNoteChange({ type: 'patch', partId, splices: next.splices });
     notifyProjectChange({ type: 'midiPart', partId });
     return true;
   });

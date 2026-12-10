@@ -6,13 +6,44 @@ export function sameNote(a: MidiNote | undefined, b: MidiNote): boolean {
     a.velocity === b.velocity && a.channel === b.channel && a.releaseVelocity === b.releaseVelocity;
 }
 
+export interface NoteSplice {
+  index: number;
+  length: number;
+  left?: MidiNote;
+  right?: MidiNote;
+  removed: MidiNote[];
+  inserted: MidiNote[];
+}
+
+function sameBoundary(actual: MidiNote | undefined, expected: MidiNote | undefined) {
+  return expected === undefined ? actual === undefined : sameNote(actual, expected);
+}
+
+export function applyNotePatch(notes: MidiNote[], splices: NoteSplice[]): MidiNote[] | null {
+  if (!Array.isArray(splices) || !splices.length) return null;
+  let result = notes.slice();
+  for (const splice of splices) {
+    if (!splice || !Array.isArray(splice.removed) || !Array.isArray(splice.inserted)) return null;
+    const { index, length, left, right, removed, inserted } = splice;
+    if (length !== result.length || !Number.isInteger(index) || index < 0 || index + removed.length > length ||
+      !sameBoundary(result[index - 1], left) || !sameBoundary(result[index + removed.length], right) ||
+      !removed.every((note, i) => note && sameNote(result[index + i], note)) ||
+      !inserted.every(note => note && [note.note, note.velocity, note.startTick, note.durationTicks].every(Number.isFinite))) return null;
+    result = result.slice(0, index).concat(inserted, result.slice(index + removed.length));
+  }
+  return result;
+}
+
 /** Build the result off-store: a stale precondition cannot partially replay a compound edit. */
-export function replayNotes(notes: MidiNote[], action: MidiPartHistoryAction, undo: boolean): MidiNote[] | null {
-  const result = notes.slice();
+export function replayNotes(notes: MidiNote[], action: MidiPartHistoryAction, undo: boolean): { notes: MidiNote[]; splices: NoteSplice[] } | null {
+  let result = notes.slice();
+  const splices: NoteSplice[] = [];
   function replace(index: number, before: MidiNote[], after: MidiNote[]) {
     if (!Number.isInteger(index) || index < 0 || index > result.length ||
         !before.every((note, i) => sameNote(result[index + i], note))) return false;
-    result.splice(index, before.length, ...after.map(note => ({ ...note })));
+    splices.push(structuredClone({ index, length: result.length, left: result[index - 1],
+      right: result[index + before.length], removed: before, inserted: after }));
+    result = result.slice(0, index).concat(after.map(note => ({ ...note })), result.slice(index + before.length));
     return true;
   }
   switch (action.type) {
@@ -67,5 +98,5 @@ export function replayNotes(notes: MidiNote[], action: MidiPartHistoryAction, un
       break;
     }
   }
-  return result;
+  return { notes: result, splices };
 }

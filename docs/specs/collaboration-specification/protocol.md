@@ -140,3 +140,7 @@ Received mixer deltas emit only the corresponding track/master property notifica
 ### Live track changes (protocol version 2)
 
 Sync envelopes advertise `protocolVersion: 2`; an absent version denotes v1. `track-add` carries shared ID, name, instrument, fader, pan and effects; `track-remove` identifies the track. `channel-name` and `channel-instrument` carry string values. Mute, solo, solo-derived flags and master volume are local even on snapshot install. The host acknowledges structural changes with canonical `trackOrder`; accepted peer additions may exceed the local ten-track creation limit after simultaneous edits. New clients warn on legacy peers and ignore unknown future change types with a warning; already deployed v1 clients do not implement live track changes.
+
+### Compound notes in protocol version 3
+
+Split, merge and note history emit one ordered splice batch. Each splice describes its base length, neighboring notes, index, removed notes and inserted notes. Receivers verify each intermediate state on a scratch copy before publishing. A rejected batch is never relayed. The guest requests a scoped part repair or the host sends it to the optimistic origin. Older peers receive a capability warning.

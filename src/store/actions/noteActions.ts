@@ -9,7 +9,8 @@ import type { MidiNote, MidiPart } from '../../types/project';
 import { NOTE_MERGE_CONSTANTS } from '../../constants/ui';
 import { getProject, findMidiPartById } from '../projectState';
 import { notifyProjectChange, notifyMidiNoteChange } from '../projectEvents';
-import { addHistoryEntry } from '../history/noteHistory';
+import { replayNotes } from '../history/replayNotes';
+import { addHistoryEntry, type MidiPartHistoryAction } from '../history/noteHistory';
 import {
   getTimeSignature,
   measureToTicksPure
@@ -349,23 +350,20 @@ export const splitNote = (partId: string, noteIndex: number, splitMeasurePositio
   }
   
   // 히스토리에 추가 (하나의 액션으로)
-  addHistoryEntry(partId, {
+  const action: MidiPartHistoryAction = {
     type: 'splitNote',
     noteIndex,
     originalNote: { ...note },
     firstNote: { ...firstNote },
     secondNote: { ...secondNote },
     partId
-  });
-  
-  // 노트를 첫 번째 노트로 교체
-  part.notes[noteIndex] = firstNote;
-  
-  // 두 번째 노트 추가 (첫 번째 노트 바로 다음에)
-  part.notes.splice(noteIndex + 1, 0, secondNote);
-  
-  notifyProjectChange({ type: 'midiPart' as const, partId });
-  
+  };
+  const next = replayNotes(part.notes, action, false);
+  if (!next) return null;
+  addHistoryEntry(partId, action);
+  part.notes = next.notes;
+  notifyMidiNoteChange({ type: 'patch', partId, splices: next.splices });
+  notifyProjectChange({ type: 'midiPart', partId });
   return { firstNoteIndex: noteIndex, secondNoteIndex: noteIndex + 1 };
 };
 
@@ -455,26 +453,20 @@ export const mergeNotes = (partId: string, noteIndices: number[]): { mergedNoteI
   // 히스토리에 추가 (하나의 액션으로)
   const originalNotes = notesToMerge.map(({ index, note }) => ({ index, note: { ...note } }));
   
-  addHistoryEntry(partId, {
+  const action: MidiPartHistoryAction = {
     type: 'mergeNotes',
     noteIndices: validIndices,
     originalNotes,
     mergedNote: { ...mergedNote },
     partId
-  });
-  
-  // 첫 번째 노트를 병합된 노트로 교체
-  const firstIndexInArray = validIndices[0];
-  part.notes[firstIndexInArray] = mergedNote;
-  
-  // 나머지 노트들 삭제 (역순으로 삭제하여 인덱스 문제 방지)
-  for (let i = validIndices.length - 1; i >= 1; i--) {
-    part.notes.splice(validIndices[i], 1);
-  }
-  
-  notifyProjectChange({ type: 'midiPart' as const, partId });
-  
-  return { mergedNoteIndex: firstIndexInArray };
+  };
+  const next = replayNotes(part.notes, action, false);
+  if (!next) return null;
+  addHistoryEntry(partId, action);
+  part.notes = next.notes;
+  notifyMidiNoteChange({ type: 'patch', partId, splices: next.splices });
+  notifyProjectChange({ type: 'midiPart', partId });
+  return { mergedNoteIndex: validIndices[0] };
 };
 
 /**

@@ -4,6 +4,8 @@
  * 호스트와 게스트 모두에서 사용됩니다.
  */
 
+import { applyNotePatch, type NoteSplice } from '../../store/history/replayNotes';
+import { showWarning } from '../../utils/toastStore';
 import { CollaborationManager } from './CollaborationManager';
 import { ConflictResolver } from './ConflictResolver';
 import { addTrack, removeTrack, updateTrack } from '../../store/actions/trackActions';
@@ -24,7 +26,7 @@ import { addNoteToMidiPart, updateNoteInMidiPart, removeNoteFromMidiPart, addMul
 
 type SerializableValue = string | number | boolean | null | SerializableValue[] | { [key: string]: SerializableValue };
 type SerializableRecord = { [key: string]: SerializableValue };
-const PROTOCOL_VERSION = 2;
+const PROTOCOL_VERSION = 3;
 function sharedTrack({ id, name, instrument, volume, pan, effects }: Track) {
   return { id, name, instrument, volume, pan, effects: structuredClone(effects) };
 }
@@ -314,6 +316,7 @@ export class SyncManager {
   private handleP2PMessage(message: P2PMessage): void {
     if (['initial-state', 'state-request', 'change'].includes(message.type) && (message.protocolVersion ?? 1) < PROTOCOL_VERSION && !this.legacyPeers.has(message.from)) {
       this.legacyPeers.add(message.from);
+      showWarning('Update older collaborators to synchronize compound note edits.');
       console.warn('[SyncManager] Peer uses an older sync protocol; live track changes may require an upgrade.');
     }
     // 중복 메시지 방지
@@ -332,6 +335,23 @@ export class SyncManager {
     }
     this.messageHistory.add(messageId);
 
+    if (message.type === 'part-repair-request' && this.isHost && typeof message.data === 'string') {
+      this.sendPartRepair(message.from, message.data);
+      return;
+    }
+    if (message.type === 'part-repair' && !this.isHost) {
+      const { partId, part } = message.data as { partId: string; part: MidiPart | null };
+      this.suppressOutgoing = true;
+      try {
+        if (!part) removeMidiPart(partId, true);
+        else if (part.id === partId) {
+          if (findMidiPart(partId)) updateMidiPart(partId, { notes: part.notes }, true);
+          else addMidiPart(part, true);
+        }
+      } finally { this.suppressOutgoing = false; }
+      showWarning('Conflicting note edits were restored from the host for this clip.');
+      return;
+    }
     if (message.type === 'initial-state') {
       // 게스트: 초기 상태 수신
       const initialStateMessage = message as InitialStateMessage;
@@ -347,6 +367,25 @@ export class SyncManager {
       const changeMessage = message as ChangeMessage;
       const change = changeMessage.data.change;
 
+      if (change.type === 'midi-note' && (change.value as { action: string }).action === 'patch') {
+        if (!change.partId) return;
+        const part = findMidiPart(change.partId);
+        const notes = part && applyNotePatch(part.notes, (change.value as { splices: NoteSplice[] }).splices);
+        if (!notes || !part) {
+          if (this.isHost) this.sendPartRepair(message.from, change.partId);
+          else this.collaborationManager.sendToHost(this.repairMessage('part-repair-request', change.partId));
+          return;
+        }
+        part.notes = notes;
+        notifyProjectChange({ type: 'midiPart', partId: change.partId });
+        this.changeCallbacks.forEach(cb => cb(change));
+        if (this.isHost) {
+          const outgoing = this.legacyPeers.size
+            ? { ...changeMessage, data: { change: this.notesReplacement(change.partId) } } : changeMessage;
+          this.collaborationManager.broadcastToOthers(message.from, outgoing);
+        }
+        return;
+      }
       if (this.isHost) {
         // 호스트: 게스트로부터 변경사항 수신
         // 충돌 감지 및 해결
@@ -875,10 +914,33 @@ export class SyncManager {
   /**
    * 미디 노트 변경 이벤트를 RemoteChange로 변환
    */
+  private repairMessage(type: 'part-repair' | 'part-repair-request', data: unknown): P2PMessage {
+    return { id: generateUUID(), protocolVersion: PROTOCOL_VERSION, type, from: this.clientId, timestamp: Date.now(), data };
+  }
+
+  private sendPartRepair(peer: string, partId: string): void {
+    this.collaborationManager.sendToGuest(peer, this.repairMessage('part-repair', { partId, part: findMidiPart(partId) ?? null }));
+  }
+
+  private notesReplacement(partId: string): RemoteChange {
+    return { type: 'midi-part', partId, timestamp: Date.now(), clientId: this.clientId,
+      value: { action: 'update', changes: { notes: structuredClone(findMidiPart(partId)?.notes ?? []) } } };
+  }
+
   private midiNoteChangeToRemoteChange(event: MidiNoteChangeEvent): RemoteChange | null {
     const timestamp = Date.now();
 
     switch (event.type) {
+      case 'patch':
+        if (this.legacyPeers.size) {
+          if (this.isHost) return this.notesReplacement(event.partId);
+          showWarning('Update the host to share this edit. Restoring the session baseline.');
+          this.requestInitialState();
+          return null;
+        }
+        return { type: 'midi-note', partId: event.partId, value: { action: 'patch', splices: event.splices },
+          timestamp, clientId: this.clientId };
+
       case 'add':
         return {
           type: 'midi-note',

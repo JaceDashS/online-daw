@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import { mock as clock } from 'node:test';
 
+import { mergeNotes, splitNote, undoMidiPart, redoMidiPart } from '../../src/store/projectStore';
 import { SyncManager } from '../../src/core/sync/SyncManager';
 import { playbackController } from '../../src/core/audio/PlaybackController';
 import { CollaborationManager } from '../../src/core/sync/CollaborationManager';
@@ -133,6 +134,34 @@ function test(name: string, fn: TestFn): void {
 
 console.log('Sync module verification tests\n');
 console.log('='.repeat(60));
+
+test('compound actions synchronize once and stale patches repair only their part', () => {
+  const baseline = createTestProject();
+  setProject(structuredClone(baseline), true);
+  const host = createMockCollaborationManager({ clientId: 'host', isHost: true });
+  const sender = new SyncManager(host.manager);
+  splitNote('part-1', 0, 0.125);
+  mergeNotes('part-1', [0, 1]);
+  undoMidiPart('part-1');
+  redoMidiPart('part-1');
+  const expected = structuredClone(getProject().midiParts[0].notes);
+  sender.disconnect();
+  assert.equal(host.broadcasts.length, 4);
+  setProject(structuredClone(baseline), true);
+  const guest = createMockCollaborationManager({ clientId: 'guest', isHost: false });
+  const receiver = new SyncManager(guest.manager);
+  for (const patch of host.broadcasts) {
+    guest.p2pCallbacks[0](patch);
+    guest.p2pCallbacks[0](patch);
+  }
+  assert.deepEqual(getProject().midiParts[0].notes, expected);
+  assert.equal(guest.sentToHost.length, 0);
+  getProject().midiParts[0].notes[0].velocity = 3;
+  guest.p2pCallbacks[0]({ ...host.broadcasts[0], id: 'stale' });
+  assert.equal(guest.sentToHost[0].type, 'part-repair-request');
+  assert.equal(getProject().midiParts[0].notes[0].velocity, 3);
+  receiver.disconnect();
+});
 
 test('SyncManager: applyProjectState migrates legacy timing without echoing changes', () => {
   const localProject = createTestProject();
@@ -350,7 +379,7 @@ test('live track add, property edits and removal reach peers without sharing aud
     removeTrack('track-1');
     const sent = (host ? mock.broadcasts : mock.sentToHost) as ChangeMessage[];
     assert.deepEqual(sent.map(m => m.data.change.type), ['track-add','midi-part','channel-name','channel-instrument','midi-part','track-remove']);
-    assert.ok(sent.every(m => m.protocolVersion === 2));
+    assert.ok(sent.every(m => m.protocolVersion === 3));
     sender.disconnect();
     setProject(structuredClone(base), true);
     const peer = createMockCollaborationManager({ clientId: 'receiver', isHost: !host });

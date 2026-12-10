@@ -29,7 +29,8 @@ export type MidiPartChangeEvent =
  * 미디 노트 변경 이벤트 타입
  * Publisher-Subscriber 패턴을 사용하여 미디 노트 변경을 구독자에게 알립니다.
  */
-export type MidiNoteChangeEvent = 
+export type MidiNoteChangeEvent =
+  | { type: 'patch'; partId: string; splices: import('./history/replayNotes').NoteSplice[] }
   | { type: 'add'; partId: string; note: MidiNote; noteIndex?: number }
   | { type: 'remove'; partId: string; noteIndex: number }
   | { type: 'update'; partId: string; noteIndex: number; changes: Partial<MidiNote> }

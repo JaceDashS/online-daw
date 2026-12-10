@@ -33,3 +33,9 @@
 - 호스팅 종료 후 새 룸 생성 → 새로운 룸 코드 발급 확인
 
 ---
+
+## Compound note conflict
+
+- Input: Host and guest share a clip with one note.
+- Steps: Split, merge, undo and redo, then replay a patch against a stale note.
+- Result: Four edits converge without echo. A stale patch leaves the clip intact and requests authoritative repair.

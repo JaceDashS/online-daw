@@ -73,3 +73,7 @@
 ## Document generation
 
 A local identity for the currently installed document. Native quick-save destinations are valid only for the generation that acquired them.
+
+## Note patch
+
+An ordered batch of checked note-array splices representing one compound edit or history action.
