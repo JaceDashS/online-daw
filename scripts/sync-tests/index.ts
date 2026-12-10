@@ -16,6 +16,8 @@ import { WebRTCManager } from '../../src/core/sync/WebRTCManager';
 import type { ChangeMessage, P2PMessage, RemoteChange } from '../../src/core/sync/types/p2p';
 import { getProject, setProject } from '../../src/store/projectState';
 import { updateMasterVolume } from '../../src/store/projectActions';
+import { addTrack, removeTrack, updateTrack } from '../../src/store/actions/trackActions';
+import { addMidiPart } from '../../src/store/midiPartActions';
 import {
   notifyMidiNoteChange,
   notifyMidiPartChange,
@@ -200,7 +202,9 @@ test('SyncManager: onGuestConnected sends JSON-safe initial project state', () =
   assert.deepEqual(projectState.nested, { value: 'kept' });
   assert.doesNotThrow(() => JSON.stringify(projectState));
   assert.notEqual(projectState, project);
-  assert.deepEqual(projectState.tracks, project.tracks);
+  const [shared] = projectState.tracks as Track[];
+  assert.equal(shared.instrument, 'pad');
+  assert.equal('mute' in shared || 'solo' in shared || 'mutedBySolo' in shared, false);
 
   manager.disconnect();
 });
@@ -332,6 +336,48 @@ test('remote mixer deltas update the mixer graph without false timing events or 
     engine.updateMasterEffects = masterEffects;
     offP(); offT(); manager.disconnect();
   }
+});
+
+test('live track add, property edits and removal reach peers without sharing audition flags', () => {
+  for (const host of [true, false]) {
+    const base = createTestProject();
+    setProject(structuredClone(base), true);
+    const mock = createMockCollaborationManager({ clientId: 'sender', isHost: host });
+    const sender = new SyncManager(mock.manager);
+    addTrack({ ...createTrack('new'), mute: true });
+    addMidiPart({ ...base.midiParts[0], id: 'new-part', trackId: 'new' });
+    updateTrack('new', { name: 'Pad', instrument: 'pad', solo: true });
+    removeTrack('track-1');
+    const sent = (host ? mock.broadcasts : mock.sentToHost) as ChangeMessage[];
+    assert.deepEqual(sent.map(m => m.data.change.type), ['track-add','midi-part','channel-name','channel-instrument','midi-part','track-remove']);
+    assert.ok(sent.every(m => m.protocolVersion === 2));
+    sender.disconnect();
+    setProject(structuredClone(base), true);
+    const peer = createMockCollaborationManager({ clientId: 'receiver', isHost: !host });
+    const receiver = new SyncManager(peer.manager);
+    // Deliver the child before its parent and repeat the add message.
+    [sent[1], sent[0], ...sent].forEach(m => peer.p2pCallbacks[0](m));
+    const [lane] = getProject().tracks;
+    assert.deepEqual(getProject().tracks.map(t => t.id), ['new']);
+    assert.deepEqual([lane.name, lane.instrument, lane.mute, lane.solo], ['Pad','pad',false,false]);
+    assert.deepEqual(getProject().midiParts.map(p => [p.id, p.trackId]), [['new-part', 'new']]);
+    assert.equal(peer.sentToHost.length, 0);
+    receiver.disconnect();
+  }
+});
+
+test('remote track overflow is accepted and host order converges after concurrent append', () => {
+  const base = createTestProject();
+  base.tracks = Array.from({ length: 10 }, (_, i) => createTrack(`t${i}`));
+  setProject(base, true);
+  const peer = createMockCollaborationManager({ clientId: 'guest', isHost: false });
+  const receiver = new SyncManager(peer.manager);
+  const order = [...base.tracks.slice(0, 9).map(t => t.id), 'extra', 't9'];
+  peer.p2pCallbacks[0]({ id: 'confirm', type: 'change', from: 'host', timestamp: 1, protocolVersion: 2,
+    data: { trackOrder: order, change: { type: 'track-add', trackId: 'extra', value: createTrack('extra'), clientId: 'host', timestamp: 1 } } });
+  assert.deepEqual(getProject().tracks.map(t => t.id), order);
+  assert.throws(() => addTrack(createTrack('another')));
+  receiver.disconnect();
 });
 
 test('SyncManager: master volume changes remain local', () => {

@@ -58,6 +58,8 @@ export class ConflictResolver {
 
     // 타입별로 리소스 식별자 확인
     switch (local.type) {
+      case 'channel-name':
+      case 'channel-instrument':
       case 'channel-volume':
       case 'channel-pan':
       case 'channel-effect':
@@ -164,6 +166,8 @@ export class ConflictResolver {
    */
   private getConflictKey(change: RemoteChange): string {
     switch (change.type) {
+      case 'channel-name':
+      case 'channel-instrument':
       case 'channel-volume':
       case 'channel-pan':
       case 'channel-effect':
