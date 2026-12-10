@@ -24,6 +24,8 @@ import {
   redoMidiPartLevel,
   splitMidiPart,
   mergeMidiParts,
+  removeMidiPart,
+  updateNoteInMidiPart,
 } from '../../src/store/projectStore';
 
 import { resetAllHistoriesForTests } from '../../src/store/history/history';
@@ -105,6 +107,24 @@ test('historyIndex restore: add empty part -> add note -> undo addPart -> redo a
   assert.equal(restored.notes.length, 1);
   assert.equal(restored.notes[0].note, 60);
   assert.equal(restored.notes[0].startTick, 0);
+});
+
+test('delete/undo restores imported notes and redo captures intervening edits', () => {
+  resetState();
+  const part: MidiPart = {
+    id: 'import', trackId: 'track-1', startTick: 50, durationTicks: 960,
+    controlChanges: [{ controller: 64, value: 127, tick: 12, channel: 2 }],
+    notes: [{ note: 62, velocity: 73, releaseVelocity: 39, channel: 2, startTick: 0, durationTicks: 80 }],
+  };
+  addMidiPart(part, true);
+  removeMidiPart(part.id);
+  undoMidiPartLevel();
+  assert.deepEqual(findMidiPart(part.id)?.notes, part.notes);
+  assert.deepEqual(findMidiPart(part.id)?.controlChanges, part.controlChanges);
+  updateNoteInMidiPart(part.id, 0, { velocity: 91 });
+  redoMidiPartLevel();
+  undoMidiPartLevel();
+  assert.equal(findMidiPart(part.id)?.notes[0].velocity, 91);
 });
 
 test('splitPart undo/redo keeps original notes', () => {

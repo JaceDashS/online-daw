@@ -491,6 +491,15 @@ export const redoMidiPart = (partId: string): void => {
 
 // setExportRangeMeasure와 getExportRangeMeasure는 projectActions.ts에서 re-export됩니다.
 
+function restorePart(snapshot: MidiPart): void {
+  const part = structuredClone(snapshot);
+  if (!Array.isArray(part.notes)) {
+    // Older history entries may carry only the editor history position.
+    part.notes = restoreNotesFromHistoryIndex(part.id, part.historyIndex ?? getMidiPartHistory(part.id).undoStack.length);
+  }
+  addMidiPart(part, true);
+}
+
 /**
  * 이벤트 디스플레이 히스토리(파트 레벨) 언두를 실행합니다.
  * 
@@ -510,25 +519,13 @@ export const undoMidiPartLevel = (): void => {
       break;
     case 'removePart': {
       // 파트 삭제의 undo는 파트 추가 (히스토리 상태를 사용하여 노트 복원)
-      const partToAdd = structuredClone(action.part);
-      const existingHistory = getMidiPartHistory(partToAdd.id);
-      const historyIndexToRestore = partToAdd.historyIndex ?? existingHistory.undoStack.length;
-      if (historyIndexToRestore >= 0 && existingHistory.undoStack.length >= historyIndexToRestore) {
-        partToAdd.notes = restoreNotesFromHistoryIndex(partToAdd.id, historyIndexToRestore);
-      }
-      addMidiPart(partToAdd, true);
+      restorePart(action.part);
       break;
     }
     case 'removeMultipleParts':
       // 여러 파트 삭제의 undo는 여러 파트 추가 (히스토리 상태를 사용하여 노트 복원)
       action.parts.forEach(partData => {
-        const partToAdd = structuredClone(partData);
-        const existingHistory = getMidiPartHistory(partToAdd.id);
-        const historyIndexToRestore = partToAdd.historyIndex ?? existingHistory.undoStack.length;
-        if (historyIndexToRestore >= 0 && existingHistory.undoStack.length >= historyIndexToRestore) {
-          partToAdd.notes = restoreNotesFromHistoryIndex(partToAdd.id, historyIndexToRestore);
-        }
-        addMidiPart(partToAdd, true);
+        restorePart(partData);
       });
       break;
     case 'updatePart': {
@@ -625,29 +622,14 @@ export const undoMidiPartLevel = (): void => {
       removeMidiPart(firstPartId, true);
       removeMidiPart(secondPartId, true);
       // 원본 파트 복원 시 히스토리에서 노트 상태 복원
-      const originalPartToAdd = structuredClone(action.originalPart);
-      const originalHistory = getMidiPartHistory(originalPartToAdd.id);
-      if (originalHistory.undoStack.length > 0) {
-        const currentHistoryIndex = originalHistory.undoStack.length;
-        originalPartToAdd.notes = restoreNotesFromHistoryIndex(originalPartToAdd.id, currentHistoryIndex);
-      }
-      addMidiPart(originalPartToAdd, true);
+      restorePart(action.originalPart);
       break;
     }
     case 'mergeParts': {
       // 머지의 undo는 원본 파트들 복원 (머지된 파트 삭제하고 원본들 추가)
       const mergedPartId = action.mergedPart.id;
       removeMidiPart(mergedPartId, true);
-      action.originalParts.forEach(part => {
-        // 원본 파트 복원 시 히스토리에서 노트 상태 복원
-        const partToAdd = structuredClone(part);
-        const existingHistory = getMidiPartHistory(partToAdd.id);
-        if (existingHistory.undoStack.length > 0) {
-          const currentHistoryIndex = existingHistory.undoStack.length;
-          partToAdd.notes = restoreNotesFromHistoryIndex(partToAdd.id, currentHistoryIndex);
-        }
-        addMidiPart(partToAdd, true);
-      });
+      action.originalParts.forEach(restorePart);
       break;
     }
     case 'clonePart':
@@ -679,13 +661,7 @@ export const redoMidiPartLevel = (): void => {
     switch (action.type) {
     case 'addPart': {
       // 파트 추가의 redo는 파트를 다시 추가 (action.part.historyIndex를 사용하여 노트 상태 복원)
-      const partToAdd = structuredClone(action.part);
-      const existingHistory = getMidiPartHistory(partToAdd.id);
-      const historyIndexToRestore = partToAdd.historyIndex ?? existingHistory.undoStack.length;
-      if (historyIndexToRestore >= 0 && existingHistory.undoStack.length >= historyIndexToRestore) {
-        partToAdd.notes = restoreNotesFromHistoryIndex(partToAdd.id, historyIndexToRestore);
-      }
-      addMidiPart(partToAdd, true);
+      restorePart(action.part);
       break;
     }
     case 'removePart':
@@ -789,57 +765,27 @@ export const redoMidiPartLevel = (): void => {
       // 스플릿 (원본 삭제하고 두 파트 추가)
       removeMidiPart(action.originalPart.id, true);
       // 첫 번째 파트 추가 시 히스토리 복원
-      const firstPartToAdd = structuredClone(action.firstPart);
-      const firstHistory = getMidiPartHistory(firstPartToAdd.id);
-      if (firstHistory.undoStack.length > 0) {
-        const currentHistoryIndex = firstHistory.undoStack.length;
-        firstPartToAdd.notes = restoreNotesFromHistoryIndex(firstPartToAdd.id, currentHistoryIndex);
-      }
-      addMidiPart(firstPartToAdd, true);
+      restorePart(action.firstPart);
       // 두 번째 파트 추가 시 히스토리 복원
-      const secondPartToAdd = structuredClone(action.secondPart);
-      const secondHistory = getMidiPartHistory(secondPartToAdd.id);
-      if (secondHistory.undoStack.length > 0) {
-        const currentHistoryIndex = secondHistory.undoStack.length;
-        secondPartToAdd.notes = restoreNotesFromHistoryIndex(secondPartToAdd.id, currentHistoryIndex);
-      }
-      addMidiPart(secondPartToAdd, true);
+      restorePart(action.secondPart);
       break;
     }
     case 'mergeParts': {
       // 머지 (원본들 삭제하고 머지된 파트 추가)
       action.originalParts.forEach(part => removeMidiPart(part.id, true));
       // 머지된 파트 추가 시 히스토리 복원
-      const mergedPartToAdd = structuredClone(action.mergedPart);
-      const mergedHistory = getMidiPartHistory(mergedPartToAdd.id);
-      if (mergedHistory.undoStack.length > 0) {
-        const currentHistoryIndex = mergedHistory.undoStack.length;
-        mergedPartToAdd.notes = restoreNotesFromHistoryIndex(mergedPartToAdd.id, currentHistoryIndex);
-      }
-      addMidiPart(mergedPartToAdd, true);
+      restorePart(action.mergedPart);
       break;
     }
     case 'clonePart': {
       // 복제의 redo는 파트를 다시 추가 (히스토리 맵에서 현재 히스토리 상태를 확인하여 노트 상태 복원)
-      const clonedPartToAdd = structuredClone(action.clonedPart);
-      const clonedExistingHistory = getMidiPartHistory(clonedPartToAdd.id);
-      if (clonedExistingHistory.undoStack.length > 0) {
-        const currentHistoryIndex = clonedExistingHistory.undoStack.length;
-        clonedPartToAdd.notes = restoreNotesFromHistoryIndex(clonedPartToAdd.id, currentHistoryIndex);
-      }
-      addMidiPart(clonedPartToAdd, true);
+      restorePart(action.clonedPart);
       break;
     }
     case 'cloneMultipleParts': {
       // 다중 복제의 redo는 모든 복제본을 다시 추가 (히스토리 맵에서 현재 히스토리 상태를 확인하여 노트 상태 복원)
       action.clones.forEach(clone => {
-        const clonedPartToAdd = structuredClone(clone.clonedPart);
-        const clonedExistingHistory = getMidiPartHistory(clonedPartToAdd.id);
-        if (clonedExistingHistory.undoStack.length > 0) {
-          const currentHistoryIndex = clonedExistingHistory.undoStack.length;
-          clonedPartToAdd.notes = restoreNotesFromHistoryIndex(clonedPartToAdd.id, currentHistoryIndex);
-        }
-        addMidiPart(clonedPartToAdd, true);
+        restorePart(clone.clonedPart);
       });
       break;
     }

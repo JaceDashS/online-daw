@@ -1,3 +1,4 @@
+import { findMidiPartById } from '../projectState';
 /**
  * Phase 5: Shared history facade
  *
@@ -140,6 +141,30 @@ export const redoNoteLevel = (
   return true;
 };
 
+// Save what is about to disappear, not the content from when the action was first recorded.
+function captureRemovedParts(action: MidiPartLevelAction, undo: boolean): MidiPartLevelAction {
+  const capture = (part: MidiPart) => {
+    const live = findMidiPartById(part.id);
+    return live ? { ...structuredClone(live), historyIndex: getMidiPartHistory(part.id).undoStack.length } : part;
+  };
+  switch (action.type) {
+    case 'addPart': return undo ? { ...action, part: capture(action.part) } : action;
+    case 'removePart': return undo ? action : { ...action, part: capture(action.part) };
+    case 'removeMultipleParts': return undo ? action : { ...action, parts: action.parts.map(capture) };
+    case 'splitPart': return undo
+      ? { ...action, firstPart: capture(action.firstPart), secondPart: capture(action.secondPart) }
+      : { ...action, originalPart: capture(action.originalPart) };
+    case 'mergeParts': return undo
+      ? { ...action, mergedPart: capture(action.mergedPart) }
+      : { ...action, originalParts: action.originalParts.map(capture) };
+    case 'clonePart': return undo ? { ...action, clonedPart: capture(action.clonedPart) } : action;
+    case 'cloneMultipleParts': return undo
+      ? { ...action, clones: action.clones.map(clone => ({ ...clone, clonedPart: capture(clone.clonedPart) })) }
+      : action;
+    default: return action;
+  }
+}
+
 /**
  * 파트 레벨 언두를 실행합니다.
  * 히스토리 스택 관리와 액션 반환을 담당하며, 실제 상태 변경은 applyAction 콜백에서 처리합니다.
@@ -164,33 +189,7 @@ export const undoPartLevel = (
 
   const action = history.undoStack.pop()!;
   
-  // action을 redo 스택에 추가
-  // "삭제 감지"가 있는 경우, 감지되는 순간의 historyIndex를 redo 액션에 기록한다 (사용자 설계)
-  const redoAction = structuredClone(action) as MidiPartLevelAction;
-  if (action.type === 'addPart') {
-    const idx = getMidiPartHistory(action.part.id).undoStack.length;
-    (redoAction as { type: 'addPart'; part: MidiPart }).part.historyIndex = idx;
-  } else if (action.type === 'splitPart') {
-    const firstIdx = getMidiPartHistory(action.firstPart.id).undoStack.length;
-    const secondIdx = getMidiPartHistory(action.secondPart.id).undoStack.length;
-    const redoActionSplit = redoAction as { type: 'splitPart'; originalPart: MidiPart; firstPart: MidiPart; secondPart: MidiPart };
-    redoActionSplit.firstPart.historyIndex = firstIdx;
-    redoActionSplit.secondPart.historyIndex = secondIdx;
-  } else if (action.type === 'mergeParts') {
-    const mergedIdx = getMidiPartHistory(action.mergedPart.id).undoStack.length;
-    (redoAction as { type: 'mergeParts'; originalParts: MidiPart[]; mergedPart: MidiPart }).mergedPart.historyIndex = mergedIdx;
-  } else if (action.type === 'clonePart') {
-    const clonedIdx = getMidiPartHistory(action.clonedPart.id).undoStack.length;
-    (redoAction as { type: 'clonePart'; originalPartId: string; clonedPart: MidiPart }).clonedPart.historyIndex = clonedIdx;
-  } else if (action.type === 'cloneMultipleParts') {
-    const undoActionCloneMultiple = redoAction as { type: 'cloneMultipleParts'; clones: Array<{ originalPartId: string; clonedPart: MidiPart }> };
-    undoActionCloneMultiple.clones = undoActionCloneMultiple.clones.map(clone => {
-      const clonedIdx = getMidiPartHistory(clone.clonedPart.id).undoStack.length;
-      return { ...clone, clonedPart: { ...clone.clonedPart, historyIndex: clonedIdx } };
-    });
-  } else if (action.type === 'removeMultipleParts') {
-    // 각 파트의 historyIndex를 redo 액션에 기록할 필요 없음 (이미 기록되어 있음)
-  }
+  const redoAction = captureRemovedParts(action, true);
   history.redoStack.push(redoAction);
   
   applyAction(action);
@@ -213,22 +212,7 @@ export const redoPartLevel = (
   }
 
   const action = history.redoStack.pop()!;
-  // undoStack에 추가할 액션에는, "삭제 감지" 순간의 historyIndex를 기록한다 (사용자 설계)
-  const undoAction = structuredClone(action) as MidiPartLevelAction;
-  if (action.type === 'removePart') {
-    const idx = getMidiPartHistory(action.part.id).undoStack.length;
-    (undoAction as { type: 'removePart'; part: MidiPart }).part.historyIndex = idx;
-  } else if (action.type === 'splitPart') {
-    const idx = getMidiPartHistory(action.originalPart.id).undoStack.length;
-    (undoAction as { type: 'splitPart'; originalPart: MidiPart; firstPart: MidiPart; secondPart: MidiPart }).originalPart.historyIndex = idx;
-  } else if (action.type === 'mergeParts') {
-    // originalParts가 곧 삭제될 예정
-    const undoActionMerge = undoAction as { type: 'mergeParts'; originalParts: MidiPart[]; mergedPart: MidiPart };
-    undoActionMerge.originalParts = undoActionMerge.originalParts.map((p: MidiPart) => {
-      const idx = getMidiPartHistory(p.id).undoStack.length;
-      return { ...p, historyIndex: idx };
-    });
-  }
+  const undoAction = captureRemovedParts(action, false);
   history.undoStack.push(undoAction);
 
   applyAction(action);
