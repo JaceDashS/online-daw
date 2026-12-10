@@ -45,3 +45,9 @@
 - Input: A 10,000-note score with a Unicode track name and a 4 KiB channel.
 - Steps: Transfer the score, then repeat with a missing middle frame.
 - Result: Complete transfer installs identical data once. A broken transfer triggers recovery without publishing a partial score.
+
+## Superseded mixer timer
+
+- Input: Host pan has a trailing update and volume has a separate timer.
+- Steps: Accept a newer guest pan and advance time past both timers.
+- Result: Pan stays at the guest value across peers and volume still sends its trailing update.

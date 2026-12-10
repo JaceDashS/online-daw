@@ -307,6 +307,31 @@ test('SyncManager: disconnect releases P2P and store subscriptions', () => {
   assert.doesNotThrow(() => manager.disconnect());
 });
 
+test('remote mixer winner cancels only its stale trailing timer and wins ties by client ID', () => {
+  clock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  setProject(createTestProject(), true);
+  const peer = createMockCollaborationManager({ clientId: 'host', isHost: true });
+  const manager = new SyncManager(peer.manager);
+  try {
+    updateTrack('track-1', { pan: 0.1, volume: 0.4 });
+    clock.timers.tick(5);
+    updateTrack('track-1', { pan: 0.2, volume: 0.5 });
+    const remote = (from: string, value: number) => peer.p2pCallbacks[0]({
+      protocolVersion: 3, type: 'change', id: from, from, timestamp: 1005,
+      data: { change: { type: 'channel-pan', trackId: 'track-1', value, timestamp: 1005, clientId: from } },
+    });
+    remote('z', 0.9);
+    remote('a', 0.3);
+    clock.timers.tick(300);
+    const changes = peer.broadcasts.map(m => (m as ChangeMessage).data.change);
+    assert.deepEqual(changes.filter(c => c.type === 'channel-pan').map(c => c.value), [0.1, 0.9, 0.9]);
+    assert.deepEqual(changes.filter(c => c.type === 'channel-volume').map(c => c.value), [0.4, 0.5]);
+    assert.equal(getProject().tracks[0].pan, 0.9);
+    assert.equal(peer.sentToGuest.at(-1)?.guestId, 'a');
+    assert.notEqual(peer.sentToGuest.at(-1)?.message.id, 'a');
+  } finally { manager.disconnect(); clock.timers.reset(); }
+});
+
 test('rapid MIDI edits arrive in order and mixer keys deliver trailing values', () => {
   clock.timers.enable({ apis: ['setTimeout'] });
   try {

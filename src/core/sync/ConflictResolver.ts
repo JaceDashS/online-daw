@@ -31,13 +31,7 @@ export class ConflictResolver {
     }
 
     // 같은 리소스에 대한 변경인지 확인
-    if (this.isSameResource(local, remote)) {
-      // 같은 타임스탬프는 충돌이 아님 (같은 변경)
-      if (local.timestamp === remote.timestamp) {
-        return false;
-      }
-      return true;
-    }
+    if (this.isSameResource(local, remote)) return true;
 
     // 의존적인 리소스 간 충돌 확인
     if (this.isDependentResource(local, remote)) {

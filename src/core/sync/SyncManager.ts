@@ -31,6 +31,10 @@ function sharedTrack({ id, name, instrument, volume, pan, effects }: Track) {
   return { id, name, instrument, volume, pan, effects: structuredClone(effects) };
 }
 
+function isMixerChange(change: RemoteChange) {
+  return ['channel-volume', 'channel-pan', 'channel-effect', 'master-pan', 'master-effect'].includes(change.type);
+}
+
 function changesTrackOrder(change: RemoteChange) {
   return change.type === 'track-add' || change.type === 'track-remove';
 }
@@ -74,6 +78,7 @@ export class SyncManager {
   private pendingLocalChanges: Map<string, RemoteChange> = new Map();
   private pendingLocalChangeTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   
+  private mixerWinners = new Map<string, RemoteChange>();
   private mixerTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private trailingMixerUpdates = new Map<string, () => void>();
 
@@ -190,13 +195,15 @@ export class SyncManager {
       return;
     }
     const key = this.getConflictKey(change);
-    this.pendingLocalChanges.set(key, change);
-    this.schedulePendingLocalChangeCleanup(key);
-    const mixer = ['channel-volume', 'channel-pan', 'channel-effect', 'master-pan', 'master-effect'].includes(change.type);
-    if (!mixer) {
+    if (!isMixerChange(change)) {
+      this.pendingLocalChanges.set(key, change);
+      this.schedulePendingLocalChangeCleanup(key);
       send(change);
       return;
     }
+    const previous = this.mixerWinners.get(key);
+    if (previous && change.timestamp <= previous.timestamp) change = { ...change, timestamp: previous.timestamp + 1 };
+    this.mixerWinners.set(key, change);
     if (this.mixerTimers.has(key)) {
       const latest = structuredClone(change);
       this.trailingMixerUpdates.set(key, () => send(latest));
@@ -286,6 +293,7 @@ export class SyncManager {
         track.mutedBySolo = flags?.mutedBySolo ?? false;
         track.previousMute = flags?.previousMute;
       }
+      this.clearMixerState();
       this.waitingParts.clear();
       this.removedTracks.clear();
       setProject(project);
@@ -407,6 +415,7 @@ export class SyncManager {
         // 해결된 변경사항을 다른 게스트들에게 브로드캐스트
         const resolvedChangeMessage: ChangeMessage = {
           ...changeMessage,
+          ...(resolvedChange !== change && { id: generateUUID(), from: this.clientId }),
           data: {
             ...changeMessage.data,
             change: resolvedChange
@@ -416,7 +425,7 @@ export class SyncManager {
         if (resolvedChange !== change) this.collaborationManager.sendToGuest(changeMessage.from, resolvedChangeMessage);
       } else {
         // 게스트: 호스트로부터 변경사항 수신 → 적용
-        this.applyRemoteChange(change);
+        if (!isMixerChange(change) || this.resolveConflictIfNeeded(change) === change) this.applyRemoteChange(change);
         const order = changeMessage.data.trackOrder;
         if (changesTrackOrder(change) && Array.isArray(order)) {
           const slots = new Map(order.map((id, index) => [id, index]));
@@ -433,6 +442,19 @@ export class SyncManager {
    */
   private resolveConflictIfNeeded(remoteChange: RemoteChange): RemoteChange {
     const conflictKey = this.getConflictKey(remoteChange);
+    if (isMixerChange(remoteChange)) {
+      const previous = this.mixerWinners.get(conflictKey);
+      const winner = previous ? this.conflictResolver.resolveConflict({
+        local: previous, remote: remoteChange, conflictType: 'same-resource',
+      }) : remoteChange;
+      if (winner === remoteChange) {
+        this.mixerWinners.set(conflictKey, winner);
+        clearTimeout(this.mixerTimers.get(conflictKey));
+        this.mixerTimers.delete(conflictKey);
+        this.trailingMixerUpdates.delete(conflictKey);
+      }
+      return winner;
+    }
     const localChange = this.pendingLocalChanges.get(conflictKey);
 
     if (localChange && this.conflictResolver.detectConflict(localChange, remoteChange)) {
@@ -1115,6 +1137,11 @@ export class SyncManager {
     this.pendingLocalChangeTimers.forEach(timer => clearTimeout(timer));
     this.pendingLocalChangeTimers.clear();
     
+    this.clearMixerState();
+  }
+
+  private clearMixerState(): void {
+    this.mixerWinners.clear();
     this.mixerTimers.forEach(timer => clearTimeout(timer));
     this.mixerTimers.clear();
     this.trailingMixerUpdates.clear();
