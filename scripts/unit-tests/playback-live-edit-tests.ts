@@ -44,12 +44,14 @@ const project: Project = {
 const pitches: number[] = [];
 const cancelled: number[] = [];
 let currentTime = 0;
+let stopCount = 0;
 let tick!: () => void;
 let finishPrefetch!: () => void;
 const masterVolumes: number[] = [];
 Object.assign(window, { setInterval: (fn: () => void) => { tick = fn; return 1; } });
 Object.assign(engine, {
   ensureRunning: async () => {}, getCurrentTime: () => currentTime,
+  stopAll: () => { stopCount++; },
   prefetchSamplesForEvents: () => new Promise<void>(resolve => { finishPrefetch = resolve; }),
   updateMasterVolume: (value: number) => masterVolumes.push(value),
   updateTrackVolume() {}, updateTrackPan() {}, updateTrackEffects() {},
@@ -95,7 +97,16 @@ removeNoteFromMidiPart('p', 4, true);
 await Promise.resolve();
 assert.deepEqual(cancelled.filter(p => p === 74), [74]);
 assert.ok(!cancelled.includes(65), 'editing future notes never cancels a past onset');
-setProject({ ...replacement, tracks: [], midiParts: [] }, true);
+addNoteToMidiPart('p', { ...note, note: 76, startTick: 2880 }, true); // Old project has an onset at 6 seconds.
 await Promise.resolve();
+const stopsBeforeReplacement = stopCount;
+const scheduledBeforeReplacement = pitches.length;
+setProject({ ...replacement, tracks: [], midiParts: [] }, true);
+assert.equal(stopCount, stopsBeforeReplacement + 1, 'replacement immediately stops the old voices');
+await Promise.resolve();
+currentTime = 5.8;
+tick();
+assert.equal(pitches.length, scheduledBeforeReplacement, 'empty project does not submit the old 6-second onset');
+assert.equal(stopCount, stopsBeforeReplacement + 1, 'replacement stops the engine just once');
 controller.stop();
 console.log('PASS live tail edits, tempo change and project replacement during prefetch');

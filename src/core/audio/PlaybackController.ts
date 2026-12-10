@@ -269,7 +269,12 @@ export class PlaybackController {
     }
     this.projectSnapshot = project;
     this.applyProjectSettings(project);
-    if (this.isPlaying && this.playbackAnchor) this.resetSchedule(this.getCurrentTimelineTime());
+    if (this.isPlaying && this.playbackAnchor) {
+      this.projectReplaced = true;
+      this.eventsDirty = true;
+      const playbackTime = this.getCurrentTimelineTime();
+      if (Number.isFinite(playbackTime)) this.resetSchedule(playbackTime);
+    }
   }
 
   private applyProjectSettings(project: Project): void {
@@ -520,14 +525,15 @@ export class PlaybackController {
 
   private refreshEditedEvents(): void {
     if (!this.eventsDirty || !this.projectSnapshot || !this.playbackAnchor) return;
-    this.eventsDirty = false;
     if (this.projectReplaced) {
       // The old voices were invalidated synchronously on replacement.
-      this.projectReplaced = false;
+      const playbackTime = this.getCurrentTimelineTime();
+      if (!Number.isFinite(playbackTime)) return; // Retry on the next scheduler tick.
       this.applyProjectSettings(this.projectSnapshot);
-      this.resetSchedule(this.getCurrentTimelineTime());
+      this.resetSchedule(playbackTime);
       return;
     }
+    this.eventsDirty = false;
     this.events = buildPlaybackEvents(this.projectSnapshot);
     this.eventIndex = this.findStartIndex(this.events, this.scheduledUntil);
     this.reconcileFutureVoices(this.playbackAnchor);
