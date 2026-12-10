@@ -386,3 +386,4 @@ function isValidProject(obj: unknown): obj is Project {
 - [MIDI 1.0 Specification](https://www.midi.org/specifications-old/item/the-midi-1.0-specification)
 - [Standard MIDI File Format](https://www.midi.org/specifications-old/item/standard-midi-files-smf)
 - [Project Type Definition](../../src/types/project.ts)
+SMF export clips note endpoints to their owning part before locator overlap filtering. JSON retains the original editable note lengths and signed offsets.

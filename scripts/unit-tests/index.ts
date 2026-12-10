@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { exportProjectToSmf } from '../../src/core/midi/MidiExporter';
+import { exportProjectToMidiFile, exportProjectToSmf } from '../../src/core/midi/MidiExporter';
 import { importMidiFileToProject, parseSmfFromBinary } from '../../src/core/midi/MidiParser';
 import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
 import { Metronome } from '../../src/core/audio/Metronome';
@@ -557,6 +557,21 @@ test('ticksToSeconds (tempoMap): tempo change is applied (non-zero startTick)', 
   const { startTime, duration } = ticksToSeconds(480, 480, undefined, timeSignature, ppqn, tempoMap);
   approxEqual(startTime, 0.5, 1e-9);
   approxEqual(duration, 1.0, 1e-9);
+});
+
+test('binary MIDI export clips to the part but only filters by locator overlap', () => {
+  const track = { id: 't', name: 't', instrument: 'piano', volume: 1, pan: 0, effects: [], solo: false, mute: false, mutedBySolo: false };
+  const part = { id: 'p', trackId: 't', startTick: 480, durationTicks: 480, notes: [
+    { note: 60, velocity: 100, channel: 2, releaseVelocity: 43, startTick: -120, durationTicks: 240 },
+    { note: 61, velocity: 100, startTick: 480, durationTicks: 120 },
+    { note: 62, velocity: 100, startTick: 360, durationTicks: 240 },
+  ] };
+  const loaded = importMidiFileToProject(exportProjectToMidiFile({ version: 2, tracks: [track], midiParts: [part] }, 500, 900));
+  const result = loaded.midiParts[0];
+  assert.equal(result.startTick, 480);
+  assert.deepEqual(result.notes.map(n => [n.note, n.startTick, n.durationTicks]), [[60, 0, 120], [62, 360, 120]]);
+  assert.equal(result.notes[0].releaseVelocity, 43);
+  assert.equal(result.notes[0].channel, 2);
 });
 
 test('exportProjectToSmf: same-tick NoteOff comes before NoteOn (same pitch retrigger)', () => {

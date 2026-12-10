@@ -42,3 +42,8 @@
 - Input: A nonzero part origin before an imported tempo change.
 - Steps: Convert a note's endpoints to local seconds and invert each endpoint.
 - Result: Both stored ticks round-trip; meter changes do not alter elapsed seconds at a fixed tick.
+## Trimmed MIDI export
+
+- Input: A part at ticks 480–960 with overlapping and wholly hidden notes.
+- Steps: Export and parse the MIDI bytes with a locator overlapping the audible endpoints.
+- Result: Hidden notes are omitted, edge notes stop at the clip boundary, and locator selection does not rebase their onset.

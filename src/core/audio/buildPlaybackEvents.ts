@@ -17,6 +17,7 @@ import {
 } from '../../domain/timing/timingUtils';
 import type { Project, MidiNote, Track } from '../../types/project';
 import { isPlayableInstrument } from './instruments';
+import { clipNoteTicks } from '../../domain/timing/clipNoteTicks';
 
 const SUSTAIN_CONTROLLER = 64; // CC64 = Sustain Pedal
 
@@ -103,27 +104,12 @@ export function buildPlaybackEvents(project: Project): NoteEvent[] {
     for (const note of part.notes) {
       noteCount += 1;
       // 노트의 상대 위치가 음수이거나 파트 범위 밖이면 재생하지 않음
-      const noteStartTickRelative = note.startTick;
-      const noteEndTickRelative = noteStartTickRelative + note.durationTicks;
-      const partDurationTicks = part.durationTicks;
-      
-      // 노트가 파트 범위 밖에 있으면 재생하지 않음
-      if (noteEndTickRelative <= 0 || noteStartTickRelative >= partDurationTicks) {
-        continue;
-      }
-      
-      // 클리핑된 노트 범위 계산 (파트 경계로 클리핑)
-      const clippedStartTickRelative = Math.max(0, noteStartTickRelative);
-      const clippedEndTickRelative = Math.min(partDurationTicks, noteEndTickRelative);
-      const clippedDurationTicks = clippedEndTickRelative - clippedStartTickRelative;
-      
-      if (clippedDurationTicks <= 0) {
-        continue;
-      }
+      const clipped = clipNoteTicks(note.startTick, note.durationTicks, part.durationTicks);
+      if (!clipped) continue;
       
       // 절대 위치 계산 (클리핑된 시작 위치 사용)
-      const absoluteStartTick = part.startTick + clippedStartTickRelative;
-      const { startTime, duration } = ticksToSecondsPure(absoluteStartTick, clippedDurationTicks, tempoMap, timeSignature, ppqn);
+      const absoluteStartTick = part.startTick + clipped.startTick;
+      const { startTime, duration } = ticksToSecondsPure(absoluteStartTick, clipped.durationTicks, tempoMap, timeSignature, ppqn);
       
       if (duration <= 0) {
         continue;

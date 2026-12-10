@@ -12,6 +12,7 @@
 import type { Project, MidiNote, MidiPart, TempoEvent, TimeSigEvent, MidiControlChange } from '../../types/project';
 import type { SmfFile, SmfTrack, MidiEvent } from './smfTypes';
 import { MIDI_CONSTANTS } from '../../constants/midi';
+import { clipNoteTicks } from '../../domain/timing/clipNoteTicks';
 
 /**
  * 값을 지정된 범위로 클램핑합니다.
@@ -281,9 +282,13 @@ function createTrackFromParts(
   for (const part of parts) {
     for (const note of part.notes) {
       // 노트의 절대 tick 위치
-      const noteOnTick = normalizeTick(part.startTick + note.startTick);
-      const durationTicks = normalizeTick(note.durationTicks);
-      const noteOffTick = noteOnTick + durationTicks;
+      const clipped = clipNoteTicks(note.startTick, note.durationTicks, part.durationTicks);
+      if (!clipped) continue;
+      const start = part.startTick + clipped.startTick;
+      const noteOnTick = normalizeTick(start);
+      const noteOffTick = normalizeTick(start + clipped.durationTicks);
+      const durationTicks = noteOffTick - noteOnTick;
+      if (durationTicks <= 0) continue;
       
       // 범위 필터링: 범위가 지정되고 노트가 범위와 겹치지 않으면 건너뛰기
       if (rangeStartTick !== undefined && rangeEndTick !== undefined) {
