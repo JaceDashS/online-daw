@@ -7,6 +7,7 @@ import { parse } from 'node:path';
 import '../../src/core/audio/playbackAudioEngine';
 import { AudioEngine, DRUM_SAMPLE_MAP } from '../../src/core/audio/AudioEngine';
 import type { NoteEvent } from '../../src/core/audio/buildPlaybackEvents';
+import { toastStore } from '../../src/utils/toastStore';
 
 // AudioEngine preview and sample-retry lifecycle, run against fake Web Audio nodes
 // with decode promises the test resolves by hand.
@@ -419,6 +420,91 @@ test('stopAll discards a pending sample retry', async () => {
   nextDecode().resolve(BUFFER);
   await flush();
   assert.equal(scheduleCalls(), 1);
+});
+
+test('sample decode warnings are sticky and shared across engines, with retries and context ownership', async () => {
+  type Decode = () => Promise<unknown>;
+  const actualLoader = (engine: AudioEngine) => engine as unknown as {
+    context: { state: string; decodeAudioData: Decode; close(): Promise<void> };
+    ensureSampleLoaded(url: string): Promise<unknown>;
+  };
+  const engine = new AudioEngine();
+  const playback = actualLoader(engine);
+  const preview = actualLoader(new AudioEngine());
+  const makeContext = (decodeAudioData: Decode) => ({
+    state: 'running', decodeAudioData, close: async () => {},
+  });
+  const badDecode = async () => { throw new Error('bad sample'); };
+  playback.context = makeContext(badDecode);
+  preview.context = makeContext(badDecode);
+  const oldFetch = globalThis.fetch;
+  const oldError = console.error;
+  const warnings = new Map<string, number | undefined>();
+  const unsubscribe = toastStore.subscribe((toasts) => {
+    for (const toast of toasts) {
+      if (toast.type === 'warning') warnings.set(toast.id, toast.duration);
+    }
+  });
+  console.error = () => {};
+  globalThis.fetch = async (url) => {
+    if (url === 'missing') return new Response(null, { status: 404 });
+    if (url === 'network') throw new Error('offline');
+    const response = new Response('sample');
+    if (url === 'body') response.arrayBuffer = async () => { throw new Error('body read'); };
+    return response;
+  };
+  try {
+    for (const url of ['missing', 'network', 'body']) {
+      assert.equal(await playback.ensureSampleLoaded(url), null);
+    }
+    const staleStarted = deferred<void>();
+    const staleDecode = deferred<void>();
+    playback.context = makeContext(async () => {
+      staleStarted.resolve();
+      await staleDecode.promise;
+      return badDecode();
+    });
+    const stale = playback.ensureSampleLoaded('stale');
+    await staleStarted.promise;
+    await engine.dispose();
+    const currentStarted = deferred<void>();
+    const currentDecode = deferred<unknown>();
+    let decodeCalls = 0;
+    playback.context = makeContext(() => {
+      decodeCalls++;
+      currentStarted.resolve();
+      return currentDecode.promise;
+    });
+    const current = playback.ensureSampleLoaded('stale');
+    await currentStarted.promise;
+    staleDecode.resolve();
+    assert.equal(await stale, null);
+    const duplicate = playback.ensureSampleLoaded('stale');
+    currentDecode.resolve(BUFFER);
+    assert.deepEqual(await Promise.all([current, duplicate, playback.ensureSampleLoaded('stale')]), [BUFFER, BUFFER, BUFFER]);
+    assert.equal(decodeCalls, 1);
+    assert.equal(warnings.size, 0);
+    playback.context = makeContext(badDecode);
+    assert.deepEqual(await Promise.all([
+      playback.ensureSampleLoaded('first'),
+      preview.ensureSampleLoaded('second'),
+    ]), [null, null]);
+    assert.deepEqual([...warnings.values()], [0]);
+    toastStore.removeToast([...warnings.keys()][0]);
+    await engine.dispose();
+    playback.context = makeContext(badDecode);
+    assert.equal(await playback.ensureSampleLoaded('first'), null);
+    assert.equal(warnings.size, 1);
+    playback.context = makeContext(async () => BUFFER);
+    assert.equal(await playback.ensureSampleLoaded('first'), BUFFER);
+    playback.context = makeContext(badDecode);
+    assert.equal(await playback.ensureSampleLoaded('first'), BUFFER);
+  } finally {
+    unsubscribe();
+    for (const id of warnings.keys()) toastStore.removeToast(id);
+    globalThis.fetch = oldFetch;
+    console.error = oldError;
+  }
 });
 
 (async () => {

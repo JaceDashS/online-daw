@@ -29,6 +29,8 @@
 - Steps: Press play, which runs `ensureReady()` and rejects. Restore the network and press play again.
 - Result: The second play prepares the engine and sounds. The failed `readyPromise` is not reused. The same applies when `AudioContext` is unavailable: the call returns without caching a ready state.
 
+See [Sample Decoding Test Cases](../../test-cases/audio/10-sample-decoding.md) for bundled decoder failures and context replacement.
+
 ## Unmuted Track Whose Samples Were Never Loaded
 
 - Input: A project with a drum track that is muted when playback starts, so its samples are not prefetched. During playback the track is unmuted while the next drum hit is at least a short decode time ahead.

@@ -103,6 +103,7 @@ const clamp = (value: number, min: number, max: number): number => Math.max(min,
 import type { Effect, Project } from '../../types/project';
 import { EffectChain } from '../effects/EffectChain';
 import { beginAudioLoading, endAudioLoading } from '../../utils/audioLoadingStore';
+import { showWarning } from '../../utils/toastStore';
 import { buildPlaybackEvents, type NoteEvent } from './buildPlaybackEvents';
 import { getInstrument } from './instruments';
 import { startSynthVoice } from './synthVoice';
@@ -110,6 +111,9 @@ import {
   getBoundedPitchOffsetSeconds,
   resolveScheduledPlaybackWindow,
 } from './playbackTimeline';
+
+// Playback and editor previews use separate engines on the same page.
+let sampleDecodeWarningShown = false;
 
 type TrackAudioNodes = {
   gate: GainNode;
@@ -975,11 +979,14 @@ export class AudioEngine {
     if (existing) {
       return existing;
     }
-    if (!this.context) {
+    const context = this.context;
+    if (!context || context.state === 'closed') {
       return null;
     }
 
-    const loadPromise = (async () => {
+    const ownsLoad = (): boolean => this.context === context && context.state !== 'closed'
+      && this.pendingSampleBuffers.get(sampleUrl) === loadPromise;
+    const loadPromise: Promise<AudioBuffer | null> = Promise.resolve().then(async () => {
       beginAudioLoading();
       try {
         const response = await fetch(sampleUrl);
@@ -987,10 +994,18 @@ export class AudioEngine {
           throw new Error(`Failed to fetch sample: ${response.status} ${response.statusText}`);
         }
         const data = await response.arrayBuffer();
-        const buffer = await this.context?.decodeAudioData(data);
-        if (!buffer) {
-          throw new Error('Failed to decode audio data');
+        if (!ownsLoad()) return null;
+        let buffer: AudioBuffer;
+        try {
+          buffer = await context.decodeAudioData(data);
+        } catch (error) {
+          if (ownsLoad() && !sampleDecodeWarningShown) {
+            sampleDecodeWarningShown = true;
+            showWarning('An instrument sample could not be decoded. For Ogg Opus playback, try an updated browser. Synth instruments are still available.', 0);
+          }
+          throw error;
         }
+        if (!ownsLoad()) return null;
         this.sampleBuffers.set(sampleUrl, buffer);
         return buffer;
       } catch (error) {
@@ -998,9 +1013,11 @@ export class AudioEngine {
         return null;
       } finally {
         endAudioLoading();
-        this.pendingSampleBuffers.delete(sampleUrl);
+        if (this.pendingSampleBuffers.get(sampleUrl) === loadPromise) {
+          this.pendingSampleBuffers.delete(sampleUrl);
+        }
       }
-    })();
+    });
 
     this.pendingSampleBuffers.set(sampleUrl, loadPromise);
     return loadPromise;
@@ -1206,6 +1223,7 @@ export class AudioEngine {
   async dispose(): Promise<void> {
     // 1. 모든 활성 오디오 소스 중지
     this.stopAll();
+    this.pendingSampleBuffers.clear();
 
     // 2. 모든 트랙 노드 disconnect
     for (const trackNodes of this.trackNodes.values()) {
@@ -1291,6 +1309,7 @@ export class AudioEngine {
     this.pianoKeyMap = null;
     this.drumSampleMap = null;
     this.sampleBuffers.clear();
+    this.pendingSampleBuffers.clear();
     this.activeSources.clear();
     this.previewVoices.clear();
     this.previewRequestTokens.clear();

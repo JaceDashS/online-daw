@@ -3,6 +3,7 @@
 - [Glossary](10-glossary.md) — Project terminology and related code identifiers.
 - [Specifications](specs/00-index.md) — Feature requirements and collaboration contracts.
 - [Architecture](architecture/00-index.md) — Application structure, configuration and audio scheduling.
+- [Design](design/00-index.md) — Implementation details for core features.
 - [Testing](testing/00-index.md) — Test strategy and integration verification scenarios.
 - [Benchmarks](benchmarks/00-index.md) — Playback and timing measurements.
 - [Guides](guides/00-index.md) — Repository maintenance procedures.
