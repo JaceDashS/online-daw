@@ -712,8 +712,6 @@ export class PlaybackController {
 
   private dispatchNote(event: NoteEvent, playbackTime: number, anchor: PlaybackAnchor): void {
     const { id: trackId, volume: trackVolume = 1, pan: trackPan = 0, instrument } = event.track;
-    this.engine.updateTrackVolume(trackId, trackVolume);
-    this.engine.updateTrackPan(trackId, trackPan);
     const audioStartTime = getAudioTimeForTimelineTime(anchor, event.startTime);
     const latenessMs = (this.engine.getCurrentTime() - audioStartTime) * 1000;
     if (latenessMs >= LATE_SCHEDULE_LOG_THRESHOLD_MS && getPerfNow() - this.lastLateScheduleLogAt > LOG_THROTTLE_MS) {

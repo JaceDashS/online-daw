@@ -60,3 +60,5 @@
 - Input: A master pan set before playback, followed by a change while a track is ringing.
 - Steps: Start playback, pan across the stereo field and recreate the audio context.
 - Result: The post-fader panner feeds both speakers and master meters; its value is clamped and survives recreation.
+
+See [Mixer Smoothing Test Cases](../../test-cases/audio/30-mixer-smoothing.md) for target changes and queued notes.

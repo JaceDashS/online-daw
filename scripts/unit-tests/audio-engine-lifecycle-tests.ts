@@ -38,10 +38,12 @@ const flush = async (): Promise<void> => {
 
 const fakeParam = () => {
   const points: [string, number, number][] = [];
+  const targets: [number, number, number][] = [];
   return {
-    value: 1, points,
+    value: 1, points, targets,
     setValueAtTime(value: number, time: number) { points.push(['set', value, time]); },
     linearRampToValueAtTime(value: number, time: number) { points.push(['ramp', value, time]); },
+    setTargetAtTime(value: number, time: number, tau: number) { targets.push([value, time, tau]); },
     cancelScheduledValues() {},
   };
 };
@@ -214,17 +216,24 @@ test('master pan feeds both meters and destination, retaining its setting across
     const internals = engine as unknown as { context: Context; masterGain: ReturnType<typeof node>;
       masterPanner: ReturnType<typeof node>; masterSplitter: ReturnType<typeof node> };
     engine.updateMasterPan(-9);
+    engine.updateMasterVolume(0.6);
     await engine.ensureReady();
     const first = internals.masterPanner;
     assert.equal(first.pan.value, -1);
+    assert.equal(internals.masterGain.gain.value, 0.6);
     assert.deepEqual(internals.masterGain.outputs, [first]);
     assert.deepEqual(first.outputs, [internals.masterSplitter, internals.context.destination]);
     engine.updateMasterPan(9);
+    engine.updateMasterVolume(0.4);
+    engine.updateMasterVolume(0.4);
+    engine.updateMasterVolume(Infinity);
     assert.deepEqual(first.targets, [1]);
+    assert.deepEqual(internals.masterGain.gain.targets, [[0.4, 1, 0.01]]);
     await engine.dispose();
     assert.deepEqual(first.outputs, []);
     await engine.ensureReady();
     assert.equal(internals.masterPanner.pan.value, 1);
+    assert.equal(internals.masterGain.gain.value, 0.4);
     await engine.dispose();
   } finally {
     if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);
@@ -305,6 +314,39 @@ const scheduledNote = {
   trackPan: 0,
   instrument: 'piano',
 };
+
+test('track mixer targets survive duplicate changes, rapid reversals and notes with old mix values', async () => {
+  const engine = new AudioEngine();
+  const context = {
+    currentTime: 0,
+    createGain: fakeNode, createStereoPanner: fakeNode,
+    createChannelSplitter: fakeNode, createAnalyser: fakeNode,
+    createOscillator: fakeOscillator,
+    createBiquadFilter: () => ({ ...fakeNode(), frequency: fakeParam() }),
+  };
+  Object.assign(engine, { context, masterGain: fakeNode(), masterEffectChain: { getInput: fakeNode } });
+  const { trackNodes } = engine as unknown as {
+    trackNodes: Map<string, { gain: ReturnType<typeof fakeNode>; panner: ReturnType<typeof fakeNode> }>;
+  };
+  const firstNote = { ...scheduledNote, instrument: 'pad', trackVolume: 0.8, trackPan: -0.4 };
+  engine.scheduleNote(firstNote);
+  const { gain, panner } = trackNodes.get(firstNote.trackId)!;
+  assert.equal(gain.gain.value, 0.8);
+  assert.equal(panner.pan.value, -0.4);
+  context.currentTime = 0.1;
+  engine.updateTrackVolume(firstNote.trackId, 0.5);
+  engine.updateTrackVolume(firstNote.trackId, 0.5);
+  context.currentTime = 0.2;
+  engine.updateTrackVolume(firstNote.trackId, 0.8);
+  engine.updateTrackPan(firstNote.trackId, 0.3);
+  engine.updateTrackPan(firstNote.trackId, -0.4);
+  engine.updateTrackPan(firstNote.trackId, NaN);
+  engine.scheduleNote({ ...firstNote, trackVolume: 0.1, trackPan: 0.9 });
+  assert.deepEqual(gain.gain.targets, [[0.5, 0.1, 0.01], [0.8, 0.2, 0.01]]);
+  assert.deepEqual(panner.pan.targets, [[0.3, 0.2, 0.01], [-0.4, 0.2, 0.01]]);
+  assert.equal(gain.gain.value, 0.8);
+  assert.equal(panner.pan.value, -0.4);
+});
 
 test('GM percussion accents and the original kick alias reference bundled samples', async () => {
   const names = {

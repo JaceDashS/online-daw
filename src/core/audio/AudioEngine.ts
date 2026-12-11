@@ -99,6 +99,7 @@ const DRUM_KEY_MAX = 81;
 const LATE_SAMPLE_MARGIN_SECONDS = 0.005;
 
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
+const MIXER_TIME_CONSTANT = 0.01;
 
 import type { Effect, Project } from '../../types/project';
 import { EffectChain } from '../effects/EffectChain';
@@ -120,6 +121,8 @@ type TrackAudioNodes = {
   gate: GainNode;
   gain: GainNode;
   panner: StereoPannerNode;
+  volumeTarget: number;
+  panTarget: number;
   leftAnalyser: AnalyserNode;
   rightAnalyser: AnalyserNode;
   leftMeterData: Float32Array<ArrayBuffer>;
@@ -437,12 +440,14 @@ export class AudioEngine {
     }
 
     // Create track-level gain node
+    const volumeTarget = Number.isFinite(trackVolume) ? clamp(trackVolume, 0, 1) : 1;
     const trackGain = this.context.createGain();
-    trackGain.gain.value = trackVolume;
+    trackGain.gain.value = volumeTarget;
 
     // Create track-level panner
+    const panTarget = Number.isFinite(trackPan) ? clamp(trackPan, -1, 1) : 0;
     const trackPanner = this.context.createStereoPanner();
-    trackPanner.pan.value = trackPan;
+    trackPanner.pan.value = panTarget;
 
     // Create effect chain
     const effectChain = new EffectChain(this.context);
@@ -487,6 +492,8 @@ export class AudioEngine {
       gate,
       gain: trackGain,
       panner: trackPanner,
+      volumeTarget,
+      panTarget,
       leftAnalyser, 
       rightAnalyser, 
       leftMeterData,
@@ -550,62 +557,49 @@ export class AudioEngine {
   }
 
   /**
-   * 트랙 볼륨을 즉시 업데이트합니다
+   * Smoothly updates the track volume.
    * @param trackId - 트랙 ID
    * @param volume - 볼륨 값 (0-1 정규화)
    */
   updateTrackVolume(trackId: string, volume: number): void {
-    // context, masterGain, masterEffectChain이 준비되지 않았으면 무시
-    // (getOrCreateTrackNodes에서도 확인하지만, 여기서도 확인하여 불필요한 호출 방지)
-    if (!this.context || !this.masterGain || !this.masterEffectChain) {
-      return;
-    }
-    
-    let trackNodes = this.trackNodes.get(trackId) ?? null;
-    if (!trackNodes) {
-      // 트랙 노드가 없으면 생성 (기본 패닝으로)
-      trackNodes = this.getOrCreateTrackNodes(trackId, volume, 0);
-    }
-    if (trackNodes) {
-      trackNodes.gain.gain.value = clamp(volume, 0, 1);
-    }
+    if (!this.context || !Number.isFinite(volume)) return;
+    const target = clamp(volume, 0, 1);
+    const nodes = this.getOrCreateTrackNodes(trackId, target, 0);
+    if (!nodes || nodes.volumeTarget === target) return;
+    nodes.gain.gain.setTargetAtTime(target, this.context.currentTime, MIXER_TIME_CONSTANT);
+    nodes.volumeTarget = target;
   }
 
   /**
-   * 트랙 패닝을 즉시 업데이트합니다
+   * Smoothly updates the track pan.
    * @param trackId - 트랙 ID
    * @param pan - 패닝 값 (-1 ~ 1, -1 = 왼쪽, 0 = 중앙, 1 = 오른쪽)
    */
   updateTrackPan(trackId: string, pan: number): void {
-    // context, masterGain, masterEffectChain이 준비되지 않았으면 무시
-    // (getOrCreateTrackNodes에서도 확인하지만, 여기서도 확인하여 불필요한 호출 방지)
-    if (!this.context || !this.masterGain || !this.masterEffectChain) {
-      return;
-    }
-    
-    let trackNodes = this.trackNodes.get(trackId) ?? null;
-    if (!trackNodes) {
-      // 트랙 노드가 없으면 생성 (기본 볼륨으로)
-      trackNodes = this.getOrCreateTrackNodes(trackId, 1, pan);
-    }
-    if (trackNodes) {
-      trackNodes.panner.pan.value = clamp(pan, -1, 1);
-    }
+    if (!this.context || !Number.isFinite(pan)) return;
+    const target = clamp(pan, -1, 1);
+    const nodes = this.getOrCreateTrackNodes(trackId, 1, target);
+    if (!nodes || nodes.panTarget === target) return;
+    nodes.panner.pan.setTargetAtTime(target, this.context.currentTime, MIXER_TIME_CONSTANT);
+    nodes.panTarget = target;
   }
 
   /**
-   * 마스터 볼륨을 즉시 업데이트합니다
+   * Smoothly updates the master volume and retains the target across contexts.
    * @param volume - 볼륨 값 (0-1 정규화)
    */
   updateMasterVolume(volume: number): void {
-    this.masterVolume = clamp(volume, 0, 1);
-    if (this.masterGain) {
-      this.masterGain.gain.value = this.masterVolume;
+    if (!Number.isFinite(volume)) return;
+    const target = clamp(volume, 0, 1);
+    if (this.masterVolume === target) return;
+    this.masterVolume = target;
+    if (this.masterGain && this.context) {
+      this.masterGain.gain.setTargetAtTime(target, this.context.currentTime, MIXER_TIME_CONSTANT);
     }
   }
 
   /**
-   * 마스터 패닝을 즉시 업데이트합니다
+   * Smoothly updates the master pan and retains the target across contexts.
    * @param pan - 패닝 값 (-1 ~ 1, -1 = 왼쪽, 0 = 중앙, 1 = 오른쪽)
    */
   updateMasterPan(pan: number): void {
@@ -613,7 +607,9 @@ export class AudioEngine {
     const value = clamp(pan, -1, 1);
     if (value === this.masterPan) return;
     this.masterPan = value;
-    if (this.masterPanner && this.context) this.masterPanner.pan.setTargetAtTime(value, this.context.currentTime, 0.01);
+    if (this.masterPanner && this.context) {
+      this.masterPanner.pan.setTargetAtTime(value, this.context.currentTime, MIXER_TIME_CONSTANT);
+    }
   }
 
   /**
@@ -773,12 +769,7 @@ export class AudioEngine {
   }
 
   private getScheduledTrackNodes(note: ScheduledNote): TrackAudioNodes | null {
-    const nodes = this.getOrCreateTrackNodes(note.trackId, note.trackVolume, note.trackPan);
-    if (nodes) {
-      nodes.gain.gain.value = clamp(note.trackVolume, 0, 1);
-      nodes.panner.pan.value = clamp(note.trackPan, -1, 1);
-    }
-    return nodes;
+    return this.getOrCreateTrackNodes(note.trackId, note.trackVolume, note.trackPan);
   }
 
   /**

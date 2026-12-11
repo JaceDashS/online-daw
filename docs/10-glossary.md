@@ -1,5 +1,10 @@
 # Glossary
 
+## Mixer Target
+
+- Definition — The last requested linear gain or stereo pan for a track or the master, used to control a settling AudioParam.
+- Code — `TrackAudioNodes.volumeTarget`, `TrackAudioNodes.panTarget`, `AudioEngine.updateMasterVolume`, `AudioEngine.updateMasterPan`.
+
 ## Unscheduled Tail
 
 - Definition: Playback events with an onset at or after the exclusive end of the last submitted lookahead window.

@@ -48,13 +48,15 @@ let stopCount = 0;
 let tick!: () => void;
 let finishPrefetch!: () => void;
 const masterVolumes: number[] = [];
+const trackVolumes: number[] = [];
 Object.assign(window, { setInterval: (fn: () => void) => { tick = fn; return 1; } });
 Object.assign(engine, {
   ensureRunning: async () => {}, getCurrentTime: () => currentTime,
   stopAll: () => { stopCount++; },
   prefetchSamplesForEvents: () => new Promise<void>(resolve => { finishPrefetch = resolve; }),
   updateMasterVolume: (value: number) => masterVolumes.push(value),
-  updateTrackVolume() {}, updateTrackPan() {}, updateTrackEffects() {},
+  updateTrackVolume: (_trackId: string, volume: number) => trackVolumes.push(volume),
+  updateTrackPan() {}, updateTrackEffects() {},
   scheduleNote: (note: { midi: number }) => {
     pitches.push(note.midi);
     return () => cancelled.push(note.midi);
@@ -72,6 +74,9 @@ await start;
 assert.deepEqual(pitches, [65]);
 assert.equal(masterVolumes.at(-1), 0.3);
 const note = { note: 70, startTick: 720, durationTicks: 120, velocity: 100 };
+updateTrack('t', { volume: 0.4 });
+assert.equal(trackVolumes.at(-1), 0.4);
+const mixUpdatesBeforeNote = trackVolumes.length;
 addNoteToMidiPart('p', note, true); // Exactly on the exclusive window end.
 addNoteToMidiPart('p', { ...note, note: 71, startTick: 960 }, true);
 removeNoteFromMidiPart('p', 2, true);
@@ -79,6 +84,7 @@ await Promise.resolve();
 currentTime = 0.575;
 tick();
 assert.deepEqual(pitches, [65, 70]);
+assert.equal(trackVolumes.length, mixUpdatesBeforeNote, 'dispatching later notes does not reapply old fader values');
 addNoteToMidiPart('p', { ...note, note: 72, startTick: 1920 }, true);
 updateBpm(60);
 await Promise.resolve();
