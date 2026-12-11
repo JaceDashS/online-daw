@@ -1,8 +1,8 @@
+import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useEffect } from 'react';
 import { getProject, getMidiPartNotes, removeMultipleNotesFromMidiPart, updateNoteInMidiPart, undoMidiPart, redoMidiPart, mergeNotes, addMultipleNotesToMidiPart } from '../store/projectStore';
 import { isSplitByKey3Mode, useUIState } from '../store/uiStore';
-import { getPpqn, getTimeSignature, ticksToSecondsPure, secondsToTicksPure } from '../utils/midiTickUtils';
-import { quantizeNote } from '../components/MidiEditor/MidiEditorCalculations';
+import { getPpqn } from '../utils/midiTickUtils';
 import type { AudioEngine } from '../core/audio/AudioEngine';
 import type { MidiNote } from '../types/project';
 
@@ -12,6 +12,7 @@ type UIStateType = ReturnType<typeof useUIState>;
  * useMidiEditorKeyboardShortcuts 훅 Props
  */
 export interface UseMidiEditorKeyboardShortcutsProps {
+  mapper: PartTimeMapper;
   /** 편집할 MIDI 파트의 ID */
   partId: string;
   /** 선택된 노트 인덱스 Set */
@@ -61,6 +62,7 @@ export interface UseMidiEditorKeyboardShortcutsProps {
  * Phase 7.9.1: 키보드 단축키 핸들러를 훅으로 추출
  */
 export const useMidiEditorKeyboardShortcuts = ({
+  mapper,
   partId,
   selectedNotes,
   setSelectedNotes,
@@ -434,14 +436,6 @@ export const useMidiEditorKeyboardShortcuts = ({
           const part = project.midiParts.find(p => p.id === partId);
           if (!part) return;
           
-          const projectTimeSignature = getTimeSignature(project);
-          const ppqn = getPpqn(project);
-          const tempoMap = project.timing?.tempoMap ?? [];
-          const beatUnit = projectTimeSignature[1];
-          const noteValueRatio = 4 / beatUnit;
-          const secondsPerBeat = (60 / bpm) * noteValueRatio;
-          const gridSize = secondsPerBeat;
-          
           const selectedIndices = Array.from(selectedSustainRange)
             .filter(index => index >= 0 && index < sustainRanges.length)
             .sort((a, b) => a - b);
@@ -453,30 +447,11 @@ export const useMidiEditorKeyboardShortcuts = ({
               return range;
             }
             
-            // tick을 seconds로 변환 (상대 시간)
-            const { startTime: startTimeRelative } = ticksToSecondsPure(range.startTick, 0, tempoMap, projectTimeSignature, ppqn);
-            const { startTime: endTimeRelative } = ticksToSecondsPure(range.endTick, 0, tempoMap, projectTimeSignature, ppqn);
-            
-            // 상대 시간을 절대 시간으로 변환 (마디 기준)
-            const startTimeAbsolute = partStartTime + startTimeRelative;
-            const endTimeAbsolute = partStartTime + endTimeRelative;
-            
-            // 퀀타이즈 적용 (절대 시간 기준)
-            const quantizedStartTimeAbsolute = quantizeNote(startTimeAbsolute, gridSize);
-            const quantizedEndTimeAbsolute = quantizeNote(endTimeAbsolute, gridSize);
-            
-            // 절대 시간을 상대 시간으로 변환
-            const quantizedStartTimeRelative = quantizedStartTimeAbsolute - partStartTime;
-            const quantizedEndTimeRelative = quantizedEndTimeAbsolute - partStartTime;
-            
-            // 상대 시간을 tick으로 변환
-            const { startTick: quantizedStartTick } = secondsToTicksPure(quantizedStartTimeRelative, 0, tempoMap, projectTimeSignature, ppqn);
-            const { startTick: quantizedEndTick } = secondsToTicksPure(quantizedEndTimeRelative, 0, tempoMap, projectTimeSignature, ppqn);
-            
-            const newStartTick = Math.max(0, quantizedStartTick);
-            const newEndTick = Math.max(newStartTick, quantizedEndTick);
+            const newStartTick = Math.max(0, mapper.snapTick(range.startTick));
+            const newEndTick = Math.max(newStartTick, mapper.snapTick(range.endTick));
             
             return {
+              ...range,
               startTick: newStartTick,
               endTick: newEndTick,
             };
@@ -492,13 +467,6 @@ export const useMidiEditorKeyboardShortcuts = ({
           const part = project.midiParts.find(p => p.id === partId);
           if (!part) return;
           
-          const projectTimeSignature = getTimeSignature(project);
-          const ppqn = getPpqn(project);
-          const tempoMap = project.timing?.tempoMap ?? [];
-          const beatUnit = projectTimeSignature[1];
-          const noteValueRatio = 4 / beatUnit;
-          const secondsPerBeat = (60 / bpm) * noteValueRatio;
-          const gridSize = secondsPerBeat;
           
           const currentNotes = getMidiPartNotes(partId);
           const notesToQuantize = Array.from(selectedNotes)
@@ -508,22 +476,7 @@ export const useMidiEditorKeyboardShortcuts = ({
           notesToQuantize.forEach(({ index, note }) => {
             const originalStartTick = note.startTick ?? 0;
             
-            // tick을 seconds로 변환 (상대 시간)
-            const { startTime: startTimeRelative } = ticksToSecondsPure(originalStartTick, 0, tempoMap, projectTimeSignature, ppqn);
-            
-            // 상대 시간을 절대 시간으로 변환 (마디 기준)
-            const startTimeAbsolute = partStartTime + startTimeRelative;
-            
-            // 퀀타이즈 적용 (절대 시간 기준)
-            const quantizedStartTimeAbsolute = quantizeNote(startTimeAbsolute, gridSize);
-            
-            // 절대 시간을 상대 시간으로 변환
-            const quantizedStartTimeRelative = quantizedStartTimeAbsolute - partStartTime;
-            
-            // 상대 시간을 tick으로 변환
-            const { startTick: quantizedStartTick } = secondsToTicksPure(quantizedStartTimeRelative, 0, tempoMap, projectTimeSignature, ppqn);
-            
-            const newStartTick = Math.max(0, quantizedStartTick);
+            const newStartTick = Math.max(0, mapper.snapTick(originalStartTick));
             if (newStartTick === originalStartTick) {
               return;
             }
@@ -579,5 +532,5 @@ export const useMidiEditorKeyboardShortcuts = ({
       window.removeEventListener('keydown', handleKeyPress, true);
       window.removeEventListener('keyup', handleKeyUp, true);
     };
-  }, [partId, selectedNotes, timeSignature, velocityTabSelection, selectedSustainRange, sustainRanges, ui, onClose, updateSustainControlChanges, setPartNotes, clampPianoPitch, audioEngineRef, lastPreviewedPitchesRef, setSplitPreviewX, setSplitPreviewNoteIndex, setSelectedNotes, setIsRedThemeActive, isRedThemeActive, bpm, partStartTime, setSelectedSustainRange]);
+  }, [mapper, partId, selectedNotes, timeSignature, velocityTabSelection, selectedSustainRange, sustainRanges, ui, onClose, updateSustainControlChanges, setPartNotes, clampPianoPitch, audioEngineRef, lastPreviewedPitchesRef, setSplitPreviewX, setSplitPreviewNoteIndex, setSelectedNotes, setIsRedThemeActive, isRedThemeActive, bpm, partStartTime, setSelectedSustainRange]);
 };

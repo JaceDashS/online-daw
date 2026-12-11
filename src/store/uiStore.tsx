@@ -78,8 +78,7 @@ export interface UIState {
   // 현재 열려있는 미디 에디터의 파트 ID
   editingPartId: string | null;
   
-  // 호버된 미디 파트 ID
-  hoveredPartId: string | null;
+  // 호버된 미디 파트 ID는 앱 전체 리렌더를 피하기 위해 store/partHoverStore.ts에서 관리한다.
   
   // 드래그 중인지 여부
   isDraggingPart: boolean;
@@ -152,8 +151,6 @@ export interface UIActions {
   clearExportRange: () => void;
   
   setEditingPartId: (partId: string | null) => void;
-  
-  setHoveredPartId: (partId: string | null) => void;
   
   setIsDraggingPart: (isDragging: boolean) => void;
 }
@@ -236,7 +233,6 @@ export type UIAction =
   
   // 편집 상태
   | { type: 'SET_EDITING_PART_ID'; payload: string | null }
-  | { type: 'SET_HOVERED_PART_ID'; payload: string | null }
   | { type: 'SET_IS_DRAGGING_PART'; payload: boolean };
 
 type UIContextType = UIState & UIActions;
@@ -349,7 +345,6 @@ const initialState: UIState = {
   exportRangeStart: null,
   exportRangeEnd: null,
   editingPartId: null,
-  hoveredPartId: null,
   isDraggingPart: false,
 };
 
@@ -536,8 +531,6 @@ const uiReducer = (state: UIState, action: UIAction): UIState => {
     // 편집 상태
     case 'SET_EDITING_PART_ID':
       return { ...state, editingPartId: action.payload };
-    case 'SET_HOVERED_PART_ID':
-      return { ...state, hoveredPartId: action.payload };
     case 'SET_IS_DRAGGING_PART':
       return { ...state, isDraggingPart: action.payload };
     
@@ -781,9 +774,6 @@ export const UIProvider: React.FC<UIProviderProps> = ({ children }) => {
     // 편집 상태
     setEditingPartId: useCallback((partId: string | null) => {
       dispatch({ type: 'SET_EDITING_PART_ID', payload: partId });
-    }, []),
-    setHoveredPartId: useCallback((partId: string | null) => {
-      dispatch({ type: 'SET_HOVERED_PART_ID', payload: partId });
     }, []),
     setIsDraggingPart: useCallback((isDragging: boolean) => {
       dispatch({ type: 'SET_IS_DRAGGING_PART', payload: isDragging });

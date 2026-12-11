@@ -1,14 +1,12 @@
 import React from 'react';
 import styles from './EventDisplay.module.css';
 import { EVENT_DISPLAY_CONSTANTS } from '../../constants/ui';
-import { ticksToSecondsPure, getTimeSignature, getPpqn } from '../../utils/midiTickUtils';
+import { createPartTimeMapper } from '../../domain/timing/partTimeMapper';
+import { createClipThumbnail } from './clipThumbnail';
 import { getProject } from '../../store/projectStore';
 import { findMidiPartsByTrackId, findMidiPartById } from '../../store/projectState';
 import { isSplitMode } from '../../store/uiStore';
-import { selectProject } from '../../store/selectors';
-import { getRenderableNoteRange } from '../../utils/midiUtils';
-import { measureToTime } from '../../store/projectStore';
-import type { Track, MidiPart, MidiNote } from '../../types/project';
+import type { Track, MidiNote } from '../../types/project';
 
 // 리사이즈 핸들 크기 (픽셀 단위, 줌 레벨과 무관하게 고정)
 const RESIZE_HANDLE_WIDTH_PX = 15;
@@ -125,13 +123,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   measureMarkers,
   onTrackMouseDown,
   onTrackClick,
-  // Step 9.4.1: 기본 미디파트 클립 렌더링 props
-  bpm,
   timeSignature,
   ppqn,
   isDraggingPart,
   draggedPartsInfo,
-  partDragOffset,
   isResizingPart,
   resizePartId,
   resizePreview,
@@ -164,6 +159,12 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   dragStart,
   dragCurrent,
 }) => {
+  const tempoMap = getProject().timing?.tempoMap ?? [];
+  const dropPositions = isDraggingPart && partDragStart ? calculateDropPosition()?.partDropPositions ?? [] : [];
+  const dropsByPart = new Map(dropPositions.map(drop => [drop.partId, drop]));
+  const projectClip = (startTick: number, durationTicks: number) => createClipThumbnail(
+    createPartTimeMapper(tempoMap, timeSignature, ppqn, startTick), durationTicks, visibleStartTime, visibleEndTime
+  );
   return (
     <>
       {/* Export 범위 오버레이 */}
@@ -275,31 +276,19 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             {/* 인덱스를 사용하여 트랙별 파트 조회 */}
             {findMidiPartsByTrackId(track.id)
               .map(part => {
-                  // Tick 기반 파트 렌더링 (SMF 표준 정합)
-                  // props로 받은 timeSignature와 ppqn을 사용하여 타임 시그니처 변경 시 즉시 반영
-                  const currentProject = getProject();
-                  const partStartTick = part.startTick;
-                  const partDurationTicks = part.durationTicks;
-                  const projectTimeSignature = timeSignature || getTimeSignature(currentProject);
-                  const projectPpqn = ppqn || getPpqn(currentProject);
-                const tempoMap = currentProject.timing?.tempoMap ?? [];
-                const { startTime: partStartTime, duration: partDuration } = ticksToSecondsPure(
-                  partStartTick,
-                  partDurationTicks,
-                  tempoMap,
-                  projectTimeSignature,
-                  projectPpqn
-                );
-
-                if (visibleEndTime > visibleStartTime) {
-                  const partEndTime = partStartTime + partDuration;
-                  if (partEndTime < visibleStartTime || partStartTime > visibleEndTime) {
-                    return null;
-                  }
-                }
-                
-                const isDragged = isDraggingPart && draggedPartsInfo.some(info => info.partId === part.id);
-                const shouldHideOriginal = isDragged && !isCtrlPressedDuringDrag;
+                const drop = dropsByPart.get(part.id);
+                const isDragged = isDraggingPart && drop !== undefined;
+                const moving = isDragged && !isCtrlPressedDuringDrag;
+                if (moving && drop.newTrackId !== track.id) return null;
+                const trim = isResizingPart && resizePartId === part.id ? resizePreview : null;
+                const displayStartTick = trim?.startTick ?? (moving ? drop.newStartTick : part.startTick);
+                const displayPartDurationTicks = trim?.durationTicks ?? part.durationTicks;
+                const thumbnail = projectClip(displayStartTick, displayPartDurationTicks);
+                if (!thumbnail.visible) return null;
+                const finalPartX = thumbnail.startTime * pixelsPerSecond;
+                const partWidth = thumbnail.duration * pixelsPerSecond;
+                const noteOffset = trim && resizeSide === 'left'
+                  ? (resizeStart?.originalStartTick ?? part.startTick) - displayStartTick : 0;
                 
                 // 미디파트의 노트 가져오기
                 const partNotes = part.notes || [];
@@ -317,76 +306,12 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 const partHeight = trackHeight - 2;
                 const noteRange = maxNote >= minNote ? (maxNote - minNote + 1) : 0;
                 
-                // 트랙 간 이동 모드일 때는 원래 트랙에서 숨김
-                if (shouldHideOriginal && isTrackMovingMode && partDragStart && track.id === partDragStart.partTrackId) {
-                  let currentTrackId = partDragStart.partTrackId;
-                  let accumulatedHeightForDrag = 0;
-                  const dragY = partDragStart.y + partDragOffset.y;
-                    
-                  if (dragY < 0 && tracks.length > 0) {
-                    currentTrackId = tracks[0].id;
-                  } else {
-                    let foundTrack = false;
-                    for (const t of tracks) {
-                      const tHeight = trackHeights.get(t.id) || 70;
-                      const tTop = accumulatedHeightForDrag;
-                      const tBottom = accumulatedHeightForDrag + tHeight;
-                        
-                      if (dragY >= tTop && dragY < tBottom) {
-                        currentTrackId = t.id;
-                        foundTrack = true;
-                        break;
-                      }
-                      accumulatedHeightForDrag += tHeight;
-                    }
-                      
-                    if (!foundTrack && tracks.length > 0) {
-                      currentTrackId = tracks[tracks.length - 1].id;
-                    }
-                  }
-                    
-                  if (currentTrackId !== partDragStart.partTrackId) {
-                    return null;
-                  }
-                }
-                
-                const baseX = partStartTime * pixelsPerSecond;
-                const partX = shouldHideOriginal ? baseX + partDragOffset.x : baseX;
-                
-                // 리사이징 미리보기 적용
-                let displayStartTick = part.startTick;
-                let displayDurationTicks = part.durationTicks;
-                if (isResizingPart && resizePartId === part.id && resizePreview) {
-                  displayStartTick = resizePreview.startTick;
-                  displayDurationTicks = resizePreview.durationTicks;
-                }
-                
-                  // 상위 스코프의 변수 재사용 (props로 받은 timeSignature와 ppqn 사용)
-                  const { startTime: displayStartTime, duration: displayDuration } = ticksToSecondsPure(
-                    displayStartTick,
-                    displayDurationTicks,
-                    tempoMap,
-                    projectTimeSignature,
-                    projectPpqn
-                  );
-                const displayX = displayStartTime * pixelsPerSecond;
-                const displayWidth = displayDuration * pixelsPerSecond;
-                
-                const partWidth = isResizingPart && resizePartId === part.id && resizePreview 
-                  ? displayWidth 
-                  : partDuration * pixelsPerSecond;
-                const finalPartX = isResizingPart && resizePartId === part.id && resizePreview
-                  ? displayX
-                  : partX;
                 
                 const isSelected = selectedClipIds.has(part.id);
                 const isHovered = hoveredPartId === part.id;
                 const showScissors = isSplitMode(cursorMode) && isHovered;
                 const shouldRenderResizeHandles = !isDragged && !isSplitMode(cursorMode);
 
-                const displayPartDurationTicks = (isResizingPart && resizePartId === part.id && resizePreview)
-                  ? resizePreview.durationTicks
-                  : part.durationTicks;
 
                 const getNoteY = (noteValue: number) => {
                   if (partNotes.length === 0 || noteRange === 0) return 0;
@@ -398,6 +323,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   <div
                     key={part.id}
                     className={`${styles.clip} ${isSelected ? styles.clipSelected : ''} ${showScissors ? styles.clipScissorsCursor : ''}`}
+                    data-part-id={part.id}
                     style={{
                       position: 'absolute',
                       left: `${finalPartX}px`,
@@ -488,63 +414,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       <div className={styles.clipNotesPreview}>
                         {(() => {
                           const nodes = partNotes.map((note, index) => {
-                            let noteStartTickRelative = note.startTick;
-                            let noteDurationTicks = note.durationTicks ?? 0;
-
-                            // 왼쪽 리사이즈 미리보기 중: 노트의 절대 시작이 새 파트 시작보다 앞에 있으면 밀어내거나 숨김
-                            let shouldHideNote = false;
-                            if (isResizingPart && resizePartId === part.id && resizePreview && resizeStart && resizeSide === 'left') {
-                              const originalPartStartTick = resizeStart.originalStartTick;
-                              const newPartStartTick = resizePreview.startTick;
-
-                              // 노트의 상대 위치가 음수일 때는 현재 파트의 시작 위치를 사용해야 함
-                              let absoluteNoteStartTick: number;
-                              if (noteStartTickRelative < 0) {
-                                absoluteNoteStartTick = part.startTick + noteStartTickRelative;
-                              } else {
-                                absoluteNoteStartTick = originalPartStartTick + noteStartTickRelative;
-                              }
-                              const absoluteNoteEndTick = absoluteNoteStartTick + noteDurationTicks;
-
-                              if (absoluteNoteStartTick < newPartStartTick) {
-                                if (absoluteNoteEndTick <= newPartStartTick) {
-                                  shouldHideNote = true;
-                                } else {
-                                  noteStartTickRelative = 0;
-                                  noteDurationTicks = absoluteNoteEndTick - newPartStartTick;
-                                }
-                              } else {
-                                noteStartTickRelative = absoluteNoteStartTick - newPartStartTick;
-                                const newRelativeEndTick = absoluteNoteEndTick - newPartStartTick;
-                                if (newRelativeEndTick > displayPartDurationTicks) {
-                                  noteDurationTicks = displayPartDurationTicks - noteStartTickRelative;
-                                }
-                              }
-                            }
-
-                            if (shouldHideNote) return null;
-                            if (noteDurationTicks <= 0) return null;
-
-                            const noteEndTickRelative = noteStartTickRelative + noteDurationTicks;
-                            // 파트 범위 밖이면 렌더링하지 않음
-                            if (noteEndTickRelative <= 0 || noteStartTickRelative >= displayPartDurationTicks) return null;
-
-                            // 파트 범위로 클리핑
-                            const clippedStartTick = Math.max(0, noteStartTickRelative);
-                            const clippedEndTick = Math.min(displayPartDurationTicks, noteEndTickRelative);
-                            const clippedDurationTicks = clippedEndTick - clippedStartTick;
-                            if (clippedDurationTicks <= 0) return null;
-
-                            if (visibleEndTime > visibleStartTime && displayDuration > 0) {
-                              const noteStartTime = displayStartTime + (clippedStartTick / displayPartDurationTicks) * displayDuration;
-                              const noteEndTime = noteStartTime + (clippedDurationTicks / displayPartDurationTicks) * displayDuration;
-                              if (noteEndTime < visibleStartTime || noteStartTime > visibleEndTime) {
-                                return null;
-                              }
-                            }
-
-                            const noteX = (clippedStartTick / displayPartDurationTicks) * 100;
-                            const noteWidth = Math.max(1, (clippedDurationTicks / displayPartDurationTicks) * 100);
+                            const geometry = thumbnail.note(note.startTick + noteOffset, note.durationTicks);
+                            if (!geometry) return null;
+                            const { noteX, noteWidth } = geometry;
                             const noteY = getNoteY(note.note);
                             const noteHeight = Math.max(1, partHeight / (noteRange + 1));
 
@@ -574,42 +446,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               
               {/* Step 9.4.4: 드래그 중인 클립들이 다른 트랙으로 이동 중일 때 미리보기 */}
               {isDraggingPart && partDragStart && (() => {
-                const dropPosition = calculateDropPosition();
-                if (!dropPosition) {
-                  return null;
-                }
-
-                const { baseNewTrackId, partDropPositions } = dropPosition;
-                
-                if (!baseNewTrackId) {
-                  return null;
-                }
-                
-                const hasPartDroppingToThisTrack = partDropPositions.some(({ newTrackId }) => newTrackId === track.id);
-                if (!hasPartDroppingToThisTrack) {
-                  return null;
-                }
-                
-                if (!isCtrlPressedDuringDrag) {
-                  const allPartsFromThisTrack = partDropPositions
-                    .filter(({ newTrackId }) => newTrackId === track.id)
-                    .every(({ partId }) => {
-                      const originalTrackId = draggedPartsInfo.find(info => info.partId === partId)?.originalTrackId;
-                      return originalTrackId === track.id;
-                    });
-                  if (allPartsFromThisTrack && track.id === partDragStart.partTrackId) {
-                    return null;
-                  }
-                  
-                  if (track.id === partDragStart.partTrackId) {
-                    return null;
-                  }
-                }
-                
-                const project = selectProject();
                 const previewParts: React.ReactNode[] = [];
-                
-                partDropPositions.forEach(({ partId, newStartTick, newTrackId }) => {
+                dropPositions.forEach(({ partId, newStartTick, newTrackId }) => {
                   const part = findMidiPartById(partId);
                   if (!part) return;
                   
@@ -620,19 +458,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   }
                   
                     if (newTrackId === track.id && (isCtrlPressedDuringDrag || originalTrackId !== track.id)) {
-                     // props로 받은 timeSignature와 ppqn을 사용하여 타임 시그니처 변경 시 즉시 반영
-                     const dragProjectTimeSignature = timeSignature || getTimeSignature(project);
-                     const dragPpqn = ppqn || getPpqn(project);
-                    const dragTempoMap = project.timing?.tempoMap ?? [];
-                    const { startTime: newStartTime, duration: partDuration } = ticksToSecondsPure(
-                      newStartTick,
-                      part.durationTicks,
-                      dragTempoMap,
-                      dragProjectTimeSignature,
-                      dragPpqn
-                    );
-                    const partX = newStartTime * pixelsPerSecond;
-                    const partWidth = partDuration * pixelsPerSecond;
+                    const thumbnail = projectClip(newStartTick, part.durationTicks);
+                    if (!thumbnail.visible) return;
+                    const partX = thumbnail.startTime * pixelsPerSecond;
+                    const partWidth = thumbnail.duration * pixelsPerSecond;
                     const draggedPartHeight = trackHeight - 2;
                     
                     const draggedPartNotes = part.notes || [];
@@ -670,28 +499,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         {draggedPartNotes.length > 0 ? (
                           <div className={styles.clipNotesPreview}>
                             {draggedPartNotes.map((note: MidiNote, index: number) => {
-                              const tempPart: MidiPart = {
-                                ...part,
-                                startTick: newStartTick,
-                                durationTicks: part.durationTicks
-                              };
-                              
-                              const renderRange = getRenderableNoteRange(note, tempPart, bpm, timeSignature, ppqn);
-                              
-                              if (!renderRange) {
-                                return null;
-                              }
-                              
-                              const { startTime: noteStartTime, duration: noteDuration } = measureToTime(
-                                renderRange.measureStart,
-                                renderRange.measureDuration,
-                                bpm,
-                                timeSignature
-                              );
-                              
-                              const noteX = (noteStartTime / partDuration) * 100;
+                              const geometry = thumbnail.note(note.startTick, note.durationTicks);
+                              if (!geometry) return null;
+                              const { noteX, noteWidth } = geometry;
                               const noteY = getDraggedNoteY(note.note);
-                              const noteWidth = Math.max(1, (noteDuration / partDuration) * 100);
                               const noteHeight = Math.max(1, draggedPartHeight / (draggedNoteRange + 1));
                               
                               return (

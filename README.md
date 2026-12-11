@@ -14,7 +14,7 @@ It provides MIDI editing and client-side real-time collaboration.
 - **Standard MIDI File (SMF) support**: import and export MIDI files following the MIDI 1.0 specification
 - **Real-time collaboration**: WebSocket signaling and WebRTC peer-to-peer collaboration
 - **Multi-track**: per-track volume, pan and effects
-- **Audio engine**: sample-based playback (SFZ: piano, GM drums) with a custom effect chain
+- **Instruments**: sampled piano and GM drums, plus oscillator-based synth bass, pad and lead. All five use the track mixer and effect chain during playback.
 - **Audio effects**: EQ, delay, compressor, reverb and more on tracks and the master channel
 - **Project files**: save and load projects as JSON and MIDI
 - **History**: undo / redo for notes and parts
@@ -136,9 +136,18 @@ Project documentation is primarily written in Korean. Start from the [documentat
 - [Project save/load format](docs/specs/app/30-project-save-load-specification.md)
 - [Real-time collaboration spec](docs/specs/collaboration/00-index.md)
 - [jace-s notices and sign-in](docs/specs/app/40-service-notices-and-login.md)
-- [Architecture](docs/architecture/30-playback-architecture.md)
+- [Architecture](docs/design/playback/15-playback-architecture.md)
 - [User manual](docs/guides/20-user-manual.md)
 
 ## License
 
 See [LICENSE](LICENSE).
+
+### Sample Licenses
+
+The bundled instrument samples keep their original licenses. Their license files are kept next to the samples.
+
+Piano and drum audio is distributed as mono Ogg Opus (64 kbps target). Playback requires Ogg Opus decoding, including Safari 18.4 or newer on Apple devices. To reproduce the conversion from the original sample pack, run `node scripts/convert-samples-to-opus.mjs` with `ffmpeg` and `ffprobe` on `PATH`.
+
+- Piano: [Upright Piano KW](http://freepats.zenvoid.org/) (FreePats), CC0. See `public/samples/pianos/UprightPianoKW-small-bright-SFZ+FLAC-20190703/readme.txt`.
+- Drums: the percussion kit from FreePats General MIDI 2022-10-26. Only the `Percussion` samples are included; the melodic instruments were removed because the app does not use them. Individual samples are CC0, GPLv2+ or GPLv3+, each with an exception for music made with them. See `readme.txt`, `cc0.txt` and `gpl.txt` in `public/samples/drums/FreePatsGM-SFZ+FLAC-20221026/`.

@@ -18,6 +18,7 @@ export type TrackChangeEvent = {
  * Publisher-Subscriber 패턴을 사용하여 미디파트 변경을 구독자에게 알립니다.
  */
 export type MidiPartChangeEvent = 
+  | { type: 'trimStart'; partId: string; newStartTick: number; newDurationTicks: number }
   | { type: 'add'; part: MidiPart }
   | { type: 'remove'; partId: string }
   | { type: 'update'; partId: string; changes: Partial<MidiPart> }
@@ -28,7 +29,8 @@ export type MidiPartChangeEvent =
  * 미디 노트 변경 이벤트 타입
  * Publisher-Subscriber 패턴을 사용하여 미디 노트 변경을 구독자에게 알립니다.
  */
-export type MidiNoteChangeEvent = 
+export type MidiNoteChangeEvent =
+  | { type: 'patch'; partId: string; splices: import('./history/replayNotes').NoteSplice[] }
   | { type: 'add'; partId: string; note: MidiNote; noteIndex?: number }
   | { type: 'remove'; partId: string; noteIndex: number }
   | { type: 'update'; partId: string; noteIndex: number; changes: Partial<MidiNote> }
@@ -40,6 +42,7 @@ export type MidiNoteChangeEvent =
  * Publisher-Subscriber 패턴을 사용하여 프로젝트 변경을 구독자에게 알립니다.
  */
 export type ProjectChangeEvent = 
+  | { type: 'locator' }
   | { type: 'bpm'; bpm: number }
   | { type: 'timeSignature'; timeSignature: [number, number] }
   | { type: 'master'; changes: { volume?: number; pan?: number; effects?: Effect[] } }

@@ -57,24 +57,19 @@
 
 .playButton:hover,
 .pauseButton:hover,
-.stopButton:hover,
-.recordButton:hover {
+.stopButton:hover {
   color: #cccccc;
 }
 
 .playButton:active,
 .pauseButton:active,
-.stopButton:active,
-.recordButton:active {
+.stopButton:active {
   color: #ffffff;
 }
 
-.recordButton.recordActive {
-  color: #aa5a5a;
-}
-
-.recordButton.recordActive:hover {
-  color: #cc7a7a;
+.recordButton:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .timeDisplay {

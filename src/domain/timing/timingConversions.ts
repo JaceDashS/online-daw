@@ -41,6 +41,47 @@ export function mpqnToBpm(mpqn: number): number {
 }
 
 /**
+ * 템포 구간 하나에서 초당 tick 수 (내부 헬퍼)
+ *
+ * SMF 규칙: PPQN과 MPQN은 모두 4분음표 기준이므로 tick↔초 변환은 박자표 분모와 무관하다.
+ * 분모(beatUnit)는 마디/박 배치(measureToTicks 등)에만 영향을 준다.
+ * 예: PPQN 480, MPQN 500000(120 BPM) → 960 tick/초 (4/4, 6/8 모두 동일)
+ */
+function ticksPerSecondAt(mpqn: number, ppqn: number): number {
+  return (ppqn * 1000000) / mpqn;
+}
+
+/** Immutable piecewise-linear projection; later events win at duplicate ticks. */
+export function compileTempoMap(tempoMap: TempoEvent[], ppqn: number) {
+  const events = normalizeTempoMap(tempoMap);
+  const ticks = events.map(event => event.tick);
+  const rates = events.map(event => ticksPerSecondAt(event.mpqn, ppqn));
+  const seconds = [0];
+  for (let i = 1; i < ticks.length; i++) {
+    seconds.push(seconds[i - 1] + (ticks[i] - ticks[i - 1]) / rates[i - 1]);
+  }
+  function segment(starts: number[], position: number): number {
+    let low = 0;
+    let high = starts.length;
+    while (low + 1 < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (starts[mid] <= position) low = mid;
+      else high = mid;
+    }
+    return low;
+  }
+  const tickToSeconds = (tick: number) => {
+    const i = segment(ticks, tick);
+    return seconds[i] + (tick - ticks[i]) / rates[i];
+  };
+  const secondsToTick = (time: number) => {
+    const i = segment(seconds, time);
+    return ticks[i] + (time - seconds[i]) * rates[i];
+  };
+  return { tickToSeconds, secondsToTick };
+}
+
+/**
  * 마디 → Tick 변환
  * 
  * @param measureStart - 시작 마디 위치
@@ -102,7 +143,7 @@ export function ticksToMeasure(
  * @param startTick - 시작 Tick 위치
  * @param durationTicks - Tick 단위 길이
  * @param tempoMap - 템포 맵 (tick 오름차순 정렬)
- * @param timeSignature - 타임 시그니처
+ * @param _timeSignature - 타임 시그니처 (호환용, tick↔초 변환에는 영향 없음: PPQN·MPQN은 4분음표 기준)
  * @param ppqn - PPQN
  * @returns 변환된 시간 정보
  */
@@ -110,12 +151,10 @@ export function ticksToSeconds(
   startTick: number,
   durationTicks: number,
   tempoMap: TempoEvent[],
-  timeSignature: [number, number],
+  _timeSignature: [number, number],
   ppqn: number
 ): { startTime: number; duration: number } {
   const endTick = startTick + durationTicks;
-  const beatUnit = timeSignature[1];
-  const noteValueRatio = 4 / beatUnit;
 
   // SMF semantics: If there is no tempo event at tick 0, tempo is 120 BPM until the first SetTempo.
   const normalizedTempoMap = normalizeTempoMap(tempoMap);
@@ -134,9 +173,7 @@ export function ticksToSeconds(
       if (overlapStart >= overlapEnd) continue;
 
       const segmentTicks = overlapEnd - overlapStart;
-      const bpm = mpqnToBpm(tempoEvent.mpqn);
-      const secondsPerBeat = (60 / bpm) * noteValueRatio;
-      const ticksPerSecond = ppqn / secondsPerBeat;
+      const ticksPerSecond = ticksPerSecondAt(tempoEvent.mpqn, ppqn);
       totalSeconds += segmentTicks / ticksPerSecond;
 
       if (segStart > rangeEndTick) break;
@@ -158,15 +195,11 @@ function calculateTicksFromTime(
   startTick: number,
   durationSeconds: number,
   tempoMap: TempoEvent[],
-  timeSignature: [number, number],
   ppqn: number
 ): number {
   let remainingTime = durationSeconds;
   let currentTick = startTick;
   let totalTicks = 0;
-  
-  const beatUnit = timeSignature[1];
-  const noteValueRatio = 4 / beatUnit;
   
   // startTick부터 durationSeconds만큼의 tick 계산
   for (let i = 0; i < tempoMap.length && remainingTime > 0; i++) {
@@ -180,9 +213,7 @@ function calculateTicksFromTime(
       continue;
     }
     
-    const bpm = mpqnToBpm(tempoEvent.mpqn);
-    const secondsPerBeat = (60 / bpm) * noteValueRatio;
-    const ticksPerSecond = ppqn / secondsPerBeat;
+    const ticksPerSecond = ticksPerSecondAt(tempoEvent.mpqn, ppqn);
     
     // 구간의 시작과 끝
     const segmentStartTick = Math.max(currentTick, tempoEvent.tick);
@@ -211,9 +242,7 @@ function calculateTicksFromTime(
   // 남은 시간이 있으면 마지막 템포로 계산
   if (remainingTime > 0) {
     const lastTempo = getTempoAtTick(tempoMap, currentTick === Infinity ? startTick : currentTick);
-    const bpm = mpqnToBpm(lastTempo.mpqn);
-    const secondsPerBeat = (60 / bpm) * noteValueRatio;
-    const ticksPerSecond = ppqn / secondsPerBeat;
+    const ticksPerSecond = ticksPerSecondAt(lastTempo.mpqn, ppqn);
     totalTicks += remainingTime * ticksPerSecond;
   }
   
@@ -226,7 +255,7 @@ function calculateTicksFromTime(
  * @param startTime - 시작 시간 (초)
  * @param duration - 길이 (초)
  * @param tempoMap - 템포 맵 (tick 오름차순 정렬)
- * @param timeSignature - 타임 시그니처
+ * @param _timeSignature - 타임 시그니처 (호환용, tick↔초 변환에는 영향 없음: PPQN·MPQN은 4분음표 기준)
  * @param ppqn - PPQN
  * @returns 변환된 Tick 정보
  */
@@ -234,15 +263,12 @@ export function secondsToTicks(
   startTime: number,
   duration: number,
   tempoMap: TempoEvent[],
-  timeSignature: [number, number],
+  _timeSignature: [number, number],
   ppqn: number
 ): { startTick: number; durationTicks: number } {
   const normalizedTempoMap = normalizeTempoMap(tempoMap);
   let accumulatedTime = 0;
   let accumulatedTick = 0;
-  
-  const beatUnit = timeSignature[1];
-  const noteValueRatio = 4 / beatUnit;
   
   // 음수 시간 처리: 음수 시간은 단순 BPM 계산으로 처리 (템포맵은 0부터 시작)
   if (startTime < 0) {
@@ -250,9 +276,7 @@ export function secondsToTicks(
     const firstTempo = normalizedTempoMap.length > 0 
       ? normalizedTempoMap[0] 
       : { tick: 0, mpqn: bpmToMpqn(120) }; // 기본 120 BPM
-    const bpm = mpqnToBpm(firstTempo.mpqn);
-    const secondsPerBeat = (60 / bpm) * noteValueRatio;
-    const ticksPerSecond = ppqn / secondsPerBeat;
+    const ticksPerSecond = ticksPerSecondAt(firstTempo.mpqn, ppqn);
     const startTick = Math.round(startTime * ticksPerSecond); // 음수 tick 반환
     const durationTicks = Math.round(duration * ticksPerSecond);
     return { startTick, durationTicks };
@@ -266,9 +290,7 @@ export function secondsToTicks(
       ? normalizedTempoMap[i + 1].tick 
       : Infinity;
     
-    const bpm = mpqnToBpm(tempoEvent.mpqn);
-    const secondsPerBeat = (60 / bpm) * noteValueRatio;
-    const ticksPerSecond = ppqn / secondsPerBeat;
+    const ticksPerSecond = ticksPerSecondAt(tempoEvent.mpqn, ppqn);
     
     // 이 구간의 길이 계산
     const segmentStartTick = tempoEvent.tick;
@@ -293,15 +315,13 @@ export function secondsToTicks(
   // startTick을 찾지 못했으면 마지막 템포로 계산
   if (startTick === 0 && accumulatedTime < startTime) {
     const lastTempo = getTempoAtTick(normalizedTempoMap, accumulatedTick === Infinity ? 0 : accumulatedTick);
-    const bpm = mpqnToBpm(lastTempo.mpqn);
-    const secondsPerBeat = (60 / bpm) * noteValueRatio;
-    const ticksPerSecond = ppqn / secondsPerBeat;
+    const ticksPerSecond = ticksPerSecondAt(lastTempo.mpqn, ppqn);
     const remainingTime = startTime - accumulatedTime;
     startTick = (accumulatedTick === Infinity ? 0 : accumulatedTick) + Math.round(remainingTime * ticksPerSecond);
   }
   
   // duration만큼의 tick 계산 (startTick부터)
-  const durationTicks = calculateTicksFromTime(startTick, duration, normalizedTempoMap, timeSignature, ppqn);
+  const durationTicks = calculateTicksFromTime(startTick, duration, normalizedTempoMap, ppqn);
   
   return { startTick, durationTicks };
 }

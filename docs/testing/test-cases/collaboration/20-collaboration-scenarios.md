@@ -33,3 +33,27 @@
 - 호스팅 종료 후 새 룸 생성 → 새로운 룸 코드 발급 확인
 
 ---
+
+## Compound note conflict
+
+- Input: Host and guest share a clip with one note.
+- Steps: Split, merge, undo and redo, then replay a patch against a stale note.
+- Result: Four edits converge without echo. A stale patch leaves the clip intact and requests authoritative repair.
+
+## Framed snapshot
+
+- Input: A 10,000-note score with a Unicode track name and a 4 KiB channel.
+- Steps: Transfer the score, then repeat with a missing middle frame.
+- Result: Complete transfer installs identical data once. A broken transfer triggers recovery without publishing a partial score.
+
+## Superseded mixer timer
+
+- Input: Host pan has a trailing update and volume has a separate timer.
+- Steps: Accept a newer guest pan and advance time past both timers.
+- Result: Pan stays at the guest value across peers and volume still sends its trailing update.
+
+## Missing parent track
+
+- Input: Two clips arrive before their parent track.
+- Steps: Remove the first, move the second, then add the track.
+- Result: Only the second clip appears, at its updated position. Duplicate envelopes do not apply twice.

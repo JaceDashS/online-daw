@@ -303,6 +303,7 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
   return (
     <div 
       className={`${styles.mixerChannel} ${isSelected ? styles.channelSelected : ''}`}
+      data-mixer-channel={currentTrack.id}
       onClick={onClick}
     >
       <div className={styles.channelHeader}>
@@ -311,6 +312,7 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
           <button
             className={`${styles.channelButton} ${styles.solo} ${currentTrack.solo ? styles.active : ''}`}
             title="Solo"
+            aria-pressed={currentTrack.solo}
             onClick={handleSoloClick}
           >
             S
@@ -318,6 +320,7 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
           <button
             className={`${styles.channelButton} ${styles.mute} ${(currentTrack.mute || currentTrack.mutedBySolo) ? styles.active : ''}`}
             title={currentTrack.mute ? "Mute (Manual)" : currentTrack.mutedBySolo ? "Mute (Auto)" : "Mute"}
+            aria-pressed={currentTrack.mute || currentTrack.mutedBySolo}
             onClick={handleMuteClick}
           >
             M

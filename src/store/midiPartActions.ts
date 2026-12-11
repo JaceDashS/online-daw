@@ -5,10 +5,11 @@
  * Phase 4 리팩토링의 일부로 projectStore.ts에서 분리되었습니다.
  */
 
+import { clipNoteTicks } from '../domain/timing/clipNoteTicks';
 import type { MidiPart, MidiNote, MidiControlChange } from '../types/project';
 import { getProject, addMidiPartToProject, removeMidiPartFromProject, removeMultipleMidiPartsFromProject, findMidiPartById, updateMidiPartInIndex } from './projectState';
 import { notifyProjectChange, notifyMidiPartChange } from './projectEvents';
-import { getMidiPartHistory, cloneHistory as cloneNoteHistory } from './history/noteHistory';
+import { getMidiPartHistory, cloneHistory as cloneNoteHistory, rebaseNoteHistory } from './history/noteHistory';
 import { addPartLevelHistoryEntry } from './history/partHistory';
 import { 
   getTimeSignature,
@@ -155,7 +156,7 @@ export const updateMidiPart = (partId: string, updates: Partial<MidiPart>, skipH
     part.trackId = updatesWithoutNotes.trackId;
   }
 
-  if (updatesWithoutNotes.controlChanges !== undefined) {
+  if ('controlChanges' in updatesWithoutNotes) {
     part.controlChanges = updatesWithoutNotes.controlChanges;
   }
   
@@ -186,18 +187,38 @@ export const updateMidiPart = (partId: string, updates: Partial<MidiPart>, skipH
   
   // 미디파트 변경 이벤트 발행 (동기화용)
   // startTick 변경 시 move 이벤트
-  if (updatesWithoutNotes.startTick !== undefined) {
+  const propertyCount = Object.keys(updatesWithoutNotes).length;
+  if (propertyCount === 1 && updatesWithoutNotes.startTick !== undefined) {
     notifyMidiPartChange({ type: 'move', partId, newStartTick: part.startTick });
   }
   // durationTicks 변경 시 resize 이벤트
-  else if (updatesWithoutNotes.durationTicks !== undefined) {
+  else if (propertyCount === 1 && updatesWithoutNotes.durationTicks !== undefined) {
     notifyMidiPartChange({ type: 'resize', partId, newDurationTicks: part.durationTicks });
   }
   // 기타 업데이트
   else if (Object.keys(updatesWithoutNotes).length > 0) {
-    notifyMidiPartChange({ type: 'update', partId, changes: updatesWithoutNotes });
+    const changes = 'controlChanges' in updatesWithoutNotes && !updatesWithoutNotes.controlChanges
+      ? { ...updatesWithoutNotes, controlChanges: [] } : updatesWithoutNotes;
+    notifyMidiPartChange({ type: 'update', partId, changes });
   }
 };
+
+export function trimMidiPartStart(partId: string, startTick: number, durationTicks: number, skipHistory = false): void {
+  const part = findMidiPartById(partId);
+  if (!part || !Number.isSafeInteger(startTick) || !Number.isSafeInteger(durationTicks) || durationTicks <= 0) return;
+  const delta = part.startTick - startTick;
+  if (!delta && durationTicks === part.durationTicks) return;
+  if (!skipHistory) addPartLevelHistoryEntry({ type: 'trimStart', partId, delta, durationDelta: durationTicks - part.durationTicks });
+  const previous = { ...part };
+  part.notes = part.notes.map(note => ({ ...note, startTick: note.startTick + delta }));
+  if (part.controlChanges) part.controlChanges = part.controlChanges.map(cc => ({ ...cc, tick: cc.tick + delta }));
+  part.startTick = startTick;
+  part.durationTicks = durationTicks;
+  rebaseNoteHistory(partId, delta);
+  updateMidiPartInIndex(partId, previous, part);
+  notifyProjectChange({ type: 'midiPart', partId });
+  notifyMidiPartChange({ type: 'trimStart', partId, newStartTick: startTick, newDurationTicks: durationTicks });
+}
 
 /**
  * 노트가 Tick 필드를 가지고 있는지 확인하고 보장하는 헬퍼 함수
@@ -302,52 +323,12 @@ export const updateMultipleMidiParts = (updates: Array<{ partId: string; updates
     }
   }
   
-  // 실제 업데이트 수행
+  // Use the same mutation, index update and notifications as a single edit.
   for (const { partId, updates: partUpdates } of updates) {
-    const part = findMidiPart(partId);
-    if (!part) continue;
-    
-    // 이전 파트 정보 저장 (인덱스 업데이트용)
-    const previousPart = { ...part };
-    
-    // updates에서 notes를 제외하고 업데이트
-    const { notes: _updatedNotes, ...updatesWithoutNotes } = partUpdates;
-    
-    // startTick, durationTicks, trackId 업데이트
-    if (updatesWithoutNotes.startTick !== undefined) {
-      part.startTick = updatesWithoutNotes.startTick;
-    }
-    
-    if (updatesWithoutNotes.durationTicks !== undefined) {
-      part.durationTicks = updatesWithoutNotes.durationTicks;
-    }
-    
-    if (updatesWithoutNotes.trackId !== undefined) {
-      part.trackId = updatesWithoutNotes.trackId;
-    }
-
-    if (updatesWithoutNotes.controlChanges !== undefined) {
-      part.controlChanges = updatesWithoutNotes.controlChanges;
-    }
-    
-    // notes는 업데이트하지 않음 (이벤트 디스플레이 히스토리는 노트를 포함하지 않음)
-    
-    // 인덱스 업데이트 (trackId 변경 시 트랙별 인덱스도 업데이트)
-    if (updatesWithoutNotes.trackId !== undefined || updatesWithoutNotes.startTick !== undefined || updatesWithoutNotes.durationTicks !== undefined) {
-      updateMidiPartInIndex(partId, previousPart, part);
-    }
-    
-    notifyProjectChange({ type: 'midiPart' as const, partId });
-    
-    if (updatesWithoutNotes.startTick !== undefined) {
-      notifyMidiPartChange({ type: 'move', partId, newStartTick: part.startTick });
-    } else if (updatesWithoutNotes.durationTicks !== undefined) {
-      notifyMidiPartChange({ type: 'resize', partId, newDurationTicks: part.durationTicks });
-    } else if (Object.keys(updatesWithoutNotes).length > 0) {
-      notifyMidiPartChange({ type: 'update', partId, changes: updatesWithoutNotes });
-    }
+    const { notes: _notes, ...properties } = partUpdates;
+    updateMidiPart(partId, properties, true);
   }
-  
+
   // 히스토리에 추가 (하나의 액션으로)
   if (!skipHistory && historyEntries.length > 0) {
     addPartLevelHistoryEntry({
@@ -603,9 +584,8 @@ export const mergeMidiParts = (partIds: string[]): { mergedPartId: string } | nu
   }
 
   // 선택된 파트들 가져오기 (인덱스 사용)
-  const selectedParts = partIds
-    .map(id => findMidiPartById(id))
-    .filter((part): part is MidiPart => part !== undefined);
+  const selectedIds = new Set(partIds);
+  const selectedParts = getProject().midiParts.filter(part => selectedIds.has(part.id));
 
   if (selectedParts.length < 2) {
     return null; // 유효한 파트가 2개 미만
@@ -640,31 +620,26 @@ export const mergeMidiParts = (partIds: string[]): { mergedPartId: string } | nu
   const mergedDurationTicks = mergedEndTick - mergedStartTick;
   
   // 기준 파트는 가장 왼쪽 파트 (노트 위치 변환 기준)
-  selectedParts.sort((a, b) => a.startTick - b.startTick);
-  const basePart = selectedParts[0];
+
 
   // 모든 선택된 파트의 노트를 수집 (기준 파트 기준 상대 위치로 변환)
   const mergedNotes: MidiNote[] = [];
   for (const part of selectedParts) {
     // 각 파트의 노트는 파트 내부의 상대 위치로 저장되어 있음
     // 기준 파트 기준으로 상대 위치 변환 필요
-    const partOffsetTicks = part.startTick - basePart.startTick; // 기준 파트 대비 오프셋
+    const partOffsetTicks = part.startTick - mergedStartTick; // 기준 파트 대비 오프셋
     
     for (const note of part.notes) {
       const noteWithTicks = ensureNoteHasTicks(note);
-      // 노트의 상대 위치를 기준 파트 기준 상대 위치로 변환
-      const mergedNoteBase: MidiNote = {
-        ...noteWithTicks,
-        startTick: noteWithTicks.startTick + partOffsetTicks, // 기준 파트 기준 상대 위치
-      };
-      mergedNotes.push(ensureNoteHasTicks(mergedNoteBase));
+      const audible = clipNoteTicks(noteWithTicks.startTick, noteWithTicks.durationTicks, part.durationTicks);
+      if (audible) mergedNotes.push({ ...noteWithTicks, ...audible, startTick: partOffsetTicks + audible.startTick });
     }
   }
 
   // 새로운 병합된 파트 생성 (undo/redo 히스토리를 별도로 관리하기 위해)
   const mergedControlChanges: MidiControlChange[] = [];
   for (const part of selectedParts) {
-    const partOffsetTicks = part.startTick - basePart.startTick;
+    const partOffsetTicks = part.startTick - mergedStartTick;
     if (part.controlChanges) {
       for (const cc of part.controlChanges) {
         mergedControlChanges.push({

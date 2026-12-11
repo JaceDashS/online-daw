@@ -182,6 +182,7 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
     const trackEnd = offset + trackLength;
     const events: MidiEvent[] = [];
     let runningStatus = 0;
+    let hasChannelData = false;
     let pendingDelta = 0;
     
     while (offset < trackEnd) {
@@ -265,6 +266,7 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
       }
       // MIDI 이벤트
       else if (statusByte >= 0x80 && statusByte <= 0xEF) {
+        hasChannelData = true;
         runningStatus = statusByte;
         offset++;
         
@@ -313,6 +315,10 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
             velocity,
           });
           pendingDelta = 0;
+        } else if (eventType === 0xC) {
+          if (offset >= trackEnd) break;
+          events.push({ type: 'ProgramChange', channel, program: data[offset++], deltaTime: pendingDelta });
+          pendingDelta = 0;
         } else if (eventType === 0xB) {
           // Control Change
           if (offset + 1 >= trackEnd) break;
@@ -348,6 +354,12 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
         const channel = running & 0x0F;
         const dataLen = getChannelDataLength(eventType);
         if (dataLen === 0) break;
+        if (eventType === 0xC) {
+          if (offset >= trackEnd) break;
+          events.push({ type: 'ProgramChange', channel, program: data[offset++], deltaTime: pendingDelta });
+          pendingDelta = 0;
+          continue;
+        }
         if (offset + (dataLen - 1) >= trackEnd) break;
         
         if (eventType === 0x9) {
@@ -403,7 +415,6 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
           });
           pendingDelta = 0;
         } else {
-          // Unsupported running-status event type; skip its payload
           offset += dataLen;
         }
       } else {
@@ -422,6 +433,7 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
     }
     
     smfTracks.push({
+      hasChannelData,
       name: trackName,
       events,
     });
@@ -723,6 +735,28 @@ function extractTimeSigMap(tracks: SmfTrack[]): TimeSigEvent[] {
  * @param smfFile - SMF 파일 구조
  * @returns 프로젝트
  */
+function inferTrackInstrument(events: MidiEvent[]): string {
+  const programs = new Map<number, number>();
+  const melodicPrograms = new Set<number>();
+  let hasDrums = false;
+  for (const event of events) {
+    const channel = event.channel ?? 0;
+    if (event.type === 'ProgramChange' && event.program !== undefined) {
+      programs.set(channel, event.program);
+    } else if (event.type === 'NoteOn' && (event.velocity ?? 0) > 0) {
+      if (channel === 9) hasDrums = true;
+      else melodicPrograms.add(programs.get(channel) ?? 0);
+    }
+  }
+  if (hasDrums && !melodicPrograms.size) return 'drum';
+  if (hasDrums || melodicPrograms.size !== 1) return 'piano';
+  const [program] = melodicPrograms;
+  if (program >= 32 && program <= 39) return 'bass';
+  if (program >= 80 && program <= 87) return 'lead';
+  if (program >= 88 && program <= 95) return 'pad';
+  return 'piano';
+}
+
 export function importSmfToProject(smfFile: SmfFile): Project {
   const ppqn = smfFile.header.timeDivision;
   
@@ -745,13 +779,17 @@ export function importSmfToProject(smfFile: SmfFile): Project {
   
   for (let i = 0; i < smfFile.tracks.length; i++) {
     const smfTrack = smfFile.tracks[i];
-    const trackId = `track-${i + 1}`;
+    if (smfFile.header.format === 1 && i === 0 && !smfTrack.hasChannelData &&
+        smfTrack.events.every(e => e.type === 'Meta') &&
+        smfTrack.events.some(e => e.metaType === 'SetTempo' || e.metaType === 'TimeSignature')) continue;
+    const laneNumber = tracks.length + 1;
+    const trackId = `track-${laneNumber}`;
     
     // 트랙 생성
     const track: Track = {
       id: trackId,
-      name: smfTrack.name || `Track ${i + 1}`,
-      instrument: 'piano',
+      name: smfTrack.name || `Track ${laneNumber}`,
+      instrument: inferTrackInstrument(smfTrack.events),
       volume: 100 / 120,
       pan: 0.0,
       effects: [],

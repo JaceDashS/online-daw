@@ -7,6 +7,7 @@ import type { MidiPart } from '../../types/project';
 
 // 이벤트 디스플레이 히스토리 액션 타입 (파트 추가, 삭제, 이동, 리사이즈, 스플릿, 머지, 복제 등. 노트 편집은 제외)
 export type MidiPartLevelAction =
+  | { type: 'trimStart'; partId: string; delta: number; durationDelta: number }
   | { type: 'addPart'; part: MidiPart }
   | { type: 'removePart'; part: MidiPart }
   | { type: 'removeMultipleParts'; parts: MidiPart[] }
@@ -34,6 +35,15 @@ const MAX_PART_LEVEL_HISTORY = HISTORY_CONSTANTS.MAX_PART_LEVEL_HISTORY;
 
 // 지연된 히스토리를 즉시 추가하는 콜백 (EventDisplay에서 설정)
 let flushPendingHistoryCallback: (() => void) | null = null;
+let projectGeneration = 0;
+
+export const getHistoryGeneration = () => projectGeneration;
+
+export function clearProjectPartHistory(): void {
+  projectGeneration++;
+  midiPartLevelHistory.undoStack.length = 0;
+  midiPartLevelHistory.redoStack.length = 0;
+}
 
 /**
  * 파트 레벨 히스토리 가져오기
@@ -45,7 +55,8 @@ export function getPartLevelHistory(): MidiPartLevelHistory {
 /**
  * 파트 레벨 히스토리에 액션 추가
  */
-export function addPartLevelHistoryEntry(action: MidiPartLevelAction): void {
+export function addPartLevelHistoryEntry(action: MidiPartLevelAction, generation = projectGeneration): void {
+  if (generation !== projectGeneration) return;
   midiPartLevelHistory.undoStack.push(action);
   midiPartLevelHistory.redoStack.length = 0; // Redo 스택 초기화
   if (midiPartLevelHistory.undoStack.length > MAX_PART_LEVEL_HISTORY) {
@@ -85,7 +96,6 @@ export type PrepareHistoryEntriesOutput = Array<{ partId: string; oldPart: MidiP
  * 프로덕션 코드에서 직접 호출하지 마세요.
  */
 export function resetPartHistoryForTests(): void {
-  midiPartLevelHistory.undoStack.length = 0;
-  midiPartLevelHistory.redoStack.length = 0;
+  clearProjectPartHistory();
   flushPendingHistoryCallback = null;
 }

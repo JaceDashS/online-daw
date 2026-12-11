@@ -182,3 +182,4 @@ subscribeProjectChanges((event) => {
 **버전**: 1.0  
 **상태**: 최신
 
+Thumbnail culling and drawing use the displayed part's absolute start and tempo-mapped note endpoints. Clip note ticks to the preview part before converting to seconds. Apply the minimum display width only after viewport intersection, for stationary, moved, copied and trimmed clips.

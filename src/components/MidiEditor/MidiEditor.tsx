@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import styles from './MidiEditor.module.css';
 import { subscribeToProjectChanges, getMidiPartNotes } from '../../store/projectStore';
 import { getProject, findMidiPartById } from '../../store/projectState';
-import { selectProject } from '../../store/selectors';
 import { updateNoteInMidiPart } from '../../store/actions/noteActions';
 // getRenderableNoteRange는 Tick 기반으로 직접 계산하므로 제거 (SMF 표준 정합)
 import { useUIState, isSplitMode } from '../../store/uiStore';
@@ -27,17 +26,14 @@ import { EditorHeader } from './EditorHeader';
 import { PianoRoll } from './PianoRoll';
 import { EditorFooter } from './EditorFooter';
 import { PlaybackPlayhead } from './PlaybackPlayhead';
-import { ticksToSecondsPure, getPpqn, getTimeSignature } from '../../utils/midiTickUtils';
 import { AudioEngine } from '../../core/audio/AudioEngine';
 import type { MidiEditorProps } from './MidiEditorTypes';
-import { VIEWPORT_OVERSCAN_SECONDS } from './MidiEditorTypes';
 import {
   clampPianoPitch,
   noteNameToMidiNote,
   getVelocityColor,
   getVelocityBorderColor,
-  calculateLanePositions as calculateLanePositionsPure,
-  quantizeNote
+  calculateLanePositions as calculateLanePositionsPure
 } from './MidiEditorCalculations';
 
 const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSignature, pixelsPerSecond: initialPixelsPerSecond }) => {
@@ -194,36 +190,8 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
       
       // 퀀타이즈가 활성화되어 있으면 드래그 오프셋도 퀀타이즈
       if (ui.isQuantizeEnabled && items.length > 0) {
-        const project = getProject();
-        const projectTimeSignature = getTimeSignature(project);
-        const ppqn = getPpqn(project);
-        const tempoMap = project.timing?.tempoMap ?? [];
-        
-        // 드래그 시작 노트의 원본 위치 (첫 번째 노트 기준)
-        const firstOriginalNote = items[0].note;
-        const originalStartTick = firstOriginalNote.startTick ?? 0;
-        
-        // 원본 노트의 상대 시간
-        const { startTime: originalStartTimeRelative } = ticksToSecondsPure(originalStartTick, 0, tempoMap, projectTimeSignature, ppqn);
-        
-        // 새로운 위치의 상대 시간 (원본 + 델타)
-        const newStartTimeRelative = originalStartTimeRelative + deltaSeconds;
-        
-        // 상대 시간을 절대 시간으로 변환 (마디 기준)
-        const newStartTimeAbsolute = partStartTime + newStartTimeRelative;
-        
-        // 퀀타이즈 적용 (절대 시간 기준)
-        const beatUnit = projectTimeSignature[1];
-        const noteValueRatio = 4 / beatUnit;
-        const secondsPerBeat = (60 / bpm) * noteValueRatio;
-        const gridSize = secondsPerBeat;
-        const quantizedStartTimeAbsolute = quantizeNote(newStartTimeAbsolute, gridSize);
-        
-        // 절대 시간을 상대 시간으로 변환
-        const quantizedStartTimeRelative = quantizedStartTimeAbsolute - partStartTime;
-        
-        // 델타를 퀀타이즈된 값으로 업데이트
-        deltaSeconds = quantizedStartTimeRelative - originalStartTimeRelative;
+        const anchorTime = mapper.tickToLocal(items[0].note.startTick);
+        deltaSeconds = mapper.snapLocal(anchorTime + deltaSeconds) - anchorTime;
       }
       
       // 현재 마우스 위치 계산
@@ -314,47 +282,18 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
   const {
     part,
     partDuration,
-    partNotes: dataPartNotes,
+    mapper,
+    partNotes,
+    setPartNotes,
     refreshNotes: refreshDataNotes,
     sustainRanges,
-    visibleNotes: dataVisibleNotes,
+    visibleNotes,
   } = useMidiEditorData(partId, {
     viewportStartTime: visibleTimeRange.start,
     viewportEndTime: visibleTimeRange.end,
     bpm,
     timeSignature,
   });
-
-  // useMidiEditorData의 partNotes를 직접 사용 (프로젝트 변경 이벤트를 통해 자동 업데이트됨)
-  // 문제: setPartNotes(getMidiPartNotes(partId)) 호출 시 useMidiEditorData가 업데이트되지 않음
-  // 해결: setPartNotes 호출 시 refreshDataNotes()도 호출하여 즉시 동기화
-  const [localPartNotes, setLocalPartNotes] = useState<MidiNote[]>(dataPartNotes);
-  
-  // useMidiEditorData의 partNotes를 우선 사용 (프로젝트 변경 이벤트를 통해 자동 업데이트됨)
-  // 하지만 즉시 반영이 필요한 경우를 위해 로컬 상태도 유지
-  const partNotes = dataPartNotes.length > 0 ? dataPartNotes : localPartNotes;
-  
-  // setPartNotes 래퍼: 로컬 상태 업데이트 + useMidiEditorData 새로고침
-  const setPartNotes = useCallback((notes: MidiNote[] | ((prev: MidiNote[]) => MidiNote[])) => {
-    const currentNotes = dataPartNotes.length > 0 ? dataPartNotes : localPartNotes;
-    const newNotes = typeof notes === 'function' ? notes(currentNotes) : notes;
-    setLocalPartNotes(newNotes);
-    // useMidiEditorData 강제 새로고침 (프로젝트 변경 이벤트 대기하지 않고 즉시 반영)
-    refreshDataNotes();
-  }, [dataPartNotes, localPartNotes, refreshDataNotes]);
-  
-  // useMidiEditorData의 partNotes와 동기화
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setLocalPartNotes((currentNotes) => {
-        return JSON.stringify(dataPartNotes) === JSON.stringify(currentNotes)
-          ? currentNotes
-          : dataPartNotes;
-      });
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [dataPartNotes]);
-
 
   const adjustSelectedVelocities = useCallback((delta: number) => {
     if (selectedNotes.size === 0) return;
@@ -422,6 +361,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     resizePreview,
     setResizePreview,
   } = useNoteResize({
+    mapper,
     partId,
     bpm,
     timeSignature,
@@ -472,40 +412,14 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
 
   // noteTimings? visibleNotes? useMidiEditorData?? ????, 
   // visibleTimeRange? ???? ????? ?? ??? ?? (?? ???)
-  const noteTimings = useMemo(() => {
-    const project = getProject();
-    const timeSignature = getTimeSignature(project);
-    const ppqn = getPpqn(project);
-    const tempoMap = project.timing?.tempoMap ?? [];
-    return partNotes.map((note) => {
-      const { startTime, duration } = ticksToSecondsPure(
-        note.startTick,
-        note.durationTicks ?? 0,
-        tempoMap,
-        timeSignature,
-        ppqn
-      );
-      return { startTime, duration };
-    });
-  }, [partNotes]);
+
 
   // Step 7.9.4: ???? ?? ?? useEffect? useSustainPedal ? ??? ???
   // 파트의 글로벌 시작 시간 계산 (마디 기준 퀀타이즈용)
-  const partStartTime = (() => {
-    if (!part) return 0;
-    const project = getProject();
-    const projectTimeSignature = getTimeSignature(project);
-    const ppqn = getPpqn(project);
-    const tempoMap = project.timing?.tempoMap ?? [];
-    const { startTime } = ticksToSecondsPure(
-      part.startTick,
-      part.durationTicks,
-      tempoMap,
-      projectTimeSignature,
-      ppqn
-    );
-    return startTime;
-  })();
+  const partStartTime = mapper.partStartSeconds;
+  const partDurationTicks = part?.durationTicks ?? 0;
+  const { beatsThrough } = mapper;
+  const editorBeats = useMemo(() => beatsThrough(partDurationTicks), [beatsThrough, partDurationTicks]);
   
   const {
     isDrawingSustain,
@@ -529,6 +443,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     displayedSustainRanges,
     updateSustainControlChanges,
   } = useSustainPedal({
+    mapper,
     partId,
     bpm,
     timeSignature,
@@ -539,48 +454,8 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     part: part ?? null,
     velocityGraphAreaRef,
     isQuantizeEnabled: ui.isQuantizeEnabled,
-    quantizeNote,
     partStartTime,
   });
-
-  // 기존 서스테인 페달의 value를 64로 정규화 (컴포넌트 마운트 시 한 번만 실행)
-  const hasNormalizedRef = useRef(false);
-  useEffect(() => {
-    if (!part?.controlChanges || !updateSustainControlChanges || hasNormalizedRef.current) return;
-    
-    // 기존 CC64 이벤트의 value가 64보다 큰지 확인
-    const hasNonNormalizedValue = part.controlChanges.some(
-      cc => cc.controller === 64 && (cc.value ?? 0) > 64
-    );
-    
-    // value가 64보다 크면 정규화
-    if (hasNonNormalizedValue && sustainRanges.length > 0) {
-      hasNormalizedRef.current = true;
-      updateSustainControlChanges(sustainRanges, selectedSustainRange);
-    }
-  }, [part, partId, sustainRanges, selectedSustainRange, updateSustainControlChanges]);
-
-  const visibleNotes = useMemo(() => {
-    const useDataVisible = dataVisibleNotes.length > 0 && dataVisibleNotes.length === partNotes.length;
-    if (useDataVisible) {
-      return dataVisibleNotes;
-    }
-    const start = Math.max(0, visibleTimeRange.start - VIEWPORT_OVERSCAN_SECONDS);
-    const end = visibleTimeRange.end + VIEWPORT_OVERSCAN_SECONDS;
-    const results: Array<{ note: MidiNote; index: number; startTime: number; duration: number }> = [];
-
-    for (let i = 0; i < partNotes.length; i++) {
-      const timing = noteTimings[i];
-      if (!timing) continue;
-      const noteEnd = timing.startTime + timing.duration;
-      if (noteEnd < start || timing.startTime > end) {
-        continue;
-      }
-      results.push({ note: partNotes[i], index: i, startTime: timing.startTime, duration: timing.duration });
-    }
-
-    return results;
-  }, [dataVisibleNotes, partNotes, noteTimings, visibleTimeRange]);
 
   // 컨텐츠 너비 계산 (여러 곳에서 사용)
   const effectivePixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
@@ -620,6 +495,20 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     const frame = window.requestAnimationFrame(updateVisibleRange);
     return () => window.cancelAnimationFrame(frame);
   }, [updateVisibleRange]);
+
+  // 언마운트 시 대기 중인 스크롤 범위 갱신(rAF 또는 setTimeout)을 취소한다.
+  useEffect(() => {
+    return () => {
+      const pending = scrollRafRef.current;
+      if (pending === null) return;
+      scrollRafRef.current = null;
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(pending);
+      } else {
+        window.clearTimeout(pending);
+      }
+    };
+  }, []);
 
   // Step 7.9.6: 스크롤 동기화 로직을 훅으로 추출
   useMidiEditorScrollSync({
@@ -686,6 +575,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
 
   // Step 7.9.1: 키보드 단축키 핸들러를 훅으로 추출
   useMidiEditorKeyboardShortcuts({
+    mapper,
     partId,
     selectedNotes,
     setSelectedNotes,
@@ -801,6 +691,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
 
   // Step 7.9.3.1: 마우스 다운 핸들러를 훅으로 추출
   const { handlePianoRollMouseDown } = useMidiEditorMouseDown({
+    mapper,
     pianoRollRef: pianoRollRef as React.RefObject<HTMLDivElement>,
     measureRulerRef: measureRulerRef as React.RefObject<HTMLDivElement>,
     audioEngineRef,
@@ -837,7 +728,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     partId,
     partNotes,
     setPartNotes,
-    bpm,
     timeSignature,
     pixelsPerSecond,
     initialPixelsPerSecond,
@@ -846,23 +736,20 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     handleDragMouseDown,
     cancelDrag,
     clearSelection,
-    quantizeNote,
     ui,
-    partStartTime,
   });
 
   // Step 7.9.3.2: 마우스 이동 핸들러를 훅으로 추출
   const { handlePianoRollMouseMove } = useMidiEditorMouseMove({
+    mapper,
     pianoRollRef: pianoRollRef as React.RefObject<HTMLDivElement>,
     handleDragMouseMove,
     isDragging,
     ui,
     calculateLanePositions,
     getTimeAndPitchFromMouse,
-    quantizeNote,
     partId,
     partNotes,
-    bpm,
     timeSignature,
     pixelsPerSecond,
     initialPixelsPerSecond,
@@ -879,13 +766,13 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     selectionRect,
     setSelectionRect,
     marqueeSelectionSourceRef,
-    partStartTime,
   });
 
   // 기존 마우스 이동 핸들러 코드 제거됨 (1100-1282줄)
   
   // Step 7.9.3.3: 마우스 업 핸들러를 훅으로 추출
   const { handlePianoRollMouseUp } = useMidiEditorMouseUp({
+    mapper,
     pianoRollRef: pianoRollRef as React.RefObject<HTMLDivElement>,
     audioEngineRef,
     lastPreviewedPitchesRef,
@@ -921,19 +808,17 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     partId,
     partNotes,
     setPartNotes,
-    bpm,
     timeSignature,
     pixelsPerSecond,
     initialPixelsPerSecond,
     calculateLanePositions,
     clampPianoPitch,
-    quantizeNote,
     ui,
-    partStartTime,
   });
 
   // Step 7.9.3.4: 더블클릭 핸들러를 훅으로 추출
   const { handlePianoRollDoubleClick } = useMidiEditorDoubleClick({
+    mapper,
     audioEngineRef,
     getTimeAndPitchFromMouse,
     clampPianoPitch,
@@ -993,20 +878,16 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
   const isReadyToRender = !isCalculatingZoom && pixelsPerSecond !== null && minZoom !== null && part !== null && isContainerReady;
 
   // 프로젝트에서 타이밍 정보 가져오기
-  const project = selectProject();
-  const ppqn = getPpqn(project);
-  const tempoMap = project.timing?.tempoMap;
 
   // Step 7.2: NoteLayer에 전달할 props 준비
   const noteLayerProps = useMemo(() => ({
+    mapper,
     visibleNotes,
     partId,
     pixelsPerSecond: pixelsPerSecond ?? initialPixelsPerSecond,
     partDuration,
     bpm,
     timeSignature,
-    ppqn,
-    tempoMap: tempoMap ?? [],
     selectedNotes,
     isDragging,
     dragStartNotes,
@@ -1025,6 +906,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     isSplitMode,
     isRedThemeActive,
   }), [
+    mapper,
     visibleNotes,
     partId,
     pixelsPerSecond,
@@ -1032,8 +914,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     partDuration,
     bpm,
     timeSignature,
-    ppqn,
-    tempoMap,
     selectedNotes,
     isDragging,
     dragStartNotes,
@@ -1309,18 +1189,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
             {/* 룰러 (고정, 가로 스크롤 가능) */}
             {part && (() => {
               // 파트의 startTime 계산 (tick 기반, SMF 표준 정합)
-              const project = getProject();
-              const timeSignature = getTimeSignature(project);
-              const ppqn = getPpqn(project);
-              const tempoMap = project.timing?.tempoMap ?? [];
-              const { startTime: partStartTime } = ticksToSecondsPure(
-                part.startTick,
-                part.durationTicks,
-                tempoMap,
-                timeSignature,
-                ppqn
-              );
-              
               return (
                 <div 
                   key="local-ruler"
@@ -1347,11 +1215,13 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
                     style={{ width: `${contentWidth + 1}px` }}
                   >
                     <MeasureRuler
+                      editorBeats={editorBeats}
                       bpm={bpm}
                       timeSignature={timeSignature}
                       pixelsPerSecond={pixelsPerSecond ?? initialPixelsPerSecond}
                       startTime={partStartTime}
                       disableInteraction={true}
+                      ownsTimelineScrollbar={false}
                     />
                     {/* 재생 위치 표시 (playhead) */}
                     <PlaybackPlayhead
@@ -1365,6 +1235,8 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
             })()}
             {/* Step 7.4: 피아노 롤 컨테이너를 PianoRoll 컴포넌트로 교체 */}
             <PianoRoll
+              editorBeats={editorBeats}
+              mapper={mapper}
               pianoKeyHeightScale={pianoKeyHeightScale}
               contentWidth={contentWidth}
               isDragging={isDragging}
@@ -1404,6 +1276,8 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
           </div>
         </div>
         <EditorFooter
+          editorBeats={editorBeats}
+          mapper={mapper}
           partId={partId}
           part={part ?? null}
           visibleNotes={visibleNotes}
@@ -1445,7 +1319,6 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
           sustainResizePreview={sustainResizePreview}
           setSustainResizePreview={setSustainResizePreview}
           ui={ui}
-          quantizeNote={quantizeNote}
           isSelecting={isSelecting}
           selectionRect={selectionRect}
           setIsSelecting={setIsSelecting}

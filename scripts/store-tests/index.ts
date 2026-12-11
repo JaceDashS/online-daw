@@ -33,6 +33,9 @@ import {
 } from '../../src/store/projectActions';
 import { addTrack, findTrack } from '../../src/store/actions/trackActions';
 import { migrateProjectAtLoad } from '../../src/store/projectMigration';
+import { updateNoteInMidiPart } from '../../src/store/actions/noteActions';
+import { createPartTimeMapper } from '../../src/domain/timing/partTimeMapper';
+import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
 import type { Project, Track } from '../../src/types/project';
 
 type TestFn = () => void;
@@ -113,6 +116,39 @@ test('projectState: setProject updates current project and rebuilds indexes', ()
 
   assert.equal(getProject().tracks[0].id, 'indexed-track');
   assert.equal(findTrack('indexed-track')?.name, 'Indexed Track');
+});
+
+test('a note moved and resized after a tempo change keeps its playback timing on reload', () => {
+  const project = createTestProject();
+  const timing = project.timing!;
+  timing.tempoMap.push({ tick: 960, mpqn: 1000000 });
+  const part = {
+    id: 'slow-clip', trackId: project.tracks[0].id, startTick: 1920, durationTicks: 2400,
+    notes: [{ note: 60, velocity: 100, startTick: 480, durationTicks: 480 }],
+  };
+  project.midiParts.push(part);
+  setProject(project);
+
+  const editor = createPartTimeMapper(timing.tempoMap, [4, 4], timing.ppqn, part.startTick);
+  const note = part.notes[0];
+  assert.equal(editor.tickToLocal(note.startTick), 1);
+  assert.equal(editor.tickToLocal(part.durationTicks), 5);
+  const movedStart = editor.localToTick(editor.snapLocal(2));
+  updateNoteInMidiPart(part.id, 0, { startTick: movedStart });
+  const resizedEnd = editor.localToTick(editor.snapLocal(4));
+  updateNoteInMidiPart(part.id, 0, { durationTicks: resizedEnd - movedStart });
+
+  setProject(JSON.parse(JSON.stringify(getProject())));
+  const loaded = getProject();
+  const clip = loaded.midiParts[0];
+  const saved = clip.notes[0];
+  assert.deepEqual([saved.startTick, saved.durationTicks], [960, 960]);
+  const reopened = createPartTimeMapper(loaded.timing!.tempoMap, [4, 4], loaded.timing!.ppqn, clip.startTick);
+  const local = reopened.rangeToLocal(saved.startTick, saved.durationTicks);
+  assert.deepEqual(local, { startTime: 2, duration: 2 });
+  const [event] = buildPlaybackEvents(loaded);
+  assert.equal(event.startTime, reopened.partStartSeconds + local.startTime);
+  assert.equal(event.duration, local.duration);
 });
 
 test('projectState: createProjectSnapshot creates a deep clone', () => {

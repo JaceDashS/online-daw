@@ -134,3 +134,21 @@ interface TransportMessage extends P2PMessage {
 - 마스터 동기화는 pan/effect만 적용되며, master volume은 프로토콜에서 제외되어 각 클라이언트에 로컬로 유지됩니다.
 
 ---
+`midi-part/trimStart` carries `newStartTick` and `newDurationTicks`. Unlike a move, it keeps current note and controller positions fixed in absolute project ticks, including on history replay.
+MIDI mutations are sequential operations: both roles send every edit immediately over an ordered, reliable data channel. Mixer values are absolute states with per-target leading and trailing delivery (100 ms); disconnect cancels pending timer callbacks.
+Received mixer deltas emit only the corresponding track/master property notification. Applying a delta neither reloads the project nor emits unrelated meter/tempo changes; master volume and locator positions remain local.
+### Live track changes (protocol version 2)
+
+Sync envelopes advertise `protocolVersion: 2`; an absent version denotes v1. `track-add` carries shared ID, name, instrument, fader, pan and effects; `track-remove` identifies the track. `channel-name` and `channel-instrument` carry string values. Mute, solo, solo-derived flags and master volume are local even on snapshot install. The host acknowledges structural changes with canonical `trackOrder`; accepted peer additions may exceed the local ten-track creation limit after simultaneous edits. New clients warn on legacy peers and ignore unknown future change types with a warning; already deployed v1 clients do not implement live track changes.
+
+### Compound notes in protocol version 3
+
+Split, merge and note history emit one ordered splice batch. Each splice describes its base length, neighboring notes, index, removed notes and inserted notes. Receivers verify each intermediate state on a scratch copy before publishing. A rejected batch is never relayed. The guest requests a scoped part repair or the host sends it to the optimistic origin. Older peers receive a capability warning.
+
+### Framed transfer and bootstrap
+
+The guest advertises its protocol in a state request on each connection. The host replies once per request and places the snapshot before subsequent changes. Version 3 can split UTF-8 JSON bytes into ordered base64 frames sized for the negotiated SCTP maximum including headers. An absent or zero maximum uses 64 KiB. Reassembly allows one transfer per channel, up to 64 MiB and 65,536 frames, with a 30-second timeout. The receiver requests a fresh baseline if assembly fails. Oversized legacy transfers produce an update notice.
+
+Mixer changes retain the winning write per property. Larger timestamps win, then lexicographically larger client IDs on a tie. Accepting a remote winner cancels an older trailing send on that property. Host corrections receive a fresh envelope identity.
+
+When a clip add arrives before its track, retain that clip’s subsequent operations in delivery order. Removing the pending clip cancels its queue. Removing its track discards pending children. After 1,024 waiting operations use an authoritative baseline to reconcile.

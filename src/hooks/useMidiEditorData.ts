@@ -1,15 +1,11 @@
+import { createPartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { getProject, getMidiPartNotes, subscribeToProjectChanges } from '../store/projectStore';
 import type { MidiNote, MidiPart } from '../types/project';
-import { ticksToSecondsPure, getTimeSignature, getPpqn } from '../utils/midiTickUtils';
+import { getTimeSignature, getPpqn } from '../utils/midiTickUtils';
 
-/**
- * Sustain 범위 타입
- */
-export interface SustainRange {
-  startTick: number;
-  endTick: number;
-}
+import { readSustainRanges } from '../domain/sustainRanges';
+export type { SustainRange } from '../domain/sustainRanges';
 
 /**
  * 노트 타이밍 정보
@@ -80,6 +76,16 @@ export const useMidiEditorData = (
         setPartNotes(newNotes);
         // 프로젝트 업데이트 카운터 증가 (part 재계산 트리거)
         setProjectUpdateCounter(prev => prev + 1);
+        return;
+      }
+      // 템포/박자표 변경이나 프로젝트 전체 교체(partId 없는 midiPart)는 노트 배열은 그대로지만
+      // 초 단위 타이밍과 파트 길이를 바꾸므로 다시 계산하게 한다.
+      if (
+        event.type === 'bpm' ||
+        event.type === 'timeSignature' ||
+        (event.type === 'midiPart' && event.partId === undefined)
+      ) {
+        setProjectUpdateCounter(prev => prev + 1);
       }
     });
 
@@ -87,57 +93,19 @@ export const useMidiEditorData = (
   }, [partId]);
 
   // Sustain 범위 계산 (CC64 이벤트 기반)
-  const sustainRanges = useMemo<SustainRange[]>(() => {
-    // 파트 객체가 제자리에서 갱신되므로 변경 카운터로 CC64 범위를 다시 계산한다.
+  const sustainRanges = useMemo(() => {
     void projectUpdateCounter;
-    if (!part?.controlChanges || part.controlChanges.length === 0) return [];
-    
-    const cc64 = part.controlChanges
-      .filter(cc => cc.controller === 64 && Number.isFinite(cc.tick) && Number.isFinite(cc.value))
-      .slice()
-      .sort((a, b) => (a.tick - b.tick) || ((a.value ?? 0) - (b.value ?? 0)));
-
-    const ranges: SustainRange[] = [];
-    let activeStart: number | null = null;
-
-    for (const cc of cc64) {
-      const isDown = (cc.value ?? 0) >= 64;
-      if (isDown) {
-        if (activeStart === null) {
-          activeStart = cc.tick;
-        }
-      } else if (activeStart !== null) {
-        const endTick = Math.max(activeStart, cc.tick);
-        ranges.push({ startTick: activeStart, endTick });
-        activeStart = null;
-      }
-    }
-
-    if (activeStart !== null) {
-      const endTick = Math.max(activeStart, part.durationTicks ?? activeStart);
-      ranges.push({ startTick: activeStart, endTick });
-    }
-
-    return ranges;
+    return part ? readSustainRanges(part) : [];
   }, [part, projectUpdateCounter]);
 
   // 노트 타이밍 계산 (각 노트의 시작 시간과 지속 시간)
-  const noteTimings = useMemo<NoteTiming[]>(() => {
+  const mapper = useMemo(() => {
+    void projectUpdateCounter;
     const project = getProject();
-    const timeSignature = getTimeSignature(project);
-    const ppqn = getPpqn(project);
-    const tempoMap = project.timing?.tempoMap ?? [];
-    return partNotes.map((note) => {
-      const { startTime, duration } = ticksToSecondsPure(
-        note.startTick ?? 0,
-        note.durationTicks ?? 0,
-        tempoMap,
-        timeSignature,
-        ppqn
-      );
-      return { startTime, duration };
-    });
-  }, [partNotes]);
+    return createPartTimeMapper(project.timing?.tempoMap ?? [], getTimeSignature(project), getPpqn(project), part?.startTick ?? 0);
+  }, [part, projectUpdateCounter]);
+  const noteTimings = useMemo(() => partNotes.map(note =>
+    mapper.rangeToLocal(note.startTick, note.durationTicks)), [partNotes, mapper]);
 
   // 뷰포트 내 노트 필터링 (overscan 포함)
   const visibleNotes = useMemo<VisibleNote[]>(() => {
@@ -172,22 +140,17 @@ export const useMidiEditorData = (
   }, [partId]);
 
   // 파트의 duration 계산 (초 단위)
-  const partDuration = useMemo(() => {
-    if (!part) return 0;
-    const project = getProject();
-    const timeSignature = getTimeSignature(project);
-    const ppqn = getPpqn(project);
-    const tempoMap = project.timing?.tempoMap ?? [];
-    return ticksToSecondsPure(0, part.durationTicks, tempoMap, timeSignature, ppqn).duration;
-  }, [part]);
+  const partDuration = mapper.tickToLocal(part?.durationTicks ?? 0);
 
   return {
     // 파트 정보
     part,
     partDuration,
+    mapper,
     
     // 노트 데이터
     partNotes,
+    setPartNotes,
     refreshNotes,
     
     // 파생된 데이터

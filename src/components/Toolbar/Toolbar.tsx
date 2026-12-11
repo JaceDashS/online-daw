@@ -12,6 +12,7 @@ import CollaborationButtons from './CollaborationButtons';
 import SaveLoadButtons from './SaveLoadButtons';
 import PanelToggleButtons from './PanelToggleButtons';
 import { useUIState } from '../../store/uiStore';
+import { useIsHoveringPart } from '../../store/partHoverStore';
 import { getProject, cloneMidiPart } from '../../store/projectStore';
 import { ticksToMeasurePure, getTimeSignature, getPpqn } from '../../utils/midiTickUtils';
 
@@ -32,8 +33,6 @@ interface ToolbarProps {
   timeSignature: [number, number];
   /** 타임 시그니처 변경 콜백 함수 */
   onTimeSignatureChange: (timeSignature: [number, number]) => void;
-  /** 녹음 상태 변경 콜백 함수 (선택) */
-  onRecordingChange?: (isRecording: boolean) => void;
   /** 트랙 리스트 표시 여부 (기본값: true) */
   showTrackList?: boolean;
   /** 인스펙터 표시 여부 (기본값: true) */
@@ -55,7 +54,6 @@ const Toolbar: React.FC<ToolbarProps> = ({
   onPixelsPerSecondChange,
   timeSignature,
   onTimeSignatureChange,
-  onRecordingChange,
   showTrackList = true,
   showInspector = true,
   showMixer = true,
@@ -64,6 +62,8 @@ const Toolbar: React.FC<ToolbarProps> = ({
   onMixerToggle,
 }) => {
   const ui = useUIState();
+  // 호버 여부만 구독한다 (호버 ID는 전역 UI 상태가 아닌 partHoverStore에 있음)
+  const isHoveringPart = useIsHoveringPart();
   
   const handleDuplicate = React.useCallback(() => {
     const selectedPartIds = Array.from(ui.selectedClipIds);
@@ -106,7 +106,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
           <CollaborationButtons />
         </div>
         <div className={styles.toolbarCenter}>
-          <TransportControls onRecordingChange={onRecordingChange} />
+          <TransportControls />
           <TimelinePosition 
             bpm={bpm} 
             timeSignature={timeSignature}
@@ -127,7 +127,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
             duplicateModeActive={ui.duplicateModeActive}
             duplicateFlashActive={ui.duplicateFlashActive}
             hasSelectedParts={ui.selectedClipIds.size > 0}
-            isHoveringPart={ui.hoveredPartId !== null}
+            isHoveringPart={isHoveringPart}
             isDraggingPart={ui.isDraggingPart}
             onSplitToggle={ui.toggleSplit}
             onMergeToggle={ui.toggleMerge}

@@ -24,6 +24,7 @@
 | MidiEditor | 21 | `BR-LARGE-01`, `BR-EDIT-01`, `BR-SUSTAIN-01` | [midieditor.cases.json](../../../../case-tests/midieditor.cases.json) | [midieditor.md](30-midieditor.md) |
 | **합계** | **102** | **20개 큰·집중 시나리오에 통합** |  |  |
 
+- [Editor Rendering](15-editor-rendering.md) — Part-relative timing, grid, ruler and drag cleanup.
 - [Eventdisplay](10-eventdisplay.md) — Reference for this topic
 - [Inspector](20-inspector.md) — Reference for this topic
 - [Midieditor](30-midieditor.md) — Reference for this topic

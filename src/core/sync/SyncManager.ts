@@ -4,8 +4,13 @@
  * 호스트와 게스트 모두에서 사용됩니다.
  */
 
+import { applyNotePatch, type NoteSplice } from '../../store/history/replayNotes';
+import { showWarning } from '../../utils/toastStore';
 import { CollaborationManager } from './CollaborationManager';
 import { ConflictResolver } from './ConflictResolver';
+import { addTrack, removeTrack, updateTrack } from '../../store/actions/trackActions';
+import { setMasterEffects, updateMasterPan } from '../../store/projectActions';
+import { notifyProjectChange } from '../../store/projectEvents';
 import { getProject, setProject } from '../../store/projectState';
 import { migrateProjectAtLoad } from '../../store/projectMigration';
 import { subscribeToProjectChanges, subscribeToTrackChanges, subscribeToMidiPartChanges, subscribeToMidiNoteChanges } from '../../store/projectEvents';
@@ -15,14 +20,26 @@ import { clearTimingCache } from '../../domain/timing/timingCache';
 import type { P2PMessage, RemoteChange, InitialStateMessage, ChangeMessage } from './types/p2p';
 import { getP2PMessageIdentity } from './messageIdentity';
 import { generateUUID } from './utils/uuid';
-import type { MidiNote, MidiPart, Project } from '../../types/project';
-import { addMidiPart, removeMidiPart, updateMidiPart, findMidiPart } from '../../store/midiPartActions';
+import type { Effect, MidiNote, MidiPart, Project, Track } from '../../types/project';
+import { addMidiPart, removeMidiPart, updateMidiPart, findMidiPart, trimMidiPartStart } from '../../store/midiPartActions';
 import { addNoteToMidiPart, updateNoteInMidiPart, removeNoteFromMidiPart, addMultipleNotesToMidiPart, removeMultipleNotesFromMidiPart } from '../../store/actions/noteActions';
 
 type SerializableValue = string | number | boolean | null | SerializableValue[] | { [key: string]: SerializableValue };
 type SerializableRecord = { [key: string]: SerializableValue };
+const PROTOCOL_VERSION = 3;
+function sharedTrack({ id, name, instrument, volume, pan, effects }: Track) {
+  return { id, name, instrument, volume, pan, effects: structuredClone(effects) };
+}
+
+function isMixerChange(change: RemoteChange) {
+  return ['channel-volume', 'channel-pan', 'channel-effect', 'master-pan', 'master-effect'].includes(change.type);
+}
+
+function changesTrackOrder(change: RemoteChange) {
+  return change.type === 'track-add' || change.type === 'track-remove';
+}
 type MidiPartChangeValue = {
-  action: 'add' | 'remove' | 'update' | 'move' | 'resize';
+  action: 'add' | 'remove' | 'update' | 'move' | 'resize' | 'trimStart';
   part?: MidiPart;
   changes?: Partial<MidiPart>;
   newStartTick?: number;
@@ -48,6 +65,11 @@ export class SyncManager {
   private messageHistory: Set<string> = new Set(); // 중복 메시지 방지
   private maxHistorySize: number = 1000;
   private suppressOutgoing: boolean = false;
+  private awaitingBaseline = false;
+  private legacyPeers = new Set<string>();
+  private waitingParts = new Map<string, { trackId: string; messages: ChangeMessage[] }>();
+  private waitingCount = 0;
+  private removedTracks = new Set<string>();
   private conflictResolver: ConflictResolver = new ConflictResolver();
 
   // 변경사항 적용 콜백 (UI 업데이트용)
@@ -57,11 +79,9 @@ export class SyncManager {
   private pendingLocalChanges: Map<string, RemoteChange> = new Map();
   private pendingLocalChangeTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   
-  // 스로틀링 관련
-  private throttleTimers: Map<string, number> = new Map();
-  
-  // 디바운싱 관련
-  private debounceTimers: Map<string, number> = new Map();
+  private mixerWinners = new Map<string, RemoteChange>();
+  private mixerTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private trailingMixerUpdates = new Map<string, () => void>();
 
   private unsubscribeCallbacks: Array<() => void> = [];
 
@@ -96,8 +116,13 @@ export class SyncManager {
     }
 
 
+    this.collaborationManager.sendToGuest(guestId, this.snapshotMessage());
+  }
+
+  private snapshotMessage(): InitialStateMessage {
     const project = getProject();
     const initialStateMessage: InitialStateMessage = {
+      protocolVersion: PROTOCOL_VERSION,
       id: generateUUID(),
       type: 'initial-state',
       from: this.clientId,
@@ -108,7 +133,7 @@ export class SyncManager {
       }
     };
 
-    this.collaborationManager.sendToGuest(guestId, initialStateMessage);
+    return initialStateMessage;
   }
 
   /**
@@ -132,20 +157,7 @@ export class SyncManager {
       throw new Error('Only host can broadcast changes');
     }
 
-    // 충돌 감지를 위해 로컬 변경사항 저장
-    const conflictKey = this.getConflictKey(change);
-    this.pendingLocalChanges.set(conflictKey, change);
-    this.schedulePendingLocalChangeCleanup(conflictKey);
-    
-    // 성능 최적화: 스로틀링/디바운싱 적용
-    if (this.shouldThrottle(change)) {
-      this.throttleChange(change, () => this.sendBroadcastChange(change));
-    } else if (this.shouldDebounce(change)) {
-      this.debounceChange(change, () => this.sendBroadcastChange(change));
-    } else {
-      // 즉시 전송 (BPM, 타임 시그니처 등)
-      this.sendBroadcastChange(change);
-    }
+    this.deliverLocalChange(change, value => this.sendBroadcastChange(value));
   }
 
   /**
@@ -153,12 +165,14 @@ export class SyncManager {
    */
   private sendBroadcastChange(change: RemoteChange): void {
     const changeMessage: ChangeMessage = {
+      protocolVersion: PROTOCOL_VERSION,
       id: generateUUID(),
       type: 'change',
       from: this.clientId,
       timestamp: Date.now(),
       data: {
-        change
+        change,
+        ...(changesTrackOrder(change) && { trackOrder: getProject().tracks.map(t => t.id) }),
       }
     };
 
@@ -179,81 +193,37 @@ export class SyncManager {
     this.pendingLocalChangeTimers.set(conflictKey, timer);
   }
 
-  /**
-   * 스로틀링이 필요한 변경사항인지 확인
-   */
-  private shouldThrottle(change: RemoteChange): boolean {
-    // 볼륨, 패닝, 이펙트는 스로틀링 적용
-    return change.type === 'channel-volume' || 
-           change.type === 'channel-pan' || 
-           change.type === 'channel-effect' ||
-           change.type === 'master-pan' ||
-           change.type === 'master-effect' ||
-           change.type === 'midi-part' ||
-           change.type === 'midi-note';
-  }
-
-  /**
-   * 디바운싱이 필요한 변경사항인지 확인
-   */
-  private shouldDebounce(change: RemoteChange): boolean {
-    const action = typeof change.value === 'object' && change.value !== null && 'action' in change.value
-      ? change.value.action
-      : undefined;
-
-    // 노트 드래그, 미디파트 이동 등은 디바운싱 적용
-    if (change.type === 'midi-note' && action === 'update') {
-      return true;
-    }
-    if (change.type === 'midi-part' && (action === 'move' || action === 'resize')) {
-      return true;
-    }
-    return false;
-  }
-
-  /**
-   * 스로틀링 적용
-   */
-  private throttleChange(_change: RemoteChange, callback: () => void): void {
-    const key = this.getConflictKey(_change);
-    const delay = 100; // 100ms (최대 10회/초)
-    
-    if (this.throttleTimers.has(key)) {
-      // 이미 스로틀링 중이면 스킵
+  private deliverLocalChange(change: RemoteChange, send: (value: RemoteChange) => void): void {
+    // Ordered list operations are not last-write-wins values. Never collapse independent edits.
+    if (change.type === 'midi-part' || change.type === 'midi-note' || changesTrackOrder(change)) {
+      send(change);
       return;
     }
-    
-    // 즉시 실행
-    callback();
-    
-    // 스로틀링 타이머 설정
-    const timer = window.setTimeout(() => {
-      this.throttleTimers.delete(key);
-    }, delay);
-    
-    this.throttleTimers.set(key, timer);
-  }
-
-  /**
-   * 디바운싱 적용
-   */
-  private debounceChange(_change: RemoteChange, callback: () => void): void {
-    const key = this.getConflictKey(_change);
-    const delay = 300; // 300ms (드래그 종료 후 300ms 대기)
-    
-    // 기존 타이머 취소
-    const existingTimer = this.debounceTimers.get(key);
-    if (existingTimer) {
-      clearTimeout(existingTimer);
+    const key = this.getConflictKey(change);
+    if (!isMixerChange(change)) {
+      this.pendingLocalChanges.set(key, change);
+      this.schedulePendingLocalChangeCleanup(key);
+      send(change);
+      return;
     }
-    
-    // 새 타이머 설정
-    const timer = window.setTimeout(() => {
-      this.debounceTimers.delete(key);
-      callback();
-    }, delay);
-    
-    this.debounceTimers.set(key, timer);
+    const previous = this.mixerWinners.get(key);
+    if (previous && change.timestamp <= previous.timestamp) change = { ...change, timestamp: previous.timestamp + 1 };
+    this.mixerWinners.set(key, change);
+    if (this.mixerTimers.has(key)) {
+      const latest = structuredClone(change);
+      this.trailingMixerUpdates.set(key, () => send(latest));
+      return;
+    }
+    send(change);
+    const flush = () => {
+      this.mixerTimers.delete(key);
+      const trailing = this.trailingMixerUpdates.get(key);
+      if (!trailing) return;
+      this.trailingMixerUpdates.delete(key);
+      trailing();
+      this.mixerTimers.set(key, setTimeout(flush, 100));
+    };
+    this.mixerTimers.set(key, setTimeout(flush, 100));
   }
 
   /**
@@ -281,20 +251,11 @@ export class SyncManager {
       throw new Error('Host cannot send change to host');
     }
 
-    // 충돌 감지를 위해 로컬 변경사항 저장
-    const conflictKey = this.getConflictKey(change);
-    this.pendingLocalChanges.set(conflictKey, change);
-    this.schedulePendingLocalChangeCleanup(conflictKey);
-    
-    // 성능 최적화: 스로틀링/디바운싱 적용
-    if (this.shouldThrottle(change)) {
-      this.throttleChange(change, () => this.sendChangeToHostMessage(change));
-    } else if (this.shouldDebounce(change)) {
-      this.debounceChange(change, () => this.sendChangeToHostMessage(change));
-    } else {
-      // 즉시 전송 (BPM, 타임 시그니처 등)
-      this.sendChangeToHostMessage(change);
+    if (this.awaitingBaseline) {
+      showWarning('Waiting for the host project. This edit could not be shared.');
+      return;
     }
+    this.deliverLocalChange(change, value => this.sendChangeToHostMessage(value));
   }
 
   /**
@@ -302,6 +263,7 @@ export class SyncManager {
    */
   private sendChangeToHostMessage(change: RemoteChange): void {
     const changeMessage: ChangeMessage = {
+      protocolVersion: PROTOCOL_VERSION,
       id: generateUUID(),
       type: 'change',
       from: this.clientId,
@@ -328,6 +290,18 @@ export class SyncManager {
       const localMasterVolume = getProject().masterVolume;
       const project = this.deserializeProject(state);
       project.masterVolume = localMasterVolume;
+      const local = new Map(getProject().tracks.map(t => [t.id, t]));
+      for (const track of project.tracks) {
+        const flags = local.get(track.id);
+        track.mute = flags?.mute ?? false;
+        track.solo = flags?.solo ?? false;
+        track.mutedBySolo = flags?.mutedBySolo ?? false;
+        track.previousMute = flags?.previousMute;
+      }
+      this.clearMixerState();
+      this.waitingParts.clear();
+      this.waitingCount = 0;
+      this.removedTracks.clear();
       setProject(project);
     } catch (error) {
       console.error('[SyncManager] Failed to apply project state:', error);
@@ -344,7 +318,9 @@ export class SyncManager {
       throw new Error('Host cannot request initial state');
     }
 
+    this.awaitingBaseline = true;
     const requestMessage: P2PMessage = {
+      protocolVersion: PROTOCOL_VERSION,
       id: generateUUID(),
       type: 'state-request',
       from: this.clientId,
@@ -358,6 +334,11 @@ export class SyncManager {
    * P2P 메시지 처리
    */
   private handleP2PMessage(message: P2PMessage): void {
+    if (['initial-state', 'state-request', 'change'].includes(message.type) && (message.protocolVersion ?? 1) < PROTOCOL_VERSION && !this.legacyPeers.has(message.from)) {
+      this.legacyPeers.add(message.from);
+      showWarning('Update older collaborators to synchronize compound note edits.');
+      console.warn('[SyncManager] Peer uses an older sync protocol; live track changes may require an upgrade.');
+    }
     // 중복 메시지 방지
     const messageId = getP2PMessageIdentity(message);
     if (this.messageHistory.has(messageId)) {
@@ -374,11 +355,29 @@ export class SyncManager {
     }
     this.messageHistory.add(messageId);
 
+    if (message.type === 'part-repair-request' && this.isHost && typeof message.data === 'string') {
+      this.sendPartRepair(message.from, message.data);
+      return;
+    }
+    if (message.type === 'part-repair' && !this.isHost) {
+      const { partId, part } = message.data as { partId: string; part: MidiPart | null };
+      this.suppressOutgoing = true;
+      try {
+        if (!part) removeMidiPart(partId, true);
+        else if (part.id === partId) {
+          if (findMidiPart(partId)) updateMidiPart(partId, { notes: part.notes }, true);
+          else addMidiPart(part, true);
+        }
+      } finally { this.suppressOutgoing = false; }
+      showWarning('Conflicting note edits were restored from the host for this clip.');
+      return;
+    }
     if (message.type === 'initial-state') {
       // 게스트: 초기 상태 수신
       const initialStateMessage = message as InitialStateMessage;
       if (!this.isHost) {
         this.applyProjectState(initialStateMessage.data.projectState);
+        this.awaitingBaseline = false;
       }
     } else if (message.type === 'state-request') {
       if (this.isHost) {
@@ -386,27 +385,65 @@ export class SyncManager {
       }
     } else if (message.type === 'change') {
       // 변경사항 수신
-      const changeMessage = message as ChangeMessage;
-      const change = changeMessage.data.change;
+      if (!this.isHost && this.awaitingBaseline) return;
+      this.handleChangeMessage(message as ChangeMessage);
+    }
+  }
 
+  private handleChangeMessage(changeMessage: ChangeMessage): void {
+    if (this.deferChild(changeMessage)) return;
+    const change = changeMessage.data.change;
+
+    if (change.type === 'midi-note' && (change.value as { action: string }).action === 'patch') {
+      if (!change.partId) return;
+      const part = findMidiPart(change.partId);
+      const notes = part && applyNotePatch(part.notes, (change.value as { splices: NoteSplice[] }).splices);
+      if (!notes || !part) {
+        if (this.isHost) this.sendPartRepair(changeMessage.from, change.partId);
+        else this.collaborationManager.sendToHost(this.repairMessage('part-repair-request', change.partId));
+        return;
+      }
+      part.notes = notes;
+      notifyProjectChange({ type: 'midiPart', partId: change.partId });
+      this.changeCallbacks.forEach(cb => cb(change));
       if (this.isHost) {
-        // 호스트: 게스트로부터 변경사항 수신
-        // 충돌 감지 및 해결
-        const resolvedChange = this.resolveConflictIfNeeded(change);
-        this.applyChange(resolvedChange);
-        
-        // 해결된 변경사항을 다른 게스트들에게 브로드캐스트
-        const resolvedChangeMessage: ChangeMessage = {
-          ...changeMessage,
-          data: {
-            ...changeMessage.data,
-            change: resolvedChange
-          }
-        };
-        this.collaborationManager.broadcastToOthers(changeMessage.from, resolvedChangeMessage);
-      } else {
-        // 게스트: 호스트로부터 변경사항 수신 → 적용
-        this.applyRemoteChange(change);
+        const outgoing = this.legacyPeers.size
+          ? { ...changeMessage, data: { change: this.notesReplacement(change.partId) } } : changeMessage;
+        this.collaborationManager.broadcastToOthers(changeMessage.from, outgoing);
+      }
+      return;
+    }
+    if (this.isHost) {
+      // 호스트: 게스트로부터 변경사항 수신
+      // 충돌 감지 및 해결
+      const resolvedChange = this.resolveConflictIfNeeded(change);
+      this.applyChange(resolvedChange);
+      if (changesTrackOrder(resolvedChange)) {
+        this.sendBroadcastChange(resolvedChange);
+        if (change.type === 'track-add' && change.trackId) this.releaseChildren(change.trackId); // Acknowledge optimistic adds with the authoritative lane order.
+        return;
+      }
+
+      // 해결된 변경사항을 다른 게스트들에게 브로드캐스트
+      const resolvedChangeMessage: ChangeMessage = {
+        ...changeMessage,
+        ...(resolvedChange !== change && { id: generateUUID(), from: this.clientId }),
+        data: {
+          ...changeMessage.data,
+          change: resolvedChange
+        }
+      };
+      this.collaborationManager.broadcastToOthers(changeMessage.from, resolvedChangeMessage);
+      if (resolvedChange !== change) this.collaborationManager.sendToGuest(changeMessage.from, resolvedChangeMessage);
+    } else {
+      // 게스트: 호스트로부터 변경사항 수신 → 적용
+      if (!isMixerChange(change) || this.resolveConflictIfNeeded(change) === change) this.applyRemoteChange(change);
+      if (change.type === 'track-add' && change.trackId) this.releaseChildren(change.trackId);
+      const order = changeMessage.data.trackOrder;
+      if (changesTrackOrder(change) && Array.isArray(order)) {
+        const slots = new Map(order.map((id, index) => [id, index]));
+        getProject().tracks.sort((a, b) => (slots.get(a.id) ?? Infinity) - (slots.get(b.id) ?? Infinity));
+        notifyProjectChange({ type: 'track', trackId: change.trackId });
       }
     }
   }
@@ -415,8 +452,62 @@ export class SyncManager {
    * 충돌 해결 (필요시)
    * 로컬 변경사항과 원격 변경사항 간 충돌을 감지하고 해결합니다.
    */
+  private deferChild(message: ChangeMessage): boolean {
+    const change = message.data.change;
+    if (!change.partId || (change.type !== 'midi-part' && change.type !== 'midi-note')) return false;
+    const value = change.value as MidiPartChangeValue;
+    let entry = this.waitingParts.get(change.partId);
+    if (entry && change.type === 'midi-part' && value.action === 'remove') {
+      this.waitingCount -= entry.messages.length;
+      this.waitingParts.delete(change.partId);
+      return false;
+    }
+    if (!entry) {
+      if (change.type !== 'midi-part' || value.action !== 'add' || !value.part ||
+          value.part.id !== change.partId || findMidiPart(change.partId) || this.removedTracks.has(value.part.trackId) ||
+          getProject().tracks.some(t => t.id === value.part!.trackId)) return false;
+      entry = { trackId: value.part.trackId, messages: [] };
+      this.waitingParts.set(change.partId, entry);
+    }
+    if (this.waitingCount >= 1024) {
+      this.waitingParts.clear();
+      this.waitingCount = 0;
+      if (this.isHost) this.collaborationManager.broadcastToAll(this.snapshotMessage());
+      else this.requestInitialState();
+      return true;
+    }
+    entry.messages.push(message);
+    this.waitingCount++;
+    return true;
+  }
+
+  private releaseChildren(trackId: string, discard = false): void {
+    if (!discard && !getProject().tracks.some(track => track.id === trackId)) return;
+    for (const [partId, entry] of this.waitingParts) {
+      if (entry.trackId !== trackId) continue;
+      this.waitingParts.delete(partId);
+      this.waitingCount -= entry.messages.length;
+      if (!discard && !this.removedTracks.has(trackId)) {
+        for (const message of entry.messages) this.handleChangeMessage(message);
+      }
+    }
+  }
+
   private resolveConflictIfNeeded(remoteChange: RemoteChange): RemoteChange {
     const conflictKey = this.getConflictKey(remoteChange);
+    if (isMixerChange(remoteChange)) {
+      const previous = this.mixerWinners.get(conflictKey);
+      const winner = previous ? this.conflictResolver.resolveConflict({
+        local: previous, remote: remoteChange, conflictType: 'same-resource',
+      }) : remoteChange;
+      if (winner === remoteChange) {
+        this.mixerWinners.set(conflictKey, winner);
+        clearTimeout(this.mixerTimers.get(conflictKey));
+        this.mixerTimers.delete(conflictKey);
+        this.trailingMixerUpdates.delete(conflictKey);
+      }
+      return winner;
+    }
     const localChange = this.pendingLocalChanges.get(conflictKey);
 
     if (localChange && this.conflictResolver.detectConflict(localChange, remoteChange)) {
@@ -445,6 +536,8 @@ export class SyncManager {
   private getConflictKey(change: RemoteChange): string {
     switch (change.type) {
       case 'channel-volume':
+      case 'channel-name':
+      case 'channel-instrument':
       case 'channel-pan':
       case 'channel-effect':
         return `${change.type}:${change.trackId}`;
@@ -473,31 +566,35 @@ export class SyncManager {
       const project = getProject();
 
       switch (change.type) {
-        case 'channel-volume':
+        case 'track-add': {
+          const track = change.value as Track;
+          if (!change.trackId || track?.id !== change.trackId || this.removedTracks.has(track.id)) break;
+          addTrack({ ...sharedTrack(track), solo: false, mute: false, mutedBySolo: false }, 'peer');
+          break;
+        }
+        case 'track-remove':
           if (change.trackId) {
-            const track = project.tracks.find(t => t.id === change.trackId);
-            if (track) {
-              track.volume = change.value as number;
-            }
+            this.removedTracks.add(change.trackId);
+            this.releaseChildren(change.trackId, true);
+            removeTrack(change.trackId);
           }
+          break;
+        case 'channel-name':
+          if (change.trackId && typeof change.value === 'string') updateTrack(change.trackId, { name: change.value });
+          break;
+        case 'channel-instrument':
+          if (change.trackId && typeof change.value === 'string') updateTrack(change.trackId, { instrument: change.value });
+          break;
+        case 'channel-volume':
+          if (change.trackId && typeof change.value === 'number') updateTrack(change.trackId, { volume: change.value });
           break;
 
         case 'channel-pan':
-          if (change.trackId) {
-            const track = project.tracks.find(t => t.id === change.trackId);
-            if (track) {
-              track.pan = change.value as number;
-            }
-          }
+          if (change.trackId && typeof change.value === 'number') updateTrack(change.trackId, { pan: change.value });
           break;
 
         case 'channel-effect':
-          if (change.trackId) {
-            const track = project.tracks.find(t => t.id === change.trackId);
-            if (track) {
-              track.effects = change.value as typeof track.effects;
-            }
-          }
+          if (change.trackId && Array.isArray(change.value)) updateTrack(change.trackId, { effects: change.value });
           break;
 
         case 'midi-part': {
@@ -508,8 +605,9 @@ export class SyncManager {
           switch (action) {
             case 'add':
               // 파트 추가 (skipHistory=true로 설정하여 동기화 메시지가 다시 전송되지 않도록)
-              if (value.part) {
-                addMidiPart(value.part, true);
+              if (value.part && !findMidiPart(value.part.id) && !this.removedTracks.has(value.part.trackId)) {
+                if (project.tracks.some(t => t.id === value.part!.trackId)) addMidiPart(value.part, true);
+
               }
               break;
 
@@ -534,6 +632,11 @@ export class SyncManager {
               }
               break;
 
+            case 'trimStart':
+              if (change.partId && value.newStartTick !== undefined && value.newDurationTicks !== undefined) {
+                trimMidiPartStart(change.partId, value.newStartTick, value.newDurationTicks, true);
+              }
+              break;
             case 'resize':
               // 파트 리사이즈
               if (change.partId && value.newDurationTicks !== undefined) {
@@ -608,6 +711,7 @@ export class SyncManager {
           }
           // 타임 시그니처 변경 시 시간 변환 캐시 클리어
           clearTimingCache();
+          notifyProjectChange({ type: 'timeSignature', timeSignature });
           break;
         }
 
@@ -627,23 +731,25 @@ export class SyncManager {
           }
           // BPM 변경 시 시간 변환 캐시 클리어
           clearTimingCache();
+          notifyProjectChange({ type: 'bpm', bpm });
           break;
         }
 
         case 'master-pan': {
           // 마스터 패닝 변경
-          project.masterPan = change.value as number;
+          if (typeof change.value === 'number') updateMasterPan(change.value);
           break;
         }
 
         case 'master-effect': {
           // 마스터 이펙트 변경
-          project.masterEffects = change.value as typeof project.masterEffects;
+          if (Array.isArray(change.value)) setMasterEffects(change.value as Effect[]);
           break;
         }
+        default:
+          console.warn('[SyncManager] Ignoring unknown change type:', change.type);
+          return;
       }
-
-      setProject(project);
 
       // 콜백 호출
       this.changeCallbacks.forEach(cb => cb(change));
@@ -683,14 +789,11 @@ export class SyncManager {
         return;
       }
       // 트랙 변경사항을 RemoteChange로 변환
-      const change = this.trackChangeToRemoteChange(event);
-      if (change) {
-        if (this.isHost) {
-          this.broadcastChange(change);
-        } else {
-          this.sendChangeToHost(change);
-        }
+      for (const change of this.trackChangesToRemote(event)) {
+        if (this.isHost) this.broadcastChange(change);
+        else this.sendChangeToHost(change);
       }
+      if (event.type === 'add') this.releaseChildren(event.trackId);
     });
   }
 
@@ -737,44 +840,23 @@ export class SyncManager {
   /**
    * 트랙 변경 이벤트를 RemoteChange로 변환
    */
-  private trackChangeToRemoteChange(event: TrackChangeEvent): RemoteChange | null {
-    const timestamp = Date.now();
-
-    // changes 객체에서 변경된 속성 확인
-    // 볼륨, 패닝, 이펙트만 동기화 (다른 속성은 동기화하지 않음)
-    if (event.changes.volume !== undefined) {
-      return {
-        type: 'channel-volume',
-        trackId: event.trackId,
-        value: event.changes.volume,
-        timestamp,
-        clientId: this.clientId
-      };
+  private trackChangesToRemote(event: TrackChangeEvent): RemoteChange[] {
+    const base = { trackId: event.trackId, timestamp: Date.now(), clientId: this.clientId };
+    if (event.type === 'add') {
+      const track = getProject().tracks.find(t => t.id === event.trackId);
+      return track ? [{ ...base, type: 'track-add', value: sharedTrack(track) }] : [];
     }
-
-
-    if (event.changes.pan !== undefined) {
-      return {
-        type: 'channel-pan',
-        trackId: event.trackId,
-        value: event.changes.pan,
-        timestamp,
-        clientId: this.clientId
-      };
+    if (event.type === 'remove') {
+      this.removedTracks.add(event.trackId);
+      this.releaseChildren(event.trackId, true);
+      return [{ ...base, type: 'track-remove', value: null }];
     }
-
-    if (event.changes.effects !== undefined) {
-      return {
-        type: 'channel-effect',
-        trackId: event.trackId,
-        value: event.changes.effects,
-        timestamp,
-        clientId: this.clientId
-      };
-    }
-
-    // 다른 트랙 속성 변경은 동기화하지 않음 (예: name, color 등)
-    return null;
+    const properties = [
+      ['volume', 'channel-volume'], ['pan', 'channel-pan'], ['effects', 'channel-effect'],
+      ['name', 'channel-name'], ['instrument', 'channel-instrument'],
+    ] as const;
+    return properties.flatMap(([key, type]) => event.changes[key] === undefined
+      ? [] : [{ ...base, type, value: event.changes[key] }]);
   }
 
   /**
@@ -890,6 +972,9 @@ export class SyncManager {
           clientId: this.clientId
         };
 
+      case 'trimStart':
+        return { type: 'midi-part', partId: event.partId, value: { action: 'trimStart', newStartTick: event.newStartTick,
+          newDurationTicks: event.newDurationTicks }, timestamp, clientId: this.clientId };
       case 'resize':
         return {
           type: 'midi-part',
@@ -907,10 +992,33 @@ export class SyncManager {
   /**
    * 미디 노트 변경 이벤트를 RemoteChange로 변환
    */
+  private repairMessage(type: 'part-repair' | 'part-repair-request', data: unknown): P2PMessage {
+    return { id: generateUUID(), protocolVersion: PROTOCOL_VERSION, type, from: this.clientId, timestamp: Date.now(), data };
+  }
+
+  private sendPartRepair(peer: string, partId: string): void {
+    this.collaborationManager.sendToGuest(peer, this.repairMessage('part-repair', { partId, part: findMidiPart(partId) ?? null }));
+  }
+
+  private notesReplacement(partId: string): RemoteChange {
+    return { type: 'midi-part', partId, timestamp: Date.now(), clientId: this.clientId,
+      value: { action: 'update', changes: { notes: structuredClone(findMidiPart(partId)?.notes ?? []) } } };
+  }
+
   private midiNoteChangeToRemoteChange(event: MidiNoteChangeEvent): RemoteChange | null {
     const timestamp = Date.now();
 
     switch (event.type) {
+      case 'patch':
+        if (this.legacyPeers.size) {
+          if (this.isHost) return this.notesReplacement(event.partId);
+          showWarning('Update the host to share this edit. Restoring the session baseline.');
+          this.requestInitialState();
+          return null;
+        }
+        return { type: 'midi-note', partId: event.partId, value: { action: 'patch', splices: event.splices },
+          timestamp, clientId: this.clientId };
+
       case 'add':
         return {
           type: 'midi-note',
@@ -972,6 +1080,15 @@ export class SyncManager {
     }
 
     delete serialized.masterVolume;
+    if (Array.isArray(serialized.tracks)) {
+      for (const track of serialized.tracks) {
+        if (!this.isSerializableRecord(track)) continue;
+        delete track.mute;
+        delete track.solo;
+        delete track.mutedBySolo;
+        delete track.previousMute;
+      }
+    }
     return serialized;
   }
 
@@ -1059,17 +1176,23 @@ export class SyncManager {
     this.unsubscribeCallbacks = [];
 
     this.messageHistory.clear();
+    this.legacyPeers.clear();
+    this.waitingParts.clear();
+    this.waitingCount = 0;
+    this.removedTracks.clear();
     this.changeCallbacks = [];
     this.pendingLocalChanges.clear();
 
     this.pendingLocalChangeTimers.forEach(timer => clearTimeout(timer));
     this.pendingLocalChangeTimers.clear();
     
-    // 타이머 정리
-    this.throttleTimers.forEach(timer => clearTimeout(timer));
-    this.throttleTimers.clear();
-    
-    this.debounceTimers.forEach(timer => clearTimeout(timer));
-    this.debounceTimers.clear();
+    this.clearMixerState();
+  }
+
+  private clearMixerState(): void {
+    this.mixerWinners.clear();
+    this.mixerTimers.forEach(timer => clearTimeout(timer));
+    this.mixerTimers.clear();
+    this.trailingMixerUpdates.clear();
   }
 }

@@ -7,6 +7,8 @@ import {
 import { migrateProjectAtLoad } from './projectMigration';
 import { notifyProjectChange, notifyTrackChange } from './projectEvents';
 import { checkAndUpdatePartyTime } from '../utils/partyTime';
+import { clearProjectNoteHistory } from './history/noteHistory';
+import { clearProjectPartHistory } from './history/partHistory';
 // import { preloadPlaybackSamples } from '../utils/audioPreload';
 
 /**
@@ -57,6 +59,9 @@ const initialProject: Project = {
 /**
  * 현재 프로젝트 상태
  */
+let documentGeneration = 0;
+export const getDocumentGeneration = () => documentGeneration;
+
 let currentProject: Project = { ...initialProject };
 
 // 초기 프로젝트 상태에 대해 인덱스 초기화
@@ -111,6 +116,7 @@ export const setProject = (project: Project, skipMigration = false): void => {
   }
   
   // 프로젝트 설정
+  const replaced = projectToLoad !== currentProject;
   currentProject = projectToLoad;
   
   // midiParts와 tracks 배열이 없으면 초기화
@@ -123,6 +129,11 @@ export const setProject = (project: Project, skipMigration = false): void => {
   
   // 인덱스 재구축 (프로젝트 로드 시)
   rebuildIndexes(currentProject);
+  if (replaced) {
+    documentGeneration++;
+    clearProjectNoteHistory();
+    clearProjectPartHistory();
+  }
   
   // 모든 구독자에게 변경 이벤트 발행
   notifyProjectChange({ type: 'bpm' as const, bpm: getBpmFromTiming(currentProject) });

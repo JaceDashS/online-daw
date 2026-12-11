@@ -1,5 +1,6 @@
 ﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './TransportControls.module.css';
+import { handleTransportKey } from './transportKey';
 import { useUIState } from '../../store/uiStore';
 import { pausePlaybackClock, seekPlaybackClock, setPlaybackClockInterval, startPlaybackClock, stopPlaybackClock } from '../../utils/playbackClock';
 import { AUDIO_BUFFER_CONSTANTS } from '../../constants/ui';
@@ -13,30 +14,11 @@ import { isPartyTimeEnabled, subscribePartyTime } from '../../utils/partyTime';
 import { generateUUID } from '../../core/sync/utils/uuid';
 import { getAnchorStartDelaySeconds } from '../../core/audio/playbackTimeline';
 
-/**
- * TransportControls가 받는 props입니다.
- */
-interface TransportControlsProps {
-  /** 녹음 상태가 변경될 때 호출됩니다. */
-  onRecordingChange?: (isRecording: boolean) => void;
-}
-
-/**
- * 재생, 일시정지, 정지, 녹음 버튼을 제공하는 트랜스포트 컨트롤입니다.
- * 
- * @param props - TransportControlsProps
- * @returns 트랜스포트 컨트롤 JSX 요소입니다.
- * 
- * @remarks
- * - Space 키는 재생과 일시정지를 전환합니다.
- * - R 키는 녹음을 전환합니다.
- * - 입력 필드에 포커스가 있으면 키 이벤트를 무시합니다.
- */
-const TransportControls: React.FC<TransportControlsProps> = ({ onRecordingChange }) => {
+/** Playback transport. Space toggles playback except in text-entry controls. */
+const TransportControls: React.FC = () => {
   const ui = useUIState();
   const setCurrentPlaybackTime = ui.setCurrentPlaybackTime;
   const [isPlaying, setIsPlaying] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
   const currentTimeRef = useRef<number>(ui.currentPlaybackTime);
   const lastWorkerTimeRef = useRef<number>(ui.currentPlaybackTime);
   const isPlayingRef = useRef<boolean>(isPlaying);
@@ -418,79 +400,15 @@ const TransportControls: React.FC<TransportControlsProps> = ({ onRecordingChange
     sendTransport('seek', time);
   }, [ui.currentPlaybackTime, isPlaying, sendTransport]);
 
-  const toggleRecording = React.useCallback(() => {
-    const newRecordingState = !isRecording;
-    setIsRecording(newRecordingState);
-    if (onRecordingChange) {
-      onRecordingChange(newRecordingState);
-    }
-    // TODO: 실제 녹음 로직을 연결해야 합니다.
-  }, [isRecording, onRecordingChange]);
-
   useEffect(() => {
-    const handleKeyPress = (event: KeyboardEvent) => {
-      // Space 키는 슬라이더에 포커스가 있어도 재생 토글로 처리합니다.
-      if (event.code === 'Space' || event.key === ' ' || event.key === 'Spacebar') {
-        // range 입력은 Space 키를 재생 토글로 사용합니다.
-        if (event.target instanceof HTMLInputElement && event.target.type === 'range') {
-          event.preventDefault();
-          event.stopPropagation();
-          event.stopImmediatePropagation();
-          togglePlayPause();
-          return;
-        }
-        // text input이나 textarea 같은 실제 입력 필드는 Space 키를 무시합니다.
-        // button과 select는 기본 동작만 막고 재생 토글은 수행합니다.
-        if (!(event.target instanceof HTMLElement)) return;
-        const target = event.target;
-        
-        // button이나 select에 포커스가 있으면 기본 동작만 막고 재생 토글을 수행합니다.
-        if (target.tagName === 'BUTTON' || target.tagName === 'SELECT') {
-          event.preventDefault();
-          event.stopPropagation(); // useKeyboardShortcuts로 이벤트가 전파되지 않게 합니다.
-          togglePlayPause();
-          return;
-        }
-        
-        // 실제 입력 요소에서는 전역 Space 단축키를 실행하지 않습니다.
-        if (
-          (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range') ||
-          target.tagName === 'TEXTAREA' ||
-          target.isContentEditable
-        ) {
-          return;
-        }
-        
-        event.preventDefault();
-        togglePlayPause();
-        return;
-      }
-
-      // R 키는 녹음 토글로 처리합니다.
-      if (event.key === 'r' || event.key === 'R') {
-        // 입력 필드, 버튼, select에 포커스가 있으면 R 키를 무시합니다.
-        if (!(event.target instanceof HTMLElement)) return;
-        const target = event.target;
-        if (
-          target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.tagName === 'BUTTON' ||
-          target.isContentEditable
-        ) {
-          return;
-        }
-        event.preventDefault();
-        toggleRecording();
-      }
-    };
+    const handleKeyPress = (event: KeyboardEvent) => handleTransportKey(event, togglePlayPause);
 
     // 슬라이더 핸들러보다 먼저 실행되도록 capture phase에 등록합니다.
     window.addEventListener('keydown', handleKeyPress, true);
     return () => {
       window.removeEventListener('keydown', handleKeyPress, true);
     };
-  }, [togglePlayPause, toggleRecording]);
+  }, [togglePlayPause]);
 
   return (
     <div className={styles.transportControls}>
@@ -516,9 +434,10 @@ const TransportControls: React.FC<TransportControlsProps> = ({ onRecordingChange
             </svg>
           </button>
           <button 
-            className={`${styles.recordButton} ${isRecording ? styles.recordActive : ''}`} 
-            onClick={toggleRecording}
-            title="Record"
+            className={styles.recordButton}
+            disabled
+            aria-label="Recording unavailable"
+            title="Recording unavailable"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
               <circle cx="12" cy="12" r="6" fill="currentColor"/>

@@ -7,8 +7,8 @@ import type { MidiNote } from '../../types/project';
 
 // 각 미디파트별 Undo/Redo 히스토리
 export type MidiPartHistoryAction =
-  | { type: 'addNote'; note: MidiNote; partId: string }
-  | { type: 'addMultipleNotes'; notes: MidiNote[]; partId: string }
+  | { type: 'addNote'; noteIndex?: number; note: MidiNote; partId: string }
+  | { type: 'addMultipleNotes'; noteIndex?: number; notes: MidiNote[]; partId: string }
   | { type: 'removeNote'; note: MidiNote; partId: string; noteIndex: number }
   | { type: 'removeMultipleNotes'; notes: Array<{ note: MidiNote; noteIndex: number }>; partId: string }
   | { type: 'updateNote'; noteIndex: number; oldNote: MidiNote; newNote: Partial<MidiNote>; partId: string }
@@ -50,6 +50,29 @@ export function addHistoryEntry(partId: string, action: MidiPartHistoryAction): 
   if (history.undoStack.length > MAX_HISTORY) {
     history.undoStack.shift();
   }
+}
+
+/** Note history positions share the current part origin, including pending redo entries. */
+export function rebaseNoteHistory(partId: string, delta: number): void {
+  const history = midiPartHistories.get(partId);
+  if (!history || !delta) return;
+  function shift<T extends Partial<MidiNote>>(note: T): T {
+    return note.startTick === undefined ? note : { ...note, startTick: note.startTick + delta };
+  }
+  function rebase(action: MidiPartHistoryAction): MidiPartHistoryAction {
+    switch (action.type) {
+      case 'addNote':
+      case 'removeNote': return { ...action, note: shift(action.note) };
+      case 'addMultipleNotes': return { ...action, notes: action.notes.map(shift) };
+      case 'removeMultipleNotes': return { ...action, notes: action.notes.map(n => ({ ...n, note: shift(n.note) })) };
+      case 'updateNote': return { ...action, oldNote: shift(action.oldNote), newNote: shift(action.newNote) };
+      case 'updateMultipleNotes': return { ...action, updates: action.updates.map(n => ({ ...n, oldNote: shift(n.oldNote), newNote: shift(n.newNote) })) };
+      case 'splitNote': return { ...action, originalNote: shift(action.originalNote), firstNote: shift(action.firstNote), secondNote: shift(action.secondNote) };
+      case 'mergeNotes': return { ...action, mergedNote: shift(action.mergedNote), originalNotes: action.originalNotes.map(n => ({ ...n, note: shift(n.note) })) };
+    }
+  }
+  history.undoStack = history.undoStack.map(rebase);
+  history.redoStack = history.redoStack.map(rebase);
 }
 
 /**
@@ -208,5 +231,9 @@ export function deleteHistory(partId: string): void {
  * 프로덕션 코드에서 직접 호출하지 마세요.
  */
 export function resetNoteHistoryForTests(): void {
+  clearProjectNoteHistory();
+}
+
+export function clearProjectNoteHistory(): void {
   midiPartHistories.clear();
 }

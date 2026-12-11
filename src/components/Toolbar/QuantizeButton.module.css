@@ -13,6 +13,9 @@
 }
 
 .buttonWrapper {
+  padding: 0;
+  border: none;
+  background-color: transparent;
   position: relative;
   cursor: pointer;
   display: flex;

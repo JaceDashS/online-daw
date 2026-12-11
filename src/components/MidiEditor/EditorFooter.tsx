@@ -1,8 +1,7 @@
-import React, { useMemo } from 'react';
+import type { EditorBeat, PartTimeMapper } from '../../domain/timing/partTimeMapper';
+import React from 'react';
 import styles from './MidiEditor.module.css';
 import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
-import { ticksToSecondsPure, getTimeSignature, getPpqn } from '../../utils/midiTickUtils';
-import { getProject } from '../../store/projectStore';
 import type { MidiPart } from '../../types/project';
 import type { UIState } from '../../store/uiStore';
 import { isSplitMode } from '../../store/uiStore';
@@ -13,6 +12,8 @@ import { getVelocityColor, getVelocityBorderColor } from './MidiEditorCalculatio
  * EditorFooter 컴포넌트 Props
  */
 export interface EditorFooterProps {
+  mapper: PartTimeMapper;
+  editorBeats: EditorBeat[];
   partId: string;
   part: MidiPart | null;
   visibleNotes: VisibleNote[];
@@ -60,7 +61,6 @@ export interface EditorFooterProps {
   setSustainResizePreview: (value: { startTick: number; endTick: number } | null) => void;
   // 기타
   ui: UIState;
-  quantizeNote: (time: number, gridSize: number) => number;
   // Marquee Selection 관련 (푸터에서도 마키 선택 가능하도록)
   isSelecting?: boolean;
   selectionRect?: { startX: number; startY: number; endX: number; endY: number } | null;
@@ -79,6 +79,8 @@ export interface EditorFooterProps {
  * 벨로시티 탭 및 서스테인 페달 표시를 담당합니다.
  */
 export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
+  mapper,
+  editorBeats,
   part,
   visibleNotes,
   sustainRanges,
@@ -89,8 +91,6 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
   pixelsPerSecond,
   initialPixelsPerSecond,
   partDuration,
-  bpm,
-  timeSignature,
   pianoRollContainerRef,
   velocityDisplayRef,
   velocityGraphAreaRef,
@@ -119,7 +119,6 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
   sustainResizePreview: _sustainResizePreview,
   setSustainResizePreview,
   ui,
-  quantizeNote,
   isSelecting,
   selectionRect,
   setIsSelecting,
@@ -131,24 +130,6 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
   setMarqueeSelectionSource,
 }) => {
   // Tick 기반으로 시간 계산 (SMF 표준 정합)
-  const partStartTime = useMemo(() => {
-    if (!part) {
-      return 0;
-    }
-
-    const project = getProject();
-    const projectTimeSignature = getTimeSignature(project);
-    const ppqn = getPpqn(project);
-    const tempoMap = project.timing?.tempoMap ?? [];
-    const { startTime } = ticksToSecondsPure(
-      part.startTick,
-      part.durationTicks,
-      tempoMap,
-      projectTimeSignature,
-      ppqn
-    );
-    return startTime;
-  }, [part]);
 
   if (!part) return null;
   const pianoKeysWidth = MIDI_EDITOR_CONSTANTS.PIANO_KEYS_WIDTH; // 80px
@@ -355,15 +336,7 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
                     const x = e.clientX - rect.left;
                     const time = x / (pixelsPerSecond || initialPixelsPerSecond);
                     const relativeTime = Math.max(0, Math.min(partDuration, time));
-                    // 그리드 크기 계산
-                    const beatUnit = timeSignature[1];
-                    const noteValueRatio = 4 / beatUnit;
-                    const secondsPerBeat = (60 / bpm) * noteValueRatio;
-                    const gridSize = secondsPerBeat;
-                    // 퀀타이즈 적용 (마디 기준)
-                    const startTime = ui.isQuantizeEnabled 
-                      ? quantizeNote(partStartTime + relativeTime, gridSize) - partStartTime
-                      : relativeTime;
+                    const startTime = ui.isQuantizeEnabled ? Math.max(0, mapper.snapLocal(relativeTime)) : relativeTime;
                   
                     // 클릭 시작 (드래그 여부는 useSustainPedal에서 감지)
                     setIsDrawingSustain(true);
@@ -416,46 +389,10 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
             }}
           >
             {/* 그리드 표시 */}
-            {(() => {
-              // 글로벌 기준으로 그리드 계산
-              const beatsPerMeasure = timeSignature[0];
-              const beatUnit = timeSignature[1];
-              const noteValueRatio = 4 / beatUnit;
-              const secondsPerBeat = (60 / bpm) * noteValueRatio;
-              const gridSize = secondsPerBeat; // 1박자 단위 (4/4의 경우 4분음표 단위)
-              const secondsPerMeasure = beatsPerMeasure * secondsPerBeat;
-              
-              // 클립의 시작 시간을 고려하여 그리드 생성
-              const startGridIndex = Math.floor(partStartTime / gridSize);
-              const endGridIndex = Math.ceil((partStartTime + partDuration) / gridSize);
-              const gridLines = [];
-              
-              for (let i = startGridIndex; i <= endGridIndex; i++) {
-                const gridTime = i * gridSize;
-                // 클립 내부의 상대 시간으로 변환
-                const relativeTime = gridTime - partStartTime;
-                if (relativeTime >= 0 && relativeTime <= partDuration) {
-                  const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
-                  const x = relativeTime * currentPixelsPerSecond;
-                  // 마디 경계인지 확인 (글로벌 시간 기준)
-                  const timeInMeasure = gridTime % secondsPerMeasure;
-                  const isMeasureBoundary = Math.abs(timeInMeasure) < MIDI_EDITOR_CONSTANTS.FLOAT_EPSILON;
-                  
-                  gridLines.push(
-                    <div
-                      key={`velocity-grid-${i}`}
-                      className={`${styles.gridLine} ${isMeasureBoundary ? styles.gridLineStrong : ''}`}
-                      style={{ 
-                        left: `${x}px`,
-                        top: `0px`,
-                      }}
-                    />
-                  );
-                }
-              }
-              
-              return gridLines;
-            })()}
+            {editorBeats.map(({ index, beat, localTime }) => (
+              <div key={index} className={`${styles.gridLine} ${beat === 0 ? styles.gridLineStrong : ''}`}
+                style={{ left: localTime * (pixelsPerSecond || initialPixelsPerSecond), top: 0 }} />
+            ))}
             {/* 벨로시티 표시 */}
             {velocityTabSelection === 'velocity' && visibleNotes.map(({ note, index, startTime: noteStartTime }) => {
               // Tick 기반으로 노트 위치 계산 (SMF 표준 정합)
@@ -525,25 +462,9 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
             {/* 서스테인 페달 표시 (단일 레인) */}
             {velocityTabSelection === 'sustain' && (() => {
               const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
-              const project = getProject();
-              const projectTimeSignature = getTimeSignature(project);
-              const ppqn = getPpqn(project);
-              const tempoMap = project.timing?.tempoMap ?? [];
               return displayedSustainRanges.map((range, index) => {
-                const { startTime: startTimeRaw } = ticksToSecondsPure(
-                  range.startTick,
-                  0,
-                  tempoMap,
-                  projectTimeSignature,
-                  ppqn
-                );
-                const { startTime: endTimeRaw } = ticksToSecondsPure(
-                  range.endTick,
-                  0,
-                  tempoMap,
-                  projectTimeSignature,
-                  ppqn
-                );
+                const { startTime: startTimeRaw } = mapper.rangeToLocal(range.startTick, 0);
+                const { startTime: endTimeRaw } = mapper.rangeToLocal(range.endTick, 0);
             
                 const rangeStart = Math.min(startTimeRaw, endTimeRaw);
                 const rangeEnd = Math.max(startTimeRaw, endTimeRaw);
@@ -602,10 +523,7 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
             })()}
             {isDrawingSustain && drawingSustain && (() => {
               // 그리드 크기 계산
-              const beatUnit = timeSignature[1];
-              const noteValueRatio = 4 / beatUnit;
-              const secondsPerBeat = (60 / bpm) * noteValueRatio;
-              const gridSize = secondsPerBeat;
+              const gridSize = mapper.beatDurationAt(drawingSustain.startTime);
               
               const rawEndTime = drawingSustain.endTime !== undefined
                 ? drawingSustain.endTime

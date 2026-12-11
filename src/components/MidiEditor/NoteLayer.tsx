@@ -1,6 +1,6 @@
+import type { PartTimeMapper } from '../../domain/timing/partTimeMapper';
 import React from 'react';
-import type { MidiNote, TempoEvent } from '../../types/project';
-import { ticksToSecondsPure, secondsToTicksPure } from '../../utils/midiTickUtils';
+import type { MidiNote } from '../../types/project';
 import { selectProject } from '../../store/selectors';
 import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
 import styles from './MidiEditor.module.css';
@@ -30,6 +30,7 @@ export interface NoteDisplayInfo {
  * Phase 7.3: 노트 렌더링 로직 분리
  */
 export interface NoteLayerProps {
+  mapper: PartTimeMapper;
   /** 표시할 노트 정보 배열 */
   visibleNotes: NoteDisplayInfo[];
   /** 파트 ID */
@@ -43,9 +44,7 @@ export interface NoteLayerProps {
   /** 타임 시그니처 */
   timeSignature: [number, number];
   /** PPQN (Pulses Per Quarter Note) */
-  ppqn: number;
   /** 템포 맵 */
-  tempoMap: TempoEvent[];
   /** 레인 위치 배열 */
   lanes: LanePosition[];
   /** 선택된 노트 인덱스 Set */
@@ -89,14 +88,11 @@ export interface NoteLayerProps {
  * Phase 7.3: MidiEditor의 노트 렌더링 로직을 담당하는 컴포넌트
  */
 export const NoteLayer: React.FC<NoteLayerProps> = ({
+  mapper,
   visibleNotes,
   partId,
   pixelsPerSecond,
   partDuration,
-  bpm,
-  timeSignature,
-  ppqn,
-  tempoMap,
   lanes,
   selectedNotes,
   isDragging,
@@ -116,6 +112,10 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
   isSplitMode,
   isRedThemeActive = false,
 }) => {
+  // 같은 시작/음높이/길이를 가진 노트(예: 다른 채널의 유니즌, 제자리 복제)가 같은 key를 갖지 않도록
+  // 렌더링 순서대로 중복 횟수를 붙인다. 중복이 아닌 노트의 key는 그대로 유지된다.
+  const timeOffsetTicks = dragStartNotes.length ? mapper.tickDelta(dragStartNotes[0].note.startTick, dragOffset.time) : 0;
+  const noteKeyCounts = new Map<string, number>();
   return (
     <>
       {/* 미디 노트 렌더링 */}
@@ -140,20 +140,16 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
         // 복제 모드일 때는 원본 노트는 그 자리에 표시 (드래그 오프셋 적용 안함)
         const isDuplicateMode = isDragged && isCtrlPressedDuringDrag;
         // 드래그 오프셋 적용 (복제 모드가 아닐 때만)
-        const displayStartTime = isDragged && !isDuplicateMode ? clippedStartTime + dragOffset.time : clippedStartTime;
+        const moved = isDragged && !isDuplicateMode
+          ? mapper.rangeToLocal(Math.max(0, note.startTick + timeOffsetTicks), note.durationTicks) : null;
+        const displayStartTime = moved?.startTime ?? clippedStartTime;
         const displayPitch = isDragged && !isDuplicateMode ? note.note + dragOffset.pitch : note.note;
         
         // 리사이즈 미리보기 적용
         let displayStartTimeForResize = displayStartTime;
-        let displayDuration = clippedDuration;
+        let displayDuration = moved?.duration ?? clippedDuration;
         if (isResized && resizePreview) {
-          const { startTime: previewStartTime, duration: previewDuration } = ticksToSecondsPure(
-            resizePreview.startTick,
-            resizePreview.durationTicks,
-            tempoMap,
-            timeSignature,
-            ppqn
-          );
+          const { startTime: previewStartTime, duration: previewDuration } = mapper.rangeToLocal(resizePreview.startTick, resizePreview.durationTicks);
           displayStartTimeForResize = previewStartTime;
           displayDuration = previewDuration;
         }
@@ -175,7 +171,10 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
         const isSelected = selectedNotes.has(index);
         
         // 고유 key 생성
-        const uniqueKey = `${note.startTick}-${note.note}-${note.durationTicks}`;
+        const baseKey = `${note.startTick}-${note.note}-${note.durationTicks}`;
+        const duplicateCount = noteKeyCounts.get(baseKey) ?? 0;
+        noteKeyCounts.set(baseKey, duplicateCount + 1);
+        const uniqueKey = duplicateCount === 0 ? baseKey : `${baseKey}#${duplicateCount}`;
         
         // 벨로시티 값 (기본값 100)
         const velocity = note.velocity ?? 100;
@@ -218,6 +217,9 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
         return (
           <div
             key={uniqueKey}
+            data-note-pitch={note.note}
+            data-note-start={note.startTick}
+            data-note-duration={note.durationTicks}
             className={`${styles.midiNote} ${isBlackKey ? styles.midiNoteBlack : ''} ${isSelected ? styles.midiNoteSelected : ''}`}
             style={{
               left: `${noteX}px`,
@@ -266,11 +268,7 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
       
       {/* 드래그 중인 노트 표시 */}
       {drawingNote && isDrawing && (() => {
-        // gridSize 계산
-        const beatUnit = timeSignature[1];
-        const noteValueRatio = 4 / beatUnit;
-        const secondsPerBeat = (60 / bpm) * noteValueRatio;
-        const gridSize = secondsPerBeat;
+        const gridSize = mapper.beatDurationAt(drawingNote.startTime);
         
         const noteX = drawingNote.startTime * pixelsPerSecond;
         const endTime = drawingNote.endTime !== undefined 
@@ -311,26 +309,14 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
           // 시간 오프셋을 Tick으로 변환
           const originalStartTick = originalNote.startTick ?? 0;
           const originalDurationTicks = originalNote.durationTicks ?? 0;
-          const { startTick: timeOffsetTicks } = secondsToTicksPure(
-            dragOffset.time,
-            0,
-            tempoMap,
-            timeSignature,
-            ppqn
-          );
+
           
           // 새로운 Tick 위치 계산
           let newStartTick = originalStartTick + timeOffsetTicks;
           newStartTick = Math.max(0, newStartTick);
           
           // Tick을 시간으로 변환
-          const { startTime: newStartTime, duration: newDuration } = ticksToSecondsPure(
-            newStartTick,
-            originalDurationTicks,
-            tempoMap,
-            timeSignature,
-            ppqn
-          );
+          const { startTime: newStartTime, duration: newDuration } = mapper.rangeToLocal(newStartTick, originalDurationTicks);
           
           const newPitch = Math.max(0, Math.min(127, originalNote.note + dragOffset.pitch));
           

@@ -4,6 +4,8 @@
  * 마디 시작 시 더 뚜렷한 소리를 재생합니다.
  */
 
+import { interruptVoice, trackVoice, type AudioVoice } from './voiceInterruption';
+
 export class Metronome {
   private context: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -13,12 +15,13 @@ export class Metronome {
   private bpm: number = 120;
   private timeSignature: [number, number] = [4, 4];
   private scheduledTicks = new Set<number>(); // 이미 스케줄된 틱 시간 추적
-  private activeSources = new Set<AudioBufferSourceNode>(); // 재생 중인 소스 추적
+  private activeVoices = new Set<AudioVoice>();
 
   /**
    * AudioContext를 설정합니다
    */
   setContext(context: AudioContext, masterGain: GainNode): void {
+    if (this.context && this.context !== context) this.clearScheduledTicks();
     this.context = context;
     this.masterGain = masterGain;
     this.generateTickSounds();
@@ -30,6 +33,18 @@ export class Metronome {
   setTiming(bpm: number, timeSignature: [number, number]): void {
     this.bpm = bpm;
     this.timeSignature = timeSignature;
+  }
+
+  /**
+   * 초당 박 수를 계산합니다.
+   * BPM은 4분음표 기준이고, 메트로놈 박은 박자표 분모 단위입니다.
+   * 박 길이 = (60 / bpm) * (4 / beatUnit) 초
+   * 예: 6/8 @120 BPM → 8분음표 박 0.25초, 마디 1.5초
+   */
+  private getBeatsPerSecond(): number {
+    const beatUnit = this.timeSignature[1];
+    const secondsPerBeat = (60 / this.bpm) * (4 / beatUnit);
+    return 1 / secondsPerBeat;
   }
 
   /**
@@ -90,6 +105,8 @@ export class Metronome {
     if (!buffer) {
       return;
     }
+    const audioTime = playbackTime + audioOffset;
+    if (audioTime < this.context.currentTime) return;
 
     // 이미 스케줄된 틱인지 확인 (중복 방지)
     const timeKey = Math.round(playbackTime * 1000); // 밀리초 단위로 반올림
@@ -110,30 +127,20 @@ export class Metronome {
 
     const source = this.context.createBufferSource();
     const gainNode = this.context.createGain();
+    const interrupt = this.context.createGain();
     
     source.buffer = buffer;
     gainNode.gain.value = this.volume;
     
     source.connect(gainNode);
-    gainNode.connect(this.masterGain);
-    
-    // 활성 소스 목록에 추가
-    this.activeSources.add(source);
-    
-    // 소스가 종료되면 목록에서 제거
-    source.addEventListener('ended', () => {
-      this.activeSources.delete(source);
-    });
-    
-    // AudioContext의 currentTime을 기준으로 스케줄링
-    const audioTime = playbackTime + audioOffset;
-    if (audioTime >= this.context.currentTime) {
-      source.start(audioTime);
-    }
+    gainNode.connect(interrupt);
+    interrupt.connect(this.masterGain);
+    source.start(audioTime);
+    trackVoice(this.activeVoices, { sources: [source], interrupt, start: audioTime, end: audioTime + buffer.duration });
   }
 
   /**
-   * 스케줄된 틱을 모두 제거하고 재생 중인 소리를 즉시 중지합니다
+   * Reset beat deduplication and interrupt scheduled ticks.
    */
   clearScheduledTicks(): void {
     this.scheduledTicks.clear();
@@ -141,17 +148,12 @@ export class Metronome {
   }
 
   /**
-   * 재생 중인 모든 메트로놈 소리를 즉시 중지합니다
+   * Cancel future ticks and fade sounding ticks.
    */
   stopAll(): void {
-    for (const source of this.activeSources) {
-      try {
-        source.stop();
-      } catch {
-        // 이미 종료된 소스는 무시
-      }
-    }
-    this.activeSources.clear();
+    if (!this.context) return;
+    const now = this.context.currentTime;
+    for (const voice of this.activeVoices) interruptVoice(voice, now);
   }
 
   /**
@@ -161,8 +163,7 @@ export class Metronome {
    * @returns 박자 번호 (0부터 시작, 마디 시작 = 0)
    */
   getBeatNumber(playbackTime: number): number {
-    const beatsPerMinute = this.bpm;
-    const beatsPerSecond = beatsPerMinute / 60;
+    const beatsPerSecond = this.getBeatsPerSecond();
     const beatNumber = Math.floor(playbackTime * beatsPerSecond);
     return beatNumber % this.timeSignature[0];
   }
@@ -174,8 +175,7 @@ export class Metronome {
    * @returns 마디 번호 (0부터 시작)
    */
   getMeasureNumber(playbackTime: number): number {
-    const beatsPerMinute = this.bpm;
-    const beatsPerSecond = beatsPerMinute / 60;
+    const beatsPerSecond = this.getBeatsPerSecond();
     const totalBeats = Math.floor(playbackTime * beatsPerSecond);
     return Math.floor(totalBeats / this.timeSignature[0]);
   }
@@ -192,8 +192,7 @@ export class Metronome {
       return;
     }
 
-    const beatsPerMinute = this.bpm;
-    const beatsPerSecond = beatsPerMinute / 60;
+    const beatsPerSecond = this.getBeatsPerSecond();
     const beatsPerMeasure = this.timeSignature[0];
 
     // 윈도우 내의 첫 번째 박자와 마지막 박자 계산

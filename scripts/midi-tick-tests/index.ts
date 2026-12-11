@@ -117,11 +117,26 @@ test('분수 마디를 정수 Tick으로 반올림한다', () => {
   });
 });
 
-test('6/8 박자의 120 BPM 초 변환에 8분음표 단위를 적용한다', () => {
+test('6/8 박자에서도 tick↔초 변환은 4분음표 기준 PPQN/MPQN만 사용한다', () => {
+  // 120 BPM(4분음표) → 960 tick/초. 박자표 분모는 변환에 영향을 주지 않는다.
   assert.deepEqual(secondsToTicksPure(2, 1, TEMPO_120, [6, 8], PPQN), {
-    startTick: 3840,
-    durationTicks: 1920,
+    startTick: 1920,
+    durationTicks: 960,
   });
+  assert.deepEqual(
+    secondsToTicksPure(2, 1, TEMPO_120, [6, 8], PPQN),
+    secondsToTicksPure(2, 1, TEMPO_120, FOUR_FOUR, PPQN),
+  );
+});
+
+test('6/8 @120 BPM 한 마디(1440 tick)는 1.5초이고 4분음표는 0.5초다', () => {
+  const measure = measureToTicksPure(1, 1, [6, 8], PPQN);
+  assert.deepEqual(measure, { startTick: 1440, durationTicks: 1440 });
+  const measureSeconds = ticksToSecondsPure(measure.startTick, measure.durationTicks, TEMPO_120, [6, 8], PPQN);
+  closeTo(measureSeconds.startTime, 1.5);
+  closeTo(measureSeconds.duration, 1.5);
+  closeTo(ticksToSecondsPure(0, PPQN, TEMPO_120, [6, 8], PPQN).duration, 0.5);
+  closeTo(ticksToSecondsPure(0, PPQN, TEMPO_120, [2, 2], PPQN).duration, 0.5);
 });
 
 test('PPQN 960에서 4/4 한 마디를 3840 Tick으로 계산한다', () => {

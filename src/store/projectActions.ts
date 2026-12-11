@@ -185,6 +185,11 @@ export const updateMasterPan = (pan: number): void => {
   notifyProjectChange({ type: 'master' as const, changes: { pan } });
 };
 
+export function setMasterEffects(effects: Effect[]): void {
+  getProject().masterEffects = effects;
+  notifyProjectChange({ type: 'master', changes: { effects } });
+}
+
 
 /**
  * 마스터에 이펙터 추가
@@ -268,7 +273,7 @@ export const setExportRangeMeasure = (measureStart: number | null, measureEnd: n
   const project = getProject();
   project.exportRangeMeasureStart = measureStart;
   project.exportRangeMeasureEnd = measureEnd;
-  notifyProjectChange({ type: 'timeSignature' as const, timeSignature: getTimeSignature(project) });
+  notifyProjectChange({ type: 'locator' });
 };
 
 /**

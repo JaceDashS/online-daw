@@ -41,6 +41,13 @@ PPQN은 항상 "4분음표 기준"이며, 박자 단위(예: 4/8) 변경은 박�
   - `ticksPerBeat = ppqn * 4 / beatUnit`
   - `ticksPerMeasure = ppqn * num * 4 / den`
 - Tempo는 MPQN(quarter note) 기준이므로, 4분→8분으로 "박자 단위만" 바꿀 때 체감 속도 유지가 필요하면 BPM을 2배로 조정
+- Tick↔초 변환은 박자표 분모와 무관합니다 (구현: `src/domain/timing/timingConversions.ts`)
+  - 초당 tick = `ppqn * 1,000,000 / mpqn` (템포 구간별)
+  - 분모(`beatUnit`)는 마디·박 배치(`ticksPerBeat`, `ticksPerMeasure`, 룰러, 그리드, 메트로놈 박)에만 사용
+  - 룰러·그리드의 박 길이(초) = `(60 / bpm) * (4 / beatUnit)`
+  - 메트로놈 박 길이도 같은 식을 사용 (`src/core/audio/Metronome.ts`)
+  - 예: 6/8 @120 BPM → 4분음표 480 tick = 0.5초, 8분음표 박 = 0.25초, 한 마디(1440 tick) = 1.5초
+  - 시나리오: [Meter Independent Timing](../../testing/test-cases/timing/10-meter-independent-timing.md)
 - 비정상 PPQN 처리:
   - Import 시에는 SMF 헤더 값을 그대로 사용 (명시적 검증 없음)
   - Export 시 `timeDivision`을 1..0x7FFF 범위로 클램프
@@ -309,6 +316,7 @@ graph LR
   - `ticksToSeconds()`: 템포맵 전체를 사용하여 각 구간별 계산
   - `secondsToTicks()`: 템포맵 전체를 사용하여 각 구간별 계산
   - 변속이 있는 MIDI 파일도 정확한 시간 계산 보장
+  - 박자표 분모는 변환에 영향을 주지 않음 (`timeSignature` 인자는 호환용으로만 유지)
 
 ---
 

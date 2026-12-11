@@ -1,10 +1,25 @@
 # Glossary
 
+## Mixer Target
+
+- Definition — The last requested linear gain or stereo pan for a track or the master, used to control a settling AudioParam.
+- Code — `TrackAudioNodes.volumeTarget`, `TrackAudioNodes.panTarget`, `AudioEngine.updateMasterVolume`, `AudioEngine.updateMasterPan`.
+
+## Unscheduled Tail
+
+- Definition: Playback events with an onset at or after the exclusive end of the last submitted lookahead window.
+- Code: `PlaybackController.refreshEditedEvents`.
+
 ## Project
 
 - Definition: The editable arrangement containing tracks, parts, MIDI notes and timing information.
 - Code: Project state, MIDI import and export modules under `src/core/midi/`.
 - Related documentation: [Project Save and Load](specs/app/30-project-save-load-specification.md).
+
+## Part Time Mapper
+
+- Definition: The editor's bidirectional conversion between ticks relative to a MIDI part and elapsed seconds since its absolute start.
+- Code: `createPartTimeMapper` in `src/domain/timing/partTimeMapper.ts`.
 
 ## Host Token
 
@@ -12,6 +27,22 @@
 - Code: `hostTokenStore`, `SignalingClient`.
 - Notes: Distinct from the signed-in account session and its CSRF token.
 - Related documentation: [Collaboration Contract](specs/collaboration/13-server-api.md).
+
+## Lookahead Ledger
+
+- Definition: The multiset of still-future note onsets already handed to the audio engine. An edit keeps matching voices and cancels only removed future voices.
+- Code: `PlaybackController.reconcileFutureVoices`.
+
+## Instrument
+
+- Definition: The sound assigned to a track. The project stores a string ID: `piano` and `drum` select recorded samples; `bass`, `pad` and `lead` select synthesizer presets.
+- Code: `Track.instrument`, `INSTRUMENTS` in `src/core/audio/instruments.ts`.
+
+## Synth Voice
+
+- Definition: The oscillators, low-pass filter and volume envelope created for one synthesized note. A chord creates a separate voice for each note.
+- Code: `startSynthVoice` in `src/core/audio/synthVoice.ts`.
+- Related documentation: [Instrument Scenarios](testing/test-cases/audio/50-instruments.md).
 
 ## Commit Tree
 
@@ -28,3 +59,34 @@
 ## Feedback Composer
 
 An in app writing dialog that posts a public comment with the canonical product identity. Opening it keeps the current app screen in place.
+
+## Stop Generation
+
+- Definition: A counter in the audio engine that increases on every stop, seek, full schedule rebuild and dispose. Work started before the increase, such as a note waiting for its sample to load, is discarded when the counter has changed.
+- Code: `AudioEngine.stopGeneration`, `AudioEngine.stopAll()`, `AudioEngine.invalidatePendingSampleRetries()`, `AudioEngine.scheduleAfterSampleLoad()`, `PlaybackController.resetSchedule()`.
+- Related documentation: [Playback Lifecycle Scenarios](testing/test-cases/audio/40-playback-lifecycle.md).
+
+## Demo Project
+
+- Definition: The sample MIDI project loaded into an empty project when the web app starts. It is never applied after the user has changed the project.
+- Code: `DEFAULT_MIDI_FILES` and the startup effect in `src/pages/DawPage.tsx`.
+- Avoid: "default project" (the empty project with one track is the default).
+- Related documentation: [Demo Project Loading Scenarios](testing/test-cases/startup/10-demo-project-loading.md).
+## Compiled Tempo Map
+
+- Definition: Immutable tick and elapsed-time segment starts with per-segment rates, derived from tempo event values and PPQN for repeated playback/editor lookups.
+## Track Gate
+
+- Definition: A post-effect gain node that controls a track's audibility without changing its fader or stopping unrelated voices. Both the track meters and the master bus follow it.
+
+## Document generation
+
+A local identity for the currently installed document. Native quick-save destinations are valid only for the generation that acquired them.
+
+## Note patch
+
+An ordered batch of checked note-array splices representing one compound edit or history action.
+
+## Sync frame
+
+One ordered transport message carrying a byte slice of a logical collaboration message. Receivers dispatch the logical message after complete reassembly.

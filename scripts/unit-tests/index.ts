@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { exportProjectToSmf } from '../../src/core/midi/MidiExporter';
+import { exportProjectToMidiFile, exportProjectToSmf } from '../../src/core/midi/MidiExporter';
 import { importMidiFileToProject, parseSmfFromBinary } from '../../src/core/midi/MidiParser';
 import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
+import { readSustainRanges, editSustainRanges } from '../../src/domain/sustainRanges';
+import { planMidiMerge } from '../../src/core/midi/importPlan';
+import { Metronome } from '../../src/core/audio/Metronome';
 import { resolveSustainDrawEndTime } from '../../src/hooks/useSustainPedal';
 import { bpmToMpqn, measureToTicks, ticksToMeasure, ticksToSeconds } from '../../src/utils/midiTickUtils';
 import { canOpenPartEditor, createPartDragResetState, getPartClickSelectionMode } from '../../src/components/EventDisplay/EventDisplayLogic';
 import { calculateMarqueeSelectedPartIds, calculatePartDropPosition, calculatePartResizePreview, calculateSelectionRectangle, calculateSplitPreviewX, rebasePartNotesToStartTick } from '../../src/components/EventDisplay/EventDisplayCalculations';
+import { countActiveBars, TOTAL_BARS } from '../../src/components/Mixer/levelMeterBars';
+import { getHoveredPartId, setHoveredPartId, subscribeHoveredPartId } from '../../src/store/partHoverStore';
+import { clearTimingCache, getCachedTicksToSeconds, getCacheStats, MAX_CACHE_ENTRIES } from '../../src/domain/timing/timingCache';
 import type { MidiNote, MidiPart, Project } from '../../src/types/project';
 
 type TestFn = () => void | Promise<void>;
@@ -406,6 +412,123 @@ test('calculatePartDropPosition clamps the base part at tick zero', () => {
   assert.deepEqual(result.partDropPositions.map((position) => position.newStartTick), [0, 480]);
 });
 
+test('calculatePartDropPosition converts drag distance with quarter-note ticks in 6/8', () => {
+  // 50px at 100px/s = 0.5s = one quarter note at 120 BPM = 480 ticks, regardless of the meter.
+  const result = calculatePartDropPosition({
+    ...baseDropPositionParams,
+    timeSignature: [6, 8],
+  });
+
+  assert.equal(result.baseTickDelta, 480);
+});
+
+test('Metronome beats follow the time signature denominator (6/8 @120 BPM)', () => {
+  const metronome = new Metronome();
+  metronome.setTiming(120, [6, 8]);
+  // Eighth-note beat = 0.25s, measure = 6 beats = 1.5s.
+  assert.equal(metronome.getBeatNumber(0.25), 1);
+  assert.equal(metronome.getMeasureNumber(1.49), 0);
+  assert.equal(metronome.getMeasureNumber(1.5), 1);
+
+  metronome.setTiming(120, [4, 4]);
+  assert.equal(metronome.getBeatNumber(0.5), 1);
+  assert.equal(metronome.getMeasureNumber(2), 1);
+});
+
+test('Metronome bounds active fades and cancels ticks queued for after a seek', () => {
+  const sources: { stopTimes: number[]; onended: (() => void) | null }[] = [];
+  const gains: ReturnType<typeof gain>[] = [];
+  function gain() {
+    const ramps: number[] = [];
+    return { ramps, disconnected: false,
+      gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime(_value: number, time: number) { ramps.push(time); } },
+      connect() {}, disconnect() { this.disconnected = true; },
+    };
+  }
+  const context = {
+    currentTime: 0,
+    sampleRate: 48000,
+    createBuffer: (_channels: number, length: number, rate: number) => ({
+      duration: length / rate, getChannelData: () => new Float32Array(length),
+    }),
+    createGain() { const node = gain(); gains.push(node); return node; },
+    createBufferSource() {
+      const stopTimes: number[] = [];
+      const source = { stopTimes, onended: null, start() {}, connect() {}, stop(time: number) { stopTimes.push(time); } };
+      sources.push(source);
+      return source;
+    },
+  };
+  const metronome = new Metronome();
+  metronome.setContext(context as unknown as AudioContext, gain() as unknown as GainNode);
+  metronome.playTick(0, 0);
+  metronome.playTick(0.049, 0);
+  context.currentTime = 0.047;
+  metronome.clearScheduledTicks();
+  metronome.stopAll();
+  assert.deepEqual(sources.map((source) => source.stopTimes), [[0.05], [0.047]]);
+  assert.deepEqual(gains[1].ramps, [0.05]);
+  assert.deepEqual(gains[3].ramps, []);
+  sources.forEach((source) => source.onended?.());
+  assert.equal(gains[1].disconnected, true);
+  assert.equal(gains[3].disconnected, true);
+  metronome.playTick(0, 0.1);
+  assert.equal(sources.length, 3);
+  assert.deepEqual(sources[2].stopTimes, []);
+});
+
+test('countActiveBars lights bars from the bottom and only changes at thresholds', () => {
+  assert.equal(countActiveBars(-Infinity), 0);
+  assert.equal(countActiveBars(Number.NaN), 0);
+  assert.equal(countActiveBars(-80), 0);
+  assert.equal(countActiveBars(0), TOTAL_BARS);
+  // Monotonic: a louder level never lights fewer bars.
+  let previous = 0;
+  for (let db = -70; db <= 0; db += 0.5) {
+    const count = countActiveBars(db);
+    assert.ok(count >= previous, `count dropped at ${db} dB`);
+    previous = count;
+  }
+  // Nearby levels inside one segment map to the same count, so the meter does not rerender.
+  assert.equal(countActiveBars(-0.2), countActiveBars(-0.1));
+});
+
+test('partHoverStore notifies subscribers only when the hovered part changes', () => {
+  setHoveredPartId(null);
+  let notifications = 0;
+  const unsubscribe = subscribeHoveredPartId(() => {
+    notifications += 1;
+  });
+  setHoveredPartId('part-1');
+  setHoveredPartId('part-1');
+  setHoveredPartId('part-2');
+  setHoveredPartId(null);
+  unsubscribe();
+  setHoveredPartId('part-3');
+  assert.equal(notifications, 3);
+  assert.equal(getHoveredPartId(), 'part-3');
+  setHoveredPartId(null);
+});
+
+test('timing cache follows in-place tempo map edits', () => {
+  clearTimingCache();
+  const tempoMap = [{ tick: 0, mpqn: bpmToMpqn(120) }];
+  assert.equal(getCachedTicksToSeconds(0, 480, tempoMap, [4, 4], 480).duration, 0.5);
+  // updateBpm mutates the same tempo event object; the cache must not return the old result.
+  tempoMap[0].mpqn = bpmToMpqn(60);
+  assert.equal(getCachedTicksToSeconds(0, 480, tempoMap, [4, 4], 480).duration, 1);
+});
+
+test('timing cache size stays bounded', () => {
+  clearTimingCache();
+  const tempoMap = [{ tick: 0, mpqn: bpmToMpqn(120) }];
+  for (let i = 0; i < MAX_CACHE_ENTRIES + 10; i += 1) {
+    getCachedTicksToSeconds(i, 1, tempoMap, [4, 4], 480);
+  }
+  assert.ok(getCacheStats().ticksToSeconds <= MAX_CACHE_ENTRIES);
+  clearTimingCache();
+});
+
 test('calculatePartDropPosition quantizes the base part to the nearest beat', () => {
   const result = calculatePartDropPosition({
     ...baseDropPositionParams,
@@ -480,6 +603,21 @@ test('ticksToSeconds (tempoMap): tempo change is applied (non-zero startTick)', 
   approxEqual(duration, 1.0, 1e-9);
 });
 
+test('binary MIDI export clips to the part but only filters by locator overlap', () => {
+  const track = { id: 't', name: 't', instrument: 'piano', volume: 1, pan: 0, effects: [], solo: false, mute: false, mutedBySolo: false };
+  const part = { id: 'p', trackId: 't', startTick: 480, durationTicks: 480, notes: [
+    { note: 60, velocity: 100, channel: 2, releaseVelocity: 43, startTick: -120, durationTicks: 240 },
+    { note: 61, velocity: 100, startTick: 480, durationTicks: 120 },
+    { note: 62, velocity: 100, startTick: 360, durationTicks: 240 },
+  ] };
+  const loaded = importMidiFileToProject(exportProjectToMidiFile({ version: 2, tracks: [track], midiParts: [part] }, 500, 900));
+  const result = loaded.midiParts[0];
+  assert.equal(result.startTick, 480);
+  assert.deepEqual(result.notes.map(n => [n.note, n.startTick, n.durationTicks]), [[60, 0, 120], [62, 360, 120]]);
+  assert.equal(result.notes[0].releaseVelocity, 43);
+  assert.equal(result.notes[0].channel, 2);
+});
+
 test('exportProjectToSmf: same-tick NoteOff comes before NoteOn (same pitch retrigger)', () => {
   const project: Project = {
     version: 2,
@@ -531,8 +669,10 @@ test('exportProjectToSmf: same-tick NoteOff comes before NoteOn (same pitch retr
   assert.equal(track.events[0].type, 'Meta');
   assert.equal(track.events[0].metaType, 'TrackName');
   assert.equal(absTicks[0], 0);
-  assert.equal(track.events[1].type, 'NoteOn');
+  assert.equal(track.events[1].type, 'ProgramChange');
   assert.equal(absTicks[1], 0);
+  assert.equal(track.events[2].type, 'NoteOn');
+  assert.equal(absTicks[2], 0);
 
   // At tick 480 we should have NoteOff then NoteOn (retrigger same pitch).
   const at480 = track.events
@@ -541,6 +681,136 @@ test('exportProjectToSmf: same-tick NoteOff comes before NoteOn (same pitch retr
     .map(({ e }) => e.type);
 
   assert.deepEqual(at480, ['NoteOff', 'NoteOn']);
+});
+
+test('pedal lane projection and edits preserve raw overlapping channel events', () => {
+  const part: MidiPart = { id: 'p', trackId: 't', startTick: 0, durationTicks: 960, notes: [],
+    controlChanges: [[0, 2, 127], [120, 5, 90], [240, 2, 23]].map(([tick, channel, value]) => ({ controller: 64, tick, channel, value })) };
+  const ranges = readSustainRanges(part);
+  assert.deepEqual(ranges.map(r => [r.startTick, r.endTick]), [[0, 240], [120, 960]]);
+  assert.equal(editSustainRanges(part, ranges, ranges).changes, part.controlChanges);
+  const next = [{ ...ranges[0], startTick: 130 }, ranges[1], { startTick: 300, endTick: 350 }];
+  const edited = editSustainRanges(part, ranges, next, new Set([0]));
+  assert.deepEqual(edited.changes.map(e => [e.tick, e.channel, e.value]), [[130,2,127],[120,5,90],[240,2,23],[300,2,100],[350,2,0]]);
+  assert.deepEqual([...edited.indices], [1]);
+});
+
+test('MIDI merge plans reuse slots, append only missing tracks and rescale absolute endpoints', () => {
+  const track = { id: 'a', name: 'A', instrument: 'pad', volume: 1, pan: 0, effects: [], solo: false, mute: false, mutedBySolo: false };
+  const source: Project = { version: 2, timing: { ppqn: 960, tempoMap: [], timeSigMap: [] },
+    tracks: [track, { ...track, id: 'b' }], midiParts: [
+      { id: 'p', trackId: 'b', startTick: 3, durationTicks: 1920,
+        notes: [{ note: 60, velocity: 80, startTick: 1, durationTicks: 960 }, { note: 61, velocity: 80, startTick: 1919, durationTicks: 1 }],
+        controlChanges: [{ tick: 5, controller: 64, value: 127, channel: 2 }] },
+    ] };
+  const destination: Project = { ...source, timing: { ppqn: 480, tempoMap: [], timeSigMap: [] }, midiParts: [],
+    tracks: Array.from({ length: 9 }, (_, i) => ({ ...track, id: `d${i}`, instrument: 'lead' })) };
+  const plan = planMidiMerge(source, destination, 9, false, 'id');
+  assert.equal(plan.tracks.length, 1);
+  assert.equal(plan.parts[0].trackId, plan.tracks[0].id);
+  assert.equal(plan.parts[0].startTick, 2);
+  assert.deepEqual(plan.parts[0].notes.map(n => [n.startTick, n.durationTicks]), [[0, 480], [959, 1]]);
+  assert.equal(plan.parts[0].controlChanges?.[0].tick, 2);
+  const flat = planMidiMerge(source, destination, 8, true, 'flat');
+  assert.equal(flat.tracks.length, 0);
+  assert.equal(flat.parts[0].trackId, 'd7');
+  assert.throws(() => planMidiMerge(source, destination, 10, false, 'overflow'), /10-track/);
+  assert.equal(destination.tracks.length, 9);
+  assert.equal(source.midiParts[0].notes[0].durationTicks, 960);
+});
+
+test('native GM instruments and controllers survive a binary export with globally compatible channels', () => {
+  const instruments = ['piano', 'bass', 'lead', 'pad', 'drum'];
+  const tracks = instruments.map(instrument => ({ id: instrument, name: instrument, instrument,
+    volume: 1, pan: 0, effects: [], mute: false, solo: false, mutedBySolo: false }));
+  const project: Project = { version: 2, tracks, midiParts: tracks.map(t => ({
+    id: t.id, trackId: t.id, startTick: 0, durationTicks: 1920,
+    notes: [{ note: 60, velocity: 80, channel: 0, startTick: 0, durationTicks: 480 }],
+    controlChanges: [{ controller: 64, value: 127, channel: 0, tick: 0 }],
+  })) };
+  const bytes = exportProjectToMidiFile(project);
+  assert.deepEqual(importMidiFileToProject(bytes).tracks.map(t => t.instrument), instruments);
+  const smf = parseSmfFromBinary(bytes);
+  const state = new Map<number, number>();
+  const channels: number[] = [];
+  const expected = [0, 33, 80, 89];
+  for (const [index, track] of smf.tracks.slice(1).entries()) {
+    const on = track.events.findIndex(e => e.type === 'NoteOn');
+    const pc = track.events.findIndex(e => e.type === 'ProgramChange');
+    const ch = track.events[on].channel!;
+    if (index < 4) {
+      assert.ok(pc >= 0 && pc < on);
+      assert.equal(track.events[pc].deltaTime, 0);
+      state.set(ch, track.events[pc].program!);
+    } else assert.equal(ch, 9);
+    assert.ok(track.events.filter(e => e.channel !== undefined).every(e => e.channel === ch));
+    channels.push(ch);
+  }
+  assert.deepEqual(channels.slice(0, 4).map(ch => state.get(ch)), expected);
+  assert.equal(new Set(channels).size, 5);
+  project.midiParts[0].notes.push({ note: 38, velocity: 90, channel: 9, startTick: 960, durationTicks: 240 });
+  const ranged = parseSmfFromBinary(exportProjectToMidiFile(project, 960, 1200));
+  assert.equal(ranged.tracks[1].events.find(e => e.type === 'NoteOn')?.channel, 9);
+  const crowded: Project = { ...project, tracks: tracks.slice(0, 2), midiParts: [
+    { ...project.midiParts[0], notes: [], controlChanges: Array.from({ length: 16 }, (_, channel) =>
+      ({ tick: 0, channel, controller: 64, value: 0 })).filter(cc => cc.channel !== 9) },
+    project.midiParts[1],
+  ] };
+  const warn = console.warn;
+  const warnings: string[] = [];
+  console.warn = message => warnings.push(String(message));
+  try {
+    const fallback = parseSmfFromBinary(exportProjectToMidiFile(crowded));
+    assert.equal(fallback.tracks[2].events.find(e => e.type === 'NoteOn')?.channel, 0);
+    assert.equal(warnings.length, 1);
+  } finally { console.warn = warn; }
+});
+
+test('MIDI lane numbers count created lanes, including named tracks, but not the conductor', () => {
+  const conductor = Uint8Array.from([0, 255, 81, 3, 7, 161, 32, 0, 255, 47, 0]);
+  const music = [0, 0x90, 60, 80, 96, 0x80, 60, 0, 0, 255, 47, 0];
+  const named = Uint8Array.from([0, 255, 3, 3, ...new TextEncoder().encode('Pad'), ...music]);
+  const bytes = makeSmfBinary({ format: 1, tracks: 4, timeDivision: 96,
+    trackData: [conductor, Uint8Array.from(music), named, Uint8Array.from(music)] });
+  const project = importMidiFileToProject(bytes);
+  assert.deepEqual(project.tracks.map(({ id, name }) => [id, name]), [
+    ['track-1', 'Track 1'], ['track-2', 'Pad'], ['track-3', 'Track 3'],
+  ]);
+  assert.deepEqual(project.midiParts.map(part => part.trackId), ['track-1', 'track-2', 'track-3']);
+});
+
+test('running-status ProgramChange stops at the track chunk boundary', () => {
+  for (const [tail, programs] of [
+    [[7, 35], [33, 35]], // Last byte in the chunk is the program payload.
+    [[7], [33]],         // Delta only: never borrow a byte from the next MTrk.
+  ] as const) {
+    const bytes = makeSmfBinary({ format: 1, tracks: 2, timeDivision: 96, trackData: [
+      Uint8Array.from([0, 0xc0, 33, ...tail]),
+      Uint8Array.from([0, 0x90, 60, 80, 96, 0x80, 60, 0, 0, 255, 47, 0]),
+    ] });
+    const smf = parseSmfFromBinary(bytes);
+    assert.deepEqual(smf.tracks[0].events.map(event => event.program), programs);
+    assert.equal(smf.tracks[1].events[0].type, 'NoteOn');
+  }
+});
+
+test('SMF track roles preserve channels and use the program sounding at each note', () => {
+  for (const [channel, program, expected] of [[9, 33, 'drum'], [0, 35, 'bass'], [1, 83, 'lead'], [2, 94, 'pad'], [1, 23, 'piano']] as const) {
+    const music = [0, 0xc0 + channel, 0, 4, program, 3, 0x90 + channel, 60, 80, 96, 0x80 + channel, 60, 0, 0, 255, 47, 0];
+    const bytes = makeSmfBinary({ format: 1, tracks: 2, timeDivision: 96,
+      trackData: [Uint8Array.from([0,255,81,3,7,161,32,0,255,47,0]), Uint8Array.from(music)] });
+    const project = importMidiFileToProject(bytes);
+    assert.equal(project.tracks.length, 1);
+    assert.equal(project.tracks[0].instrument, expected);
+    assert.equal(project.midiParts[0].startTick, 7);
+    assert.equal(project.midiParts[0].notes[0].channel, channel);
+    assert.equal(importMidiFileToProject(exportProjectToMidiFile(project)).tracks.length, 1);
+  }
+  const mixed = importMidiFileToProject(makeSmfBinary({ format: 0, tracks: 1, timeDivision: 96,
+    trackData: [Uint8Array.from([0,0x99,38,90,0,0x90,60,80,96,0x89,38,0,0,0x80,60,0,0,255,47,0])] }));
+  assert.equal(mixed.tracks.length, 1);
+  assert.equal(mixed.tracks[0].instrument, 'piano');
+  assert.equal(mixed.midiParts[0].notes.length, 2);
 });
 
 test('MidiParser: unsupported channel events + SysEx + running status do not desync SMF parsing', () => {
@@ -791,10 +1061,10 @@ test('ticksToMeasure respects beat unit (6/8)', () => {
 });
 
 test('buildPlaybackEvents isolates sustain by track and MIDI channel', () => {
-  const track = (id: string) => ({
+  const track = (id: string, instrument = 'piano') => ({
     id,
     name: id,
-    instrument: 'piano',
+    instrument,
     volume: 1,
     pan: 0,
     effects: [],
@@ -811,7 +1081,7 @@ test('buildPlaybackEvents isolates sustain by track and MIDI channel', () => {
     },
     bpm: 120,
     timeSignature: [4, 4],
-    tracks: [track('pedal-track'), track('other-track')],
+    tracks: [track('pedal-track'), track('other-track', 'bass')],
     midiParts: [
       {
         id: 'pedal-part',
@@ -851,6 +1121,11 @@ test('buildPlaybackEvents isolates sustain by track and MIDI channel', () => {
   approxEqual(sustained.duration, 0.875);
   approxEqual(otherChannel.duration, 0.125);
   approxEqual(otherTrack.duration, 0.125);
+
+  for (const instrument of ['pad', 'lead', 'legacy']) {
+    project.tracks[1].instrument = instrument;
+    assert.equal(buildPlaybackEvents(project).some(event => event.track.id === 'other-track'), instrument !== 'legacy');
+  }
 });
 
 test('resolveSustainDrawEndTime preserves drag length and defaults clicks to one beat', () => {

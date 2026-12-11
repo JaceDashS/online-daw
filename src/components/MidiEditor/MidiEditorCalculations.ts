@@ -6,7 +6,7 @@
 import type { MidiNote, TempoEvent } from '../../types/project';
 import { MIDI_CONSTANTS } from '../../constants/midi';
 import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
-import { ticksToSecondsPure } from '../../utils/midiTickUtils';
+import { createPartTimeMapper } from '../../domain/timing/partTimeMapper';
 
 /**
  * 피치를 MIDI 노트 범위로 클램핑합니다.
@@ -168,18 +168,13 @@ export function calculateNotePixelPosition(
   ppqn: number,
   pixelsPerSecond: number,
   lanes: Array<{ index: number; top: number; height: number; isBlackKey: boolean }>,
-  rectHeight: number
+  rectHeight: number,
+  partStartTick = 0
 ): { x: number; width: number; y: number; height: number; startTime: number; duration: number } | null {
   const noteStartTickRelative = note.startTick;
   const noteDurationTicks = note.durationTicks ?? 0;
   
-  const { startTime: noteStartTime, duration: noteDuration } = ticksToSecondsPure(
-    noteStartTickRelative,
-    noteDurationTicks,
-    tempoMap,
-    timeSignature,
-    ppqn
-  );
+  const { startTime: noteStartTime, duration: noteDuration } = createPartTimeMapper(tempoMap, timeSignature, ppqn, partStartTick).rangeToLocal(noteStartTickRelative, noteDurationTicks);
   
   const noteX = noteStartTime * pixelsPerSecond;
   const noteWidth = noteDuration * pixelsPerSecond;

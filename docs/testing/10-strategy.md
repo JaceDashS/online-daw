@@ -1,10 +1,12 @@
-# 통합 테스트 전략
+# Test Strategy
 
-**Document Version**: 1.0  
-**Software Version**: 0.1.0  
-**Last Updated**: 2026-11-03
+Run `npm run test:integration` for script integration and `npm run test:e2e` for the Chromium suite. The browser suite exercises the app UI with bundled data and simulated external services.
 
----
+- Input — A change to editor dragging.
+- Steps — Run the integration scripts, then run the browser tests against the imported QA project.
+- Result — The browser verifies the committed note move and undo using real pointer and keyboard input.
+
+For browser setup and traces, see [Browser Tests](20-browser-tests.md) and [Running Browser Tests](../guides/30-running-browser-tests.md).
 
 이 프로젝트에서는 앱의 여러 모듈과 사용자 흐름을 함께 검증하는 전체 활동을 `통합 테스트`라고 부릅니다. 내부 명령에 `unit`이라는 이름이 남아 있어도 운영 우선순위는 아래 세 단계로 통일합니다.
 
@@ -32,7 +34,7 @@
 npm test
 
 # 필요한 묶음만 실행
-npm run test:unit      # 실제 소스를 불러오는 핵심 정합성 (재생 타임라인, 서비스 공지·로그인·방 API 포함)
+npm run test:unit      # 실제 소스를 불러오는 핵심 정합성 (재생 타임라인, 오디오 엔진 미리듣기·샘플 재시도 수명주기, 서비스 공지·로그인·방 API 포함)
 npm run test:store     # store 모듈
 npm run test:history   # undo/redo 히스토리
 npm run test:sync      # 협업 상태 동기화

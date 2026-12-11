@@ -42,11 +42,13 @@ export function assertTrack(track: Track | undefined, trackId?: string): asserts
  * @param track - 추가할 트랙 객체
  * @throws {Error} 최대 10개 트랙 제한을 초과할 경우
  */
-export const addTrack = (track: Track): void => {
-  if (getProject().tracks.length >= 10) {
+export const addTrack = (track: Track, origin: 'local' | 'peer' = 'local'): void => {
+  if (findTrackById(track.id)) return;
+  if (origin === 'local' && getProject().tracks.length >= 10) {
     throw new Error('최대 10개의 트랙만 추가할 수 있습니다.');
   }
   addTrackToProject(track);
+  notifyTrackChange(track.id, track, 'add');
   notifyProjectChange({ type: 'track' as const, trackId: track.id });
   void preloadPlaybackSamples(getProject());
   
@@ -63,6 +65,7 @@ export const addTrack = (track: Track): void => {
  * @param trackId - 삭제할 트랙의 ID
  */
 export const removeTrack = (trackId: string): void => {
+  if (!findTrackById(trackId)) return;
   // 해당 트랙에 속한 모든 MIDI 파트 찾기 (인덱스 사용)
   const partsToRemove = findMidiPartsByTrackId(trackId);
   
@@ -73,6 +76,7 @@ export const removeTrack = (trackId: string): void => {
   
   // 트랙 삭제
   removeTrackFromProject(trackId);
+  notifyTrackChange(trackId, {}, 'remove');
   notifyProjectChange({ type: 'track' as const, trackId });
 };
 

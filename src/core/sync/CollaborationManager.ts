@@ -277,13 +277,7 @@ export class CollaborationManager {
       }
     });
 
-    // DataChannel이 열렸을 때 게스트 상태 전송 (초기 상태)
-    this.webRTCManager.onDataChannelOpen(guestId, () => {
-      // 게스트 상태 전송
-      if (this.syncManager) {
-        this.syncManager.onGuestConnected(guestId);
-      }
-    });
+    // The guest requests its baseline after opening the ordered channel.
   }
 
   /**

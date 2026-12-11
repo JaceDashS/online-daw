@@ -10,6 +10,8 @@
  * - npx tsx scripts/history-tests/index.ts
  */
 
+import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
+import { exportProjectToMidiFile } from '../../src/core/midi/MidiExporter';
 import assert from 'node:assert/strict';
 
 import type { MidiNote, MidiPart, Project, Track } from '../../src/types/project';
@@ -24,9 +26,20 @@ import {
   redoMidiPartLevel,
   splitMidiPart,
   mergeMidiParts,
+  removeMidiPart,
+  updateNoteInMidiPart,
+  getProject,
+  undoMidiPart,
+  redoMidiPart,
+  mergeNotes,
+  updateMidiPart,
+  updateMultipleMidiParts,
+  trimMidiPartStart,
 } from '../../src/store/projectStore';
 
 import { resetAllHistoriesForTests } from '../../src/store/history/history';
+import { addPartLevelHistoryEntry, getHistoryGeneration, getPartLevelHistory } from '../../src/store/history/partHistory';
+import { findMidiPartsByTrackId } from '../../src/store/projectState';
 
 type TestFn = () => void;
 
@@ -107,6 +120,112 @@ test('historyIndex restore: add empty part -> add note -> undo addPart -> redo a
   assert.equal(restored.notes[0].startTick, 0);
 });
 
+test('delete/undo restores imported notes and redo captures intervening edits', () => {
+  resetState();
+  const part: MidiPart = {
+    id: 'import', trackId: 'track-1', startTick: 50, durationTicks: 960,
+    controlChanges: [{ controller: 64, value: 127, tick: 12, channel: 2 }],
+    notes: [{ note: 62, velocity: 73, releaseVelocity: 39, channel: 2, startTick: 0, durationTicks: 80 }],
+  };
+  addMidiPart(part, true);
+  removeMidiPart(part.id);
+  undoMidiPartLevel();
+  assert.deepEqual(findMidiPart(part.id)?.notes, part.notes);
+  assert.deepEqual(findMidiPart(part.id)?.controlChanges, part.controlChanges);
+  updateNoteInMidiPart(part.id, 0, { velocity: 91 });
+  redoMidiPartLevel();
+  undoMidiPartLevel();
+  assert.equal(findMidiPart(part.id)?.notes[0].velocity, 91);
+});
+
+test('project replacement isolates note and deferred part history; same-object refresh preserves it', () => {
+  resetState();
+  const part = { id: 'shared', trackId: 'track-1', startTick: 0, durationTicks: 960,
+    notes: [{ note: 60, velocity: 80, startTick: 0, durationTicks: 480 }] };
+  addMidiPart(part);
+  updateNoteInMidiPart(part.id, 0, { note: 65 });
+  const generation = getHistoryGeneration();
+  setProject(getProject(), true);
+  assert.equal(getHistoryGeneration(), generation);
+  assert.equal(getPartLevelHistory().undoStack.length, 1);
+  const next = structuredClone(getProject());
+  next.midiParts[0].notes[0].note = 81;
+  setProject(next, true);
+  addPartLevelHistoryEntry({ type: 'addPart', part }, generation);
+  undoMidiPart(part.id);
+  undoMidiPartLevel();
+  redoMidiPartLevel();
+  assert.equal(findMidiPart(part.id)?.notes[0].note, 81);
+  assert.equal(getPartLevelHistory().undoStack.length, 0);
+});
+
+test('single and batch replay maintain both ownership indexes and explicit pedal clears', () => {
+  const project = makeBaseProject();
+  project.tracks.push({ ...project.tracks[0], id: 'b' });
+  setProject(project, true);
+  addMidiPart({ id: 'p', trackId: 'track-1', startTick: 0, durationTicks: 960, notes: [] }, true);
+  const cc = [{ controller: 64, value: 127, tick: 10 }];
+  for (const batch of [false, true]) {
+    const updates = { trackId: 'b', startTick: 100, controlChanges: cc };
+    if (batch) updateMultipleMidiParts([{ partId: 'p', updates }]);
+    else updateMidiPart('p', updates);
+    undoMidiPartLevel();
+    assert.equal(findMidiPartsByTrackId('track-1')[0]?.id, 'p');
+    assert.equal(findMidiPartsByTrackId('b').length, 0);
+    assert.equal(findMidiPart('p')?.controlChanges, undefined);
+    redoMidiPartLevel();
+    assert.deepEqual(findMidiPartsByTrackId('b')[0]?.controlChanges, cc);
+    assert.equal(findMidiPartsByTrackId('track-1').length, 0);
+    undoMidiPartLevel();
+  }
+});
+
+test('trim and independent note history keep absolute note and CC positions', () => {
+  resetState();
+  addMidiPart({ id: 'p', trackId: 'track-1', startTick: 480, durationTicks: 1440,
+    notes: [{ note: 60, velocity: 80, startTick: 240, durationTicks: 480 }],
+    controlChanges: [{ tick: 200, controller: 64, value: 127, channel: 2 }] }, true);
+  trimMidiPartStart('p', 600, 1320);
+  const part = findMidiPart('p')!;
+  const absolute = () => [part.startTick + part.notes[0].startTick, part.startTick + part.controlChanges![0].tick];
+  assert.deepEqual(absolute(), [720, 680]);
+  updateNoteInMidiPart('p', 0, { startTick: 150 });
+  undoMidiPartLevel();
+  assert.deepEqual(absolute(), [750, 680]);
+  undoMidiPart('p');
+  assert.deepEqual(absolute(), [720, 680]);
+  redoMidiPartLevel();
+  assert.deepEqual(absolute(), [720, 680]);
+});
+
+test('noncontiguous merge replay preserves order, unrelated notes and the full nested span', () => {
+  resetState();
+  const notes = [[60, 240, 60], [71, 100, 80], [60, 0, 960]].map(([note, startTick, durationTicks]) =>
+    ({ note, startTick, durationTicks, velocity: 80, channel: 2 }));
+  addMidiPart({ id: 'p', trackId: 'track-1', startTick: 0, durationTicks: 960, notes: structuredClone(notes) }, true);
+  mergeNotes('p', [2, 0, 2]);
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(findMidiPart('p')?.notes.map(n => [n.note, n.durationTicks]), [[60, 960], [71, 80]]);
+    undoMidiPart('p');
+    assert.deepEqual(findMidiPart('p')?.notes, notes);
+    redoMidiPart('p');
+  }
+});
+
+test('undo unison insertion retains the original channel and verifies stale indices', () => {
+  resetState();
+  const n = { note: 60, startTick: 0, durationTicks: 480, velocity: 80, channel: 1 };
+  addMidiPart({ id: 'p', trackId: 'track-1', startTick: 0, durationTicks: 960, notes: [n] }, true);
+  addNoteToMidiPart('p', { ...n, channel: 5 });
+  assert.equal(mergeNotes('p', [0, 1]), null);
+  undoMidiPart('p');
+  assert.deepEqual(findMidiPart('p')?.notes, [n]);
+  redoMidiPart('p');
+  updateNoteInMidiPart('p', 1, { velocity: 50 }, true);
+  undoMidiPart('p');
+  assert.equal(findMidiPart('p')?.notes.length, 2);
+});
+
 test('splitPart undo/redo keeps original notes', () => {
   resetState();
 
@@ -139,6 +258,28 @@ test('splitPart undo/redo keeps original notes', () => {
   assert.equal(findMidiPart('part-split'), undefined);
   assert.ok(findMidiPart(firstPartId));
   assert.ok(findMidiPart(secondPartId));
+});
+
+test('merging trimmed clips preserves playback, exported bytes and hidden undo data', () => {
+  resetState();
+  const note = (pitch: number, startTick: number, durationTicks: number) =>
+    ({ note: pitch, velocity: 80, channel: 2, releaseVelocity: 20, startTick, durationTicks });
+  const parts = [
+    { id: 'a', trackId: 'track-1', startTick: 20, durationTicks: 100,
+      notes: [note(60, -20, 40), note(61, 80, 50), note(62, 101, 30)] },
+    { id: 'b', trackId: 'track-1', startTick: 200, durationTicks: 100, notes: [note(65, 0, 20)] },
+  ];
+  for (const part of parts) addMidiPart(part, true);
+  const audible = () => buildPlaybackEvents(getProject()).map(e => [e.note.note, e.startTime, e.duration]);
+  const before = audible();
+  const midi = exportProjectToMidiFile(getProject());
+  assert.ok(mergeMidiParts(['b', 'a']));
+  assert.deepEqual(audible(), before);
+  assert.deepEqual(exportProjectToMidiFile(getProject()), midi);
+  undoMidiPartLevel();
+  assert.deepEqual(findMidiPart('a')?.notes, parts[0].notes);
+  redoMidiPartLevel();
+  assert.deepEqual(exportProjectToMidiFile(getProject()), midi);
 });
 
 test('mergeParts undo/redo restores originals and keeps notes', () => {

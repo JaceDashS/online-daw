@@ -1,6 +1,6 @@
+import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useState, useEffect, useCallback } from 'react';
 import { getProject, getMidiPartNotes, updateNoteInMidiPart } from '../store/projectStore';
-import { secondsToTicksPure, getPpqn, getTimeSignature } from '../utils/midiTickUtils';
 import { MIDI_CONSTANTS } from '../constants/midi';
 import type { MidiNote } from '../types/project';
 
@@ -9,6 +9,7 @@ import type { MidiNote } from '../types/project';
  * Phase 7.9.5: 노트 리사이즈 로직을 훅으로 추출
  */
 export interface UseNoteResizeProps {
+  mapper: PartTimeMapper;
   // Data
   partId: string;
   bpm: number;
@@ -51,6 +52,7 @@ export interface UseNoteResizeReturn {
  * Phase 7.9.5: 노트 리사이즈 로직을 훅으로 추출
  */
 export const useNoteResize = ({
+  mapper,
   partId,
   bpm,
   timeSignature,
@@ -99,21 +101,13 @@ export const useNoteResize = ({
 
       const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
       const deltaSeconds = (x - resizeStartPos.x) / currentPixelsPerSecond;
-      const timeSignature = getTimeSignature(project);
-      const ppqn = getPpqn(project);
-      const tempoMap = project.timing?.tempoMap ?? [];
-      const { startTick: deltaTicks } = secondsToTicksPure(
-        deltaSeconds,
-        0,
-        tempoMap,
-        timeSignature,
-        ppqn
-      );
+
 
       const minDuration = MIDI_CONSTANTS.MIN_NOTE_DURATION_TICKS;
       const originalStart = resizeStartPos.originalStartTick;
       const originalDuration = resizeStartPos.originalDurationTicks;
       const originalEnd = originalStart + originalDuration;
+      const deltaTicks = mapper.tickDelta(resizeSide === 'left' ? originalStart : originalEnd, deltaSeconds);
       const maxEnd = part.durationTicks ?? originalEnd;
 
       let nextStart = originalStart;
@@ -122,16 +116,14 @@ export const useNoteResize = ({
       if (resizeSide === 'left') {
         nextStart = originalStart + deltaTicks;
         if (isQuantizeEnabled) {
-          const ticksPerBeat = getPpqn(getProject());
-          nextStart = Math.round(nextStart / ticksPerBeat) * ticksPerBeat;
+          nextStart = mapper.snapTick(nextStart);
         }
         nextStart = Math.max(0, Math.min(nextStart, originalEnd - minDuration));
         nextDuration = originalEnd - nextStart;
       } else {
         let nextEnd = originalEnd + deltaTicks;
         if (isQuantizeEnabled) {
-          const ticksPerBeat = getPpqn(getProject());
-          nextEnd = Math.round(nextEnd / ticksPerBeat) * ticksPerBeat;
+          nextEnd = mapper.snapTick(nextEnd);
         }
         nextEnd = Math.max(originalStart + minDuration, Math.min(nextEnd, maxEnd));
         nextDuration = nextEnd - originalStart;
@@ -165,7 +157,7 @@ export const useNoteResize = ({
       window.removeEventListener('mousemove', handleResizeMove);
       window.removeEventListener('mouseup', handleResizeUp);
     };
-  }, [bpm, initialPixelsPerSecond, isResizingNote, isQuantizeEnabled, partId, pixelsPerSecond, resizePreview, resizeSide, resizeStartPos, resizingNoteIndex, setPartNotes, timeSignature, pianoRollRef]);
+  }, [mapper, bpm, initialPixelsPerSecond, isResizingNote, isQuantizeEnabled, partId, pixelsPerSecond, resizePreview, resizeSide, resizeStartPos, resizingNoteIndex, setPartNotes, timeSignature, pianoRollRef]);
 
   return {
     // States

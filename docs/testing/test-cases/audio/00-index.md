@@ -1,0 +1,8 @@
+# Audio Test Cases
+
+
+- [Sample Decoding](10-sample-decoding.md) — Warning, retry and context ownership checks.
+- [Transport Interruption](20-transport-interruption.md) — Bounded fades and immediate cancellation of future onsets.
+- [Mixer Smoothing](30-mixer-smoothing.md) — Live gain and pan automation.
+- [Playback Lifecycle](40-playback-lifecycle.md) — Preview, sample loading, metronome and live edits.
+- [Instruments](50-instruments.md) — Instrument selection, synth voices and General MIDI drum keys.

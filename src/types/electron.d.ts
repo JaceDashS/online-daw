@@ -2,6 +2,11 @@
  * Electron API 타입 정의
  * Electron 환경에서 파일 시스템 접근 및 네트워크 통신을 위한 API
  */
+export type LoadedFile =
+  | { canceled: true }
+  | { canceled: false; kind: 'text'; filePath: string; fileName: string; content: string; midiFileName: string; midiPath: string }
+  | { canceled: false; kind: 'binary'; filePath: string; fileName: string; content: string };
+
 export interface ElectronAPI {
   /**
    * 파일 저장 다이얼로그를 열고 파일을 저장
@@ -21,14 +26,7 @@ export interface ElectronAPI {
    */
   loadFile: (options: {
     filters?: Array<{ name: string; extensions: string[] }>;
-  }) => Promise<{
-    canceled: boolean;
-    filePath?: string;
-    fileName?: string;
-    content?: string;
-    isBinary?: boolean;
-  }>;
-  
+  }) => Promise<LoadedFile>;
   /**
    * 파일 핸들을 사용하여 파일을 저장 (덮어쓰기)
    * @param options 파일 저장 옵션

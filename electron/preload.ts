@@ -1,3 +1,4 @@
+import type { LoadedFile } from '../src/types/electron';
 import { contextBridge, ipcRenderer } from 'electron';
 
 // WebSocket 연결 관리 (connectionId -> 이벤트 리스너)
@@ -42,7 +43,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveFile: (options: { fileName: string; content: string | ArrayBuffer; isBinary?: boolean }) =>
     ipcRenderer.invoke('save-file', options),
   
-  loadFile: (options: { filters?: Array<{ name: string; extensions: string[] }> }) =>
+  loadFile: (options: { filters?: Array<{ name: string; extensions: string[] }> }): Promise<LoadedFile> =>
     ipcRenderer.invoke('load-file', options),
   
   saveFileHandle: (options: { filePath: string; content: string | ArrayBuffer; isBinary?: boolean }) =>

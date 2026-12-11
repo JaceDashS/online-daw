@@ -31,13 +31,7 @@ export class ConflictResolver {
     }
 
     // 같은 리소스에 대한 변경인지 확인
-    if (this.isSameResource(local, remote)) {
-      // 같은 타임스탬프는 충돌이 아님 (같은 변경)
-      if (local.timestamp === remote.timestamp) {
-        return false;
-      }
-      return true;
-    }
+    if (this.isSameResource(local, remote)) return true;
 
     // 의존적인 리소스 간 충돌 확인
     if (this.isDependentResource(local, remote)) {
@@ -58,6 +52,8 @@ export class ConflictResolver {
 
     // 타입별로 리소스 식별자 확인
     switch (local.type) {
+      case 'channel-name':
+      case 'channel-instrument':
       case 'channel-volume':
       case 'channel-pan':
       case 'channel-effect':
@@ -164,6 +160,8 @@ export class ConflictResolver {
    */
   private getConflictKey(change: RemoteChange): string {
     switch (change.type) {
+      case 'channel-name':
+      case 'channel-instrument':
       case 'channel-volume':
       case 'channel-pan':
       case 'channel-effect':

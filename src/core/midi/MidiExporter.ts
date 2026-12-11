@@ -12,6 +12,8 @@
 import type { Project, MidiNote, MidiPart, TempoEvent, TimeSigEvent, MidiControlChange } from '../../types/project';
 import type { SmfFile, SmfTrack, MidiEvent } from './smfTypes';
 import { MIDI_CONSTANTS } from '../../constants/midi';
+import { clipNoteTicks } from '../../domain/timing/clipNoteTicks';
+import { applyGmExportRouting, type ExportLane } from './gmExport';
 
 /**
  * 값을 지정된 범위로 클램핑합니다.
@@ -281,9 +283,13 @@ function createTrackFromParts(
   for (const part of parts) {
     for (const note of part.notes) {
       // 노트의 절대 tick 위치
-      const noteOnTick = normalizeTick(part.startTick + note.startTick);
-      const durationTicks = normalizeTick(note.durationTicks);
-      const noteOffTick = noteOnTick + durationTicks;
+      const clipped = clipNoteTicks(note.startTick, note.durationTicks, part.durationTicks);
+      if (!clipped) continue;
+      const start = part.startTick + clipped.startTick;
+      const noteOnTick = normalizeTick(start);
+      const noteOffTick = normalizeTick(start + clipped.durationTicks);
+      const durationTicks = noteOffTick - noteOnTick;
+      if (durationTicks <= 0) continue;
       
       // 범위 필터링: 범위가 지정되고 노트가 범위와 겹치지 않으면 건너뛰기
       if (rangeStartTick !== undefined && rangeEndTick !== undefined) {
@@ -491,6 +497,7 @@ export function exportProjectToSmf(
   // 범위가 지정되어도 Conductor Track에는 모든 템포/타임시그니처 이벤트 포함
   const conductorTrack = createConductorTrack(timing.tempoMap, timing.timeSigMap);
   tracks.push(conductorTrack);
+  const lanes: ExportLane[] = [];
   
   // 2. 각 트랙별로 SMF 트랙 생성 (템포/타임시그니처 이벤트 제외)
   for (const track of project.tracks) {
@@ -507,9 +514,13 @@ export function exportProjectToSmf(
         rangeEndTick
       );
       tracks.push(smfTrack);
+      // An imported mixed piano/drum lane remains mixed even if a locator selects only drums.
+      const preserveDrumChannel = track.instrument === 'piano' && parts.some(part => part.notes.some(n => n.channel !== 9));
+      lanes.push({ instrument: track.instrument, track: smfTrack, preserveDrumChannel });
     }
   }
   
+  applyGmExportRouting(lanes);
   // Format 1 (여러 트랙) 사용
   const header = {
     format: 1,
@@ -597,6 +608,8 @@ export function encodeSmfToBinary(smfFile: SmfFile): Uint8Array {
           trackData.push(0x2F);
           trackData.push(0x00);
         }
+      } else if (event.type === 'ProgramChange') {
+        trackData.push(0xc0 | (event.channel ?? 0), event.program ?? 0);
       } else if (event.type === 'NoteOn') {
         // Note On: 0x9n [note] [velocity]
         trackData.push(0x90 | (event.channel ?? 0));

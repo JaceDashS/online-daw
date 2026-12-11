@@ -5,25 +5,34 @@ import { subscribeToProjectChanges, getProject, setExportRangeMeasure, getExport
 import { secondsToTicksPure, ticksToSecondsPure, getPpqn, getBpm, getTimeSignature } from '../../utils/midiTickUtils';
 import { subscribePlaybackTime } from '../../utils/playbackTimeStore';
 import { calculateTotalWidth } from './EventDisplayCalculations';
+import type { EditorBeat } from '../../domain/timing/partTimeMapper';
 
 interface MeasureRulerProps {
+  editorBeats?: EditorBeat[];
   bpm: number;
   timeSignature: [number, number]; // [beatsPerMeasure, beatUnit]
   pixelsPerSecond?: number; // 초당 픽셀 수 (줌 레벨)
   startTime?: number; // 시작 시간 (초)
   isRecording?: boolean; // 녹음 중 여부
   disableInteraction?: boolean; // 로케이터 조작 비활성화 (에디터에서 사용)
+  /**
+   * 어레인지 화면의 하단 스크롤바(#timeline-scrollbar)와 그 스타일을 이 룰러가 관리할지 여부.
+   * 미디 에디터 안의 룰러는 자체 스크롤 동기화를 쓰므로 false로 둔다.
+   */
+  ownsTimelineScrollbar?: boolean;
   extendPlayhead?: boolean;
   playheadExtendPx?: number;
 }
 
 const MeasureRuler: React.FC<MeasureRulerProps> = ({
+  editorBeats,
   bpm = 120,
   timeSignature = [4, 4],
   pixelsPerSecond = 50,
   startTime = 0,
   isRecording = false,
   disableInteraction = false,
+  ownsTimelineScrollbar = true,
   extendPlayhead = false,
   playheadExtendPx = 1200,
 }) => {
@@ -111,6 +120,8 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
 
   // 하단 스크롤바와 동기화
   useEffect(() => {
+    // 어레인지 룰러만 공용 스크롤바의 너비·스크롤·스타일을 관리한다.
+    if (!ownsTimelineScrollbar) return;
     if (!rulerContentRef.current) return;
 
     const rulerContent = rulerContentRef.current;
@@ -219,7 +230,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
         element.remove();
       }
     };
-  }, [totalWidth]);
+  }, [totalWidth, ownsTimelineScrollbar]);
 
   // 플레이 헤드 드래그 처리
   useEffect(() => {
@@ -489,6 +500,12 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
   }
   
   const allMarkers = useMemo<UnifiedMarker[]>(() => {
+    if (editorBeats) {
+      return editorBeats.map(({ index, measure, beat, localTime }) => ({
+        type: beat === 0 ? 'strong' : beat % 4 === 0 ? 'medium' : 'weak',
+        measure, beat, x: localTime * pixelsPerSecond, time: localTime + startTime, markerIndex: index,
+      }));
+    }
     const markers: UnifiedMarker[] = [];
     
     for (let measureIndex = 0; measureIndex < 300; measureIndex++) {
@@ -539,7 +556,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
     });
     
     return markers;
-  }, [beatsPerMeasure, pixelsPerSecond, secondsPerBeat, secondsPerMeasure, startTime]);
+  }, [editorBeats, beatsPerMeasure, pixelsPerSecond, secondsPerBeat, secondsPerMeasure, startTime]);
 
   // 초 마커 생성 (10초마다, 메모이제이션)
   // totalWidth와 일치하도록 고정된 시간 범위 사용 (4/4 박자 기준)

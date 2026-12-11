@@ -45,6 +45,8 @@ export interface MidiEvent {
   controller?: number;
   /** Control Change value (0-127). */
   value?: number;
+  /** General MIDI program number (0–127). */
+  program?: number;
 }
 
 /**
@@ -63,6 +65,8 @@ export interface SmfHeader {
  * SMF 트랙
  */
 export interface SmfTrack {
+  /** Includes channel messages that the project model does not retain. */
+  hasChannelData?: boolean;
   /** 트랙 이름 (선택) */
   name?: string;
   /** 이벤트 배열 (시간 순서대로 정렬) */

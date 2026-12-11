@@ -7,8 +7,9 @@
  * P2P 메시지 기본 타입
  */
 export interface P2PMessage {
+  protocolVersion?: number;
   id: string; // 메시지 고유 ID
-  type: 'change' | 'initial-state' | 'state-request' | 'transport' | 'ping' | 'pong' | 'error';
+  type: 'change' | 'initial-state' | 'state-request' | 'transport' | 'ping' | 'pong' | 'error' | 'part-repair-request' | 'part-repair';
   from: string; // 발신자 ID
   to?: string; // 수신자 ID (없으면 브로드캐스트)
   timestamp: number;
@@ -22,6 +23,7 @@ export interface ChangeMessage extends P2PMessage {
   type: 'change';
   data: {
     change: RemoteChange;
+    trackOrder?: string[];
   };
 }
 
@@ -40,7 +42,7 @@ export interface InitialStateMessage extends P2PMessage {
  * 원격 변경사항 타입
  */
 export interface RemoteChange {
-  type: 'channel-volume' | 'channel-pan' | 'channel-effect' | 'master-pan' | 'master-effect' | 'midi-part' | 'midi-note' | 'time-signature' | 'bpm';
+  type: 'track-add' | 'track-remove' | 'channel-name' | 'channel-instrument' | 'channel-volume' | 'channel-pan' | 'channel-effect' | 'master-pan' | 'master-effect' | 'midi-part' | 'midi-note' | 'time-signature' | 'bpm';
   trackId?: string;
   partId?: string;
   noteId?: string;

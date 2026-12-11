@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { addMidiPart, updateMidiPart, updateMultipleMidiParts, splitMidiPart, cloneMultipleMidiParts, mergeMidiParts, preparePartLevelHistoryEntries, addPartLevelHistoryEntry, setFlushPendingHistoryCallback } from '../../store/projectStore';
+import { addMidiPart, updateMidiPart, trimMidiPartStart, updateMultipleMidiParts, splitMidiPart, cloneMultipleMidiParts, mergeMidiParts, preparePartLevelHistoryEntries, addPartLevelHistoryEntry, setFlushPendingHistoryCallback } from '../../store/projectStore';
+import { getHistoryGeneration } from '../../store/history/partHistory';
 import { selectProject } from '../../store/selectors';
 import { useEventDisplayData } from '../../hooks/useEventDisplayData';
 import { useUIState, isSplitMode, isSplitByKey3Mode, isSplitByAltMode } from '../../store/uiStore';
@@ -15,7 +16,8 @@ import { MIDI_CONSTANTS } from '../../constants/midi';
 import { TimelineView } from './TimelineView';
 import type { EventDisplayProps, MeasureMarker } from './EventDisplayTypes';
 import { RESIZE_HANDLE_WIDTH_PX } from './EventDisplayTypes';
-import { usePlaybackTimeControlled } from '../../hooks/usePlaybackTime';
+import { subscribePlaybackTime } from '../../utils/playbackTimeStore';
+import { setHoveredPartId, useHoveredPartId } from '../../store/partHoverStore';
 import {
   calculateMeasureMarkersInRange,
   calculateTotalWidth,
@@ -24,8 +26,7 @@ import {
   calculateMarqueeSelectedPartIds,
   calculateSelectionRectangle,
   calculateSplitPreviewX,
-  calculateSplitMeasure,
-  rebasePartNotesToStartTick
+  calculateSplitMeasure
 } from './EventDisplayCalculations';
 import { canOpenPartEditor, createPartDragResetState, getPartClickSelectionMode } from './EventDisplayLogic';
 
@@ -85,11 +86,16 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
   const isCtrlPressedRef = useRef(false); // ?? Ctrl ? ??? ?? ref
   const lastClickTimeRef = useRef<number>(0); // ???? ??? ?? ??? ?? ??
   const pendingUpdateTimerRef = useRef<number | null>(null); // ??? ???? ?? ???
-  const pendingHistoryEntriesRef = useRef<Array<{ partId: string; oldPart: MidiPart; newPart: Partial<MidiPart> }> | null>(null); // ??? ???? ???
+  const pendingHistoryEntriesRef = useRef<{ generation: number; updates: Array<{ partId: string; oldPart: MidiPart; newPart: Partial<MidiPart> }> } | null>(null);
   const isHistoryFlushedRef = useRef<boolean>(false); // ????? ?? ?????? ???
 
   // hoveredPartId? UI store?? ??
-  const hoveredPartId = ui.hoveredPartId;
+  // 호버 ID는 전역 UI reducer가 아닌 partHoverStore에서 구독한다 (앱 전체 리렌더 방지)
+  const hoveredPartId = useHoveredPartId();
+  // 언마운트 시 mouseleave가 오지 않을 수 있으므로 호버 상태를 비운다 (툴바 커서 표시가 남지 않도록)
+  useEffect(() => {
+    return () => setHoveredPartId(null);
+  }, []);
   const [splitPreviewX, setSplitPreviewX] = useState<number | null>(null); // ?? ?? ???? X ??
   const [splitPreviewPartId, setSplitPreviewPartId] = useState<string | null>(null); // ????? ???? ?? ID
 
@@ -429,7 +435,6 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
   }, [onScrollSync]);
 
   // ?????: ?????? ??? ??
-  const playbackTime = usePlaybackTimeControlled(ui.freezeTimelineRender);
   const autoScrollPixelsPerSecondRef = useRef(pixelsPerSecond);
   const autoScrollViewportWidthRef = useRef<number>(0);
   const virtualScrollLeftRef = useRef(0);
@@ -551,43 +556,51 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
     };
   }, [scheduleVisibleWindowUpdate]);
 
+  // 오토스크롤: 재생 시간을 React 상태로 구독하지 않고 effect 안에서 직접 구독한다.
+  // (재생 중 매 프레임마다 EventDisplay/TimelineView 전체가 다시 렌더링되지 않도록)
+  // 오토스크롤이 꺼져 있거나 디버그용 타임라인 렌더 고정(freeze)이 켜져 있으면 구독하지 않는다.
   useEffect(() => {
-    if (!ui.isAutoScrollEnabled) {
+    if (!ui.isAutoScrollEnabled || ui.freezeTimelineRender) {
       return;
     }
 
-    const container = containerRef.current;
-    const content = contentRef.current;
-    const bottomScrollbar = document.getElementById('timeline-scrollbar');
-    if (!container || !content || !bottomScrollbar) {
-      return;
-    }
+    const followPlayhead = (playbackTime: number) => {
+      const container = containerRef.current;
+      const content = contentRef.current;
+      const bottomScrollbar = document.getElementById('timeline-scrollbar');
+      if (!container || !content || !bottomScrollbar) {
+        return;
+      }
 
-    const viewportWidth = autoScrollViewportWidthRef.current || container.clientWidth;
-    if (viewportWidth <= 0) {
-      return;
-    }
-    if (autoScrollViewportWidthRef.current !== viewportWidth) {
-      autoScrollViewportWidthRef.current = viewportWidth;
-    }
+      const viewportWidth = autoScrollViewportWidthRef.current || container.clientWidth;
+      if (viewportWidth <= 0) {
+        return;
+      }
+      if (autoScrollViewportWidthRef.current !== viewportWidth) {
+        autoScrollViewportWidthRef.current = viewportWidth;
+      }
 
-    const currentScrollLeft = virtualScrollLeftRef.current;
-    const playheadPixelX = (playbackTime - startTime) * autoScrollPixelsPerSecondRef.current;
-    const viewStart = currentScrollLeft;
-    const viewEnd = currentScrollLeft + viewportWidth;
+      const currentScrollLeft = virtualScrollLeftRef.current;
+      const playheadPixelX = (playbackTime - startTime) * autoScrollPixelsPerSecondRef.current;
+      const viewStart = currentScrollLeft;
+      const viewEnd = currentScrollLeft + viewportWidth;
 
-    if (playheadPixelX < viewStart || playheadPixelX > viewEnd) {
-      const maxScrollLeft = Math.max(0, container.scrollWidth - viewportWidth);
-      const targetScrollLeft = Math.min(
-        maxScrollLeft,
-        Math.max(0, playheadPixelX)
-      );
-      virtualScrollLeftRef.current = targetScrollLeft;
-      content.style.transform = `translateX(-${targetScrollLeft}px)`;
-      bottomScrollbar.scrollLeft = targetScrollLeft;
-      scheduleVisibleWindowUpdate(targetScrollLeft);
-    }
-  }, [playbackTime, scheduleVisibleWindowUpdate, startTime, ui.isAutoScrollEnabled]);
+      if (playheadPixelX < viewStart || playheadPixelX > viewEnd) {
+        const maxScrollLeft = Math.max(0, container.scrollWidth - viewportWidth);
+        const targetScrollLeft = Math.min(
+          maxScrollLeft,
+          Math.max(0, playheadPixelX)
+        );
+        virtualScrollLeftRef.current = targetScrollLeft;
+        content.style.transform = `translateX(-${targetScrollLeft}px)`;
+        bottomScrollbar.scrollLeft = targetScrollLeft;
+        scheduleVisibleWindowUpdate(targetScrollLeft);
+      }
+    };
+
+    // 켜지는 순간(또는 freeze 해제, 시작 시간 변경)에도 현재 위치를 한 번 맞춘다.
+    return subscribePlaybackTime(followPlayhead);
+  }, [scheduleVisibleWindowUpdate, startTime, ui.isAutoScrollEnabled, ui.freezeTimelineRender]);
 
   // ?? ??? ?? (??????)
   // ?? ????? ??? ?? ?? ?? ??
@@ -1105,7 +1118,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
       }
       
       // ???? ???? ref? ??
-      pendingHistoryEntriesRef.current = historyEntries;
+      pendingHistoryEntriesRef.current = { generation: getHistoryGeneration(), updates: historyEntries };
       isHistoryFlushedRef.current = false;
       
       // 300ms ?? ???? ?? (???? ?? ??)
@@ -1116,8 +1129,8 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
         if (!isHistoryFlushedRef.current && pendingHistoryEntriesRef.current) {
           addPartLevelHistoryEntry({
             type: 'updateMultipleParts',
-            updates: pendingHistoryEntriesRef.current
-          });
+            updates: pendingHistoryEntriesRef.current.updates
+          }, pendingHistoryEntriesRef.current.generation);
           pendingHistoryEntriesRef.current = null;
         }
       }, 300);
@@ -1303,15 +1316,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
               durationTicks: resizePreview.durationTicks
             });
           } else {
-            updateMidiPart(resizePartId, {
-              startTick: resizePreview.startTick,
-              durationTicks: resizePreview.durationTicks,
-              notes: rebasePartNotesToStartTick(
-                part.notes,
-                part.startTick,
-                resizePreview.startTick
-              ),
-            });
+            trimMidiPartStart(resizePartId, resizePreview.startTick, resizePreview.durationTicks);
           }
         }
         
@@ -1569,8 +1574,8 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
         // ???? ?? ??
         addPartLevelHistoryEntry({
           type: 'updateMultipleParts',
-          updates: pendingHistoryEntriesRef.current
-        });
+          updates: pendingHistoryEntriesRef.current.updates
+        }, pendingHistoryEntriesRef.current.generation);
         
         pendingHistoryEntriesRef.current = null;
         isHistoryFlushedRef.current = true;
@@ -1702,14 +1707,14 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
           onPartDoubleClick={handlePartDoubleClick}
           onPartMouseDown={handlePartMouseDown}
           onPartMouseEnter={(partId, e) => {
-            ui.setHoveredPartId(partId);
+            setHoveredPartId(partId);
             // split ??? ? ?? ???? ? ??
             if (isSplitMode(ui.cursorMode)) {
               updateSplitPreview(partId, e.clientX);
             }
           }}
           onPartMouseLeave={() => {
-            ui.setHoveredPartId(null);
+            setHoveredPartId(null);
             resetSplitPreview();
           }}
           onPartMouseMove={(partId, e) => {
@@ -1717,7 +1722,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
               updateSplitPreview(partId, e.clientX);
             }
           }}
-          onSetHoveredPartId={ui.setHoveredPartId}
+          onSetHoveredPartId={setHoveredPartId}
           onSetSplitPreviewX={setSplitPreviewX}
           onSetSplitPreviewPartId={setSplitPreviewPartId}
           splitPreviewX={splitPreviewX}
