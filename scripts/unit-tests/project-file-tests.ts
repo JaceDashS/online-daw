@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { decodeSelectedFile } from '../../electron/loadedFile';
 import { test } from 'node:test';
-import { saveNativeProjectAs, type ProjectFile } from '../../src/components/Toolbar/projectFiles';
-import { getDocumentGeneration, getProject, setProject } from '../../src/store/projectState';
+import { boundFile, saveNativeProjectAs, type ProjectFile } from '../../src/components/Toolbar/projectFiles';
+import { addTrackToProject, getDocumentGeneration, getProject, setProject } from '../../src/store/projectState';
 import assert from 'node:assert/strict';
 
 test('native Save As binds successful destinations to the original document', async () => {
@@ -18,6 +18,22 @@ test('native Save As binds successful destinations to the original document', as
   assert.equal(getDocumentGeneration(), generation);
   setProject(structuredClone(original), true);
   assert.notEqual(binding?.generation, getDocumentGeneration());
+});
+
+test('quick-save retains A after a MIDI merge and releases A when starting B as new', () => {
+  const original = getProject();
+  setProject(structuredClone(original));
+  try {
+    const file = { generation: getDocumentGeneration(), name: 'A', jsonHandle: 'A.json', midiFileName: 'A.mid' };
+    const imported = structuredClone(getProject());
+    imported.tracks[0].id = 'imported-track';
+    addTrackToProject(imported.tracks[0]);
+    assert.equal(boundFile(file, getDocumentGeneration()), file);
+    setProject(imported);
+    assert.equal(boundFile(file, getDocumentGeneration()), null);
+  } finally {
+    setProject(original, true);
+  }
 });
 
 test('desktop loads preserve Unicode text, native sibling paths and binary MIDI bytes', () => {

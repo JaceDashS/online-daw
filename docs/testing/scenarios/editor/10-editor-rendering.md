@@ -88,6 +88,7 @@
 - Input: Document A has a native save destination.
 - Steps: Import MIDI B as a new document, then choose Save.
 - Result: Save As opens for B. Merging MIDI into A instead retains A’s destination.
+- Test: `scripts/unit-tests/project-file-tests.ts` checks the toolbar’s bound destination after both operations.
 
 ## Reopening a desktop project
 

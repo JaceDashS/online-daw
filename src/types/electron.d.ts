@@ -26,7 +26,7 @@ export interface ElectronAPI {
    */
   loadFile: (options: {
     filters?: Array<{ name: string; extensions: string[] }>;
-  }) => Promise<LoadedFile>;  
+  }) => Promise<LoadedFile>;
   /**
    * 파일 핸들을 사용하여 파일을 저장 (덮어쓰기)
    * @param options 파일 저장 옵션

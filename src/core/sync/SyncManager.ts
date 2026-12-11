@@ -423,7 +423,7 @@ export class SyncManager {
         if (change.type === 'track-add' && change.trackId) this.releaseChildren(change.trackId); // Acknowledge optimistic adds with the authoritative lane order.
         return;
       }
-      
+
       // 해결된 변경사항을 다른 게스트들에게 브로드캐스트
       const resolvedChangeMessage: ChangeMessage = {
         ...changeMessage,

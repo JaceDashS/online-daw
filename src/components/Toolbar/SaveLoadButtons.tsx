@@ -1,5 +1,5 @@
 import { getDocumentGeneration } from '../../store/projectState';
-import { saveNativeProjectAs, type ProjectFile } from './projectFiles';
+import { boundFile, saveNativeProjectAs, type ProjectFile } from './projectFiles';
 import { planMidiMerge } from '../../core/midi/importPlan';
 import { generateUUID } from '../../core/sync/utils/uuid';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
@@ -71,7 +71,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   const [loadedProjectFile, setLoadedProjectFile] = useState<ProjectFile | null>(null);
   const saveAttempt = useRef(0);
   const currentFile = useCallback(() =>
-    loadedProjectFile?.generation === getDocumentGeneration() ? loadedProjectFile : null,
+    boundFile(loadedProjectFile, getDocumentGeneration()),
   [loadedProjectFile]);
   const [pendingProject, setPendingProject] = useState<Project | null>(null);
   const [pendingFileInput, setPendingFileInput] = useState<HTMLInputElement | null>(null);

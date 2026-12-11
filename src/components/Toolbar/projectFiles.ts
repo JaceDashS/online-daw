@@ -8,6 +8,10 @@ export interface ProjectFile {
   midiHandle?: string;
 }
 
+export function boundFile(file: ProjectFile | null, generation: number): ProjectFile | null {
+  return file?.generation === generation ? file : null;
+}
+
 export async function saveNativeProjectAs(
   api: Pick<ElectronAPI, 'saveFile'>, name: string, json: string, midi: Uint8Array,
   generation: number, bind: (file: ProjectFile) => void,
