@@ -45,6 +45,8 @@ docs/reference
 docs/plans
 
 .tmp/
+test-results/
+playwright-report/
 
 release/
 
