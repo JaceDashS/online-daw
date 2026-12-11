@@ -217,6 +217,9 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
         return (
           <div
             key={uniqueKey}
+            data-note-pitch={note.note}
+            data-note-start={note.startTick}
+            data-note-duration={note.durationTicks}
             className={`${styles.midiNote} ${isBlackKey ? styles.midiNoteBlack : ''} ${isSelected ? styles.midiNoteSelected : ''}`}
             style={{
               left: `${noteX}px`,

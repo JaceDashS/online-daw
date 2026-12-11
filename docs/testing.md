@@ -4,6 +4,8 @@
 **Software Version**: 0.1.0  
 **Last Updated**: 2026-11-03
 
+For the automated Playwright suite, see [Browser Tests](testing/20-browser-tests.md) and [Running Browser Tests](guides/20-running-browser-tests.md).
+
 ---
 
 이 프로젝트에서는 앱의 여러 모듈과 사용자 흐름을 함께 검증하는 전체 활동을 `통합 테스트`라고 부릅니다. 내부 명령에 `unit`이라는 이름이 남아 있어도 운영 우선순위는 아래 세 단계로 통일합니다.

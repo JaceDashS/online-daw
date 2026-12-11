@@ -323,6 +323,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   <div
                     key={part.id}
                     className={`${styles.clip} ${isSelected ? styles.clipSelected : ''} ${showScissors ? styles.clipScissorsCursor : ''}`}
+                    data-part-id={part.id}
                     style={{
                       position: 'absolute',
                       left: `${finalPartX}px`,

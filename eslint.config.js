@@ -29,6 +29,12 @@ export default tseslint.config(
     },
   },
   {
+    files: ['e2e/**', 'playwright.config.ts'],
+    rules: {
+      'react-hooks/rules-of-hooks': 'off',
+    },
+  },
+  {
     files: ['src/store/uiStore.tsx'],
     rules: {
       'react-refresh/only-export-components': ['error', {

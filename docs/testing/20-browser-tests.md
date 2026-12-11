@@ -1,0 +1,11 @@
+# Browser Tests
+
+Playwright runs one worker against its own Vite server. Use [Running Browser Tests](../guides/20-running-browser-tests.md) to install Chromium and run the suite.
+
+- Input — The shipped demo, the committed QA project, bundled Ogg files, and two isolated Chromium profiles.
+- Steps — Load the demo, import the QA project, edit notes and mixer toggles, decode the bundled samples, force decode failures and exchange collaboration edits.
+- Result — Record is disabled, note undo restores the fixture values, mixer audition flags stay local, each bundled sample decodes, and one warning can be dismissed.
+
+The suite replaces health, session, room REST and signaling responses. Both peers use native WebRTC without external ICE servers. Chromium decodes the actual served assets. The negative codec test replaces the decoder only in its own page.
+
+[Browser workflow test cases](test-cases/browser/10-sequencer-workflows.md)
