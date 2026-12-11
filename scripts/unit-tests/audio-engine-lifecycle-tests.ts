@@ -507,6 +507,20 @@ test('transport interruption fades sounding groups once, bounds previews and can
   assert.ok(sources[3].stopTime > 0.027);
 });
 
+test('a failed stop on an ended oscillator does not interrupt the remaining stop calls', async () => {
+  const { engine, oscillators, setTime } = createHarness();
+  engine.scheduleNote({ ...scheduledNote, instrument: 'pad', audioStartTime: 0 });
+  engine.scheduleNote({ ...scheduledNote, instrument: 'lead', audioStartTime: 0.022 });
+  const [ended, sounding, future] = oscillators;
+  ended.stop(0.015);
+  ended.stop = () => { throw new DOMException('Source already stopped', 'InvalidStateError'); };
+
+  setTime(0.02);
+  assert.doesNotThrow(() => engine.stopAll());
+  assert.equal(sounding.stopTime, 0.025);
+  assert.equal(future.stopTime, 0.02);
+});
+
 test('sample decode warnings are sticky and shared across engines, with retries and context ownership', async () => {
   type Decode = () => Promise<unknown>;
   const actualLoader = (engine: AudioEngine) => engine as unknown as {

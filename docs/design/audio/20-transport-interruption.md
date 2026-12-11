@@ -12,6 +12,8 @@ flowchart LR
 
 The unity gain applies a linear ramp to the whole voice, including both oscillators of a pad. Cleanup disconnects the gain when the last source ends. Transport disposal disconnects immediately. The preview release keeps its own envelope and can shorten the maximum interruption deadline.
 
+Each source receives its own stop call. A stop error from one source leaves the remaining calls in place.
+
 - Input — A preview already releasing with 2 ms left.
 - Steps — Stop the engine twice.
 - Result — The interruption gain fades over the remaining 2 ms and the second stop leaves the deadline in place.

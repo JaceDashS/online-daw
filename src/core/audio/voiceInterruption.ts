@@ -35,5 +35,11 @@ export function interruptVoice(voice: AudioVoice, now: number): void {
   } else {
     voice.end = now;
   }
-  for (const source of voice.sources) source.stop(voice.end);
+  for (const source of voice.sources) {
+    try {
+      source.stop(voice.end);
+    } catch {
+      // Continue stopping the group if this source has already ended.
+    }
+  }
 }

@@ -10,4 +10,11 @@
 - Result — The click fades by its existing end, the upcoming tick never starts, and the beat schedules again.
 - Test — `scripts/unit-tests/index.ts` → “Metronome bounds active fades and cancels ticks queued for after a seek”.
 
+## Ended Source Rejects Stop
+
+- Input — A two-oscillator pad with one source already stopped and a future lead note.
+- Steps — Simulate a stop error from the ended oscillator and stop playback.
+- Result — The other oscillator stops at the fade endpoint and the future lead note is cancelled immediately.
+- Test — `scripts/unit-tests/audio-engine-lifecycle-tests.ts` → “a failed stop on an ended oscillator does not interrupt the remaining stop calls”.
+
 [Design](../../../design/audio/20-transport-interruption.md)
