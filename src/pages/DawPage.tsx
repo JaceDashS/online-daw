@@ -283,7 +283,6 @@ const DawPage: React.FC = () => {
         onPixelsPerSecondChange={ui.setPixelsPerSecond}
         timeSignature={timeSignature}
         onTimeSignatureChange={handleTimeSignatureChange}
-        onRecordingChange={ui.setIsRecording}
         showTrackList={ui.showTrackList}
         showInspector={ui.showInspector}
         showMixer={ui.showMixer}

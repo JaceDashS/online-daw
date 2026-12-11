@@ -33,8 +33,6 @@ interface ToolbarProps {
   timeSignature: [number, number];
   /** 타임 시그니처 변경 콜백 함수 */
   onTimeSignatureChange: (timeSignature: [number, number]) => void;
-  /** 녹음 상태 변경 콜백 함수 (선택) */
-  onRecordingChange?: (isRecording: boolean) => void;
   /** 트랙 리스트 표시 여부 (기본값: true) */
   showTrackList?: boolean;
   /** 인스펙터 표시 여부 (기본값: true) */
@@ -56,7 +54,6 @@ const Toolbar: React.FC<ToolbarProps> = ({
   onPixelsPerSecondChange,
   timeSignature,
   onTimeSignatureChange,
-  onRecordingChange,
   showTrackList = true,
   showInspector = true,
   showMixer = true,
@@ -109,7 +106,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
           <CollaborationButtons />
         </div>
         <div className={styles.toolbarCenter}>
-          <TransportControls onRecordingChange={onRecordingChange} />
+          <TransportControls />
           <TimelinePosition 
             bpm={bpm} 
             timeSignature={timeSignature}

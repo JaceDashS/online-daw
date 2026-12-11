@@ -100,3 +100,10 @@
 - Input: Two disjoint clips with notes crossing both trim edges and one wholly hidden note.
 - Steps: Merge the clips, export MIDI, undo and redo.
 - Result: Playback and exported note events stay identical. Undo restores hidden source data.
+
+## Unavailable recording control
+
+- Input: The transport is visible and playback is stopped.
+- Steps: Inspect Record, press R or Shift+R, then press Space outside a text field.
+- Result: Record is disabled with an accessible explanation. R is available for typing and Space still toggles playback.
+- Test: `scripts/unit-tests/transport-control-tests.ts`
