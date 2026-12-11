@@ -61,7 +61,7 @@ See [Sample Decoding Test Cases](../../test-cases/audio/10-sample-decoding.md) f
 
 - Input: Playback with metronome beats already submitted ahead of the playhead.
 - Steps: Seek backwards, resume through the same beat, then dispose the controller.
-- Result: Old beats stop before audio resumes, revisited beats play once, and no pending click survives disposal.
+- Result: Sounding beats fade for up to 5 ms, future beats are cancelled immediately, and revisited beats play once. See [Transport Interruption Test Cases](../../test-cases/audio/20-transport-interruption.md).
 
 ## Edits before the next scheduling window
 

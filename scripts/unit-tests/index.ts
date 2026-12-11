@@ -435,6 +435,48 @@ test('Metronome beats follow the time signature denominator (6/8 @120 BPM)', () 
   assert.equal(metronome.getMeasureNumber(2), 1);
 });
 
+test('Metronome bounds active fades and cancels ticks queued for after a seek', () => {
+  const sources: { stopTimes: number[]; onended: (() => void) | null }[] = [];
+  const gains: ReturnType<typeof gain>[] = [];
+  function gain() {
+    const ramps: number[] = [];
+    return { ramps, disconnected: false,
+      gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime(_value: number, time: number) { ramps.push(time); } },
+      connect() {}, disconnect() { this.disconnected = true; },
+    };
+  }
+  const context = {
+    currentTime: 0,
+    sampleRate: 48000,
+    createBuffer: (_channels: number, length: number, rate: number) => ({
+      duration: length / rate, getChannelData: () => new Float32Array(length),
+    }),
+    createGain() { const node = gain(); gains.push(node); return node; },
+    createBufferSource() {
+      const stopTimes: number[] = [];
+      const source = { stopTimes, onended: null, start() {}, connect() {}, stop(time: number) { stopTimes.push(time); } };
+      sources.push(source);
+      return source;
+    },
+  };
+  const metronome = new Metronome();
+  metronome.setContext(context as unknown as AudioContext, gain() as unknown as GainNode);
+  metronome.playTick(0, 0);
+  metronome.playTick(0.049, 0);
+  context.currentTime = 0.047;
+  metronome.clearScheduledTicks();
+  metronome.stopAll();
+  assert.deepEqual(sources.map((source) => source.stopTimes), [[0.05], [0.047]]);
+  assert.deepEqual(gains[1].ramps, [0.05]);
+  assert.deepEqual(gains[3].ramps, []);
+  sources.forEach((source) => source.onended?.());
+  assert.equal(gains[1].disconnected, true);
+  assert.equal(gains[3].disconnected, true);
+  metronome.playTick(0, 0.1);
+  assert.equal(sources.length, 3);
+  assert.deepEqual(sources[2].stopTimes, []);
+});
+
 test('countActiveBars lights bars from the bottom and only changes at thresholds', () => {
   assert.equal(countActiveBars(-Infinity), 0);
   assert.equal(countActiveBars(Number.NaN), 0);

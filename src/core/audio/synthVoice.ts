@@ -65,5 +65,5 @@ export function startSynthVoice(
     oscillator.stop(end + preset.release);
     return oscillator;
   });
-  return { sources, gain, releaseSeconds: preset.release };
+  return { sources, gain, releaseSeconds: preset.release, end: end + preset.release };
 }

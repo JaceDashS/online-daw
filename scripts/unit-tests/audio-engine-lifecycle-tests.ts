@@ -36,12 +36,15 @@ const flush = async (): Promise<void> => {
   }
 };
 
-const fakeParam = () => ({
-  value: 1,
-  setValueAtTime() {},
-  linearRampToValueAtTime() {},
-  cancelScheduledValues() {},
-});
+const fakeParam = () => {
+  const points: [string, number, number][] = [];
+  return {
+    value: 1, points,
+    setValueAtTime(value: number, time: number) { points.push(['set', value, time]); },
+    linearRampToValueAtTime(value: number, time: number) { points.push(['ramp', value, time]); },
+    cancelScheduledValues() {},
+  };
+};
 
 const fakeNode = () => ({ connect() {}, disconnect() {}, gain: fakeParam(), pan: fakeParam() });
 
@@ -50,8 +53,9 @@ type FakeSource = ReturnType<typeof fakeNode> & {
   playbackRate: ReturnType<typeof fakeParam>;
   onended: (() => void) | null;
   started: boolean;
+  stopTime: number;
   start(): void;
-  stop(): void;
+  stop(time?: number): void;
 };
 
 const fakeOscillator = () => ({
@@ -73,6 +77,7 @@ type Harness = {
   engine: AudioEngine;
   sources: FakeSource[];
   oscillators: ReturnType<typeof fakeOscillator>[];
+  setTime: (time: number) => void;
   scheduleCalls: () => number;
   nextDecode: () => Deferred<unknown>;
 };
@@ -100,10 +105,11 @@ function createHarness(): Harness {
         playbackRate: fakeParam(),
         onended: null,
         started: false,
+        stopTime: -1,
         start() {
           this.started = true;
         },
-        stop() {},
+        stop(time = 0) { this.stopTime = time; },
       };
       sources.push(source);
       return source;
@@ -140,6 +146,7 @@ function createHarness(): Harness {
     engine,
     sources,
     oscillators,
+    setTime: (time) => { context.currentTime = time; },
     scheduleCalls: () => scheduleCount,
     nextDecode: () => {
       assert.ok(pendingDecode, 'expected a pending decode');
@@ -420,6 +427,42 @@ test('stopAll discards a pending sample retry', async () => {
   nextDecode().resolve(BUFFER);
   await flush();
   assert.equal(scheduleCalls(), 1);
+});
+
+test('transport interruption fades sounding groups once, bounds previews and cancels near-future starts', async () => {
+  const { engine, sources, oscillators, setTime, nextDecode } = createHarness();
+  const { activeVoices, sampleBuffers } = engine as unknown as {
+    activeVoices: Set<{ interrupt: ReturnType<typeof fakeNode> }>;
+    sampleBuffers: Map<string, unknown>;
+  };
+  sampleBuffers.set(SAMPLE_URL, BUFFER);
+  engine.scheduleNote({ ...scheduledNote, audioStartTime: 0, duration: 0.1 });
+  engine.scheduleNote({ ...scheduledNote, instrument: 'pad', audioStartTime: 0 });
+  engine.scheduleNote({ ...scheduledNote, audioStartTime: 0.022 });
+  const preview = engine.previewNote(60);
+  await flush();
+  nextDecode().resolve(BUFFER);
+  await preview;
+  const [sample, synth, future, previewVoice] = [...activeVoices];
+  setTime(0.017);
+  engine.stopPreview(60, 5);
+  setTime(0.020);
+  engine.stopAll();
+  setTime(0.021);
+  engine.stopAll();
+  assert.deepEqual(sample.interrupt.gain.points, [['set', 1, 0.02], ['ramp', 0, 0.025]]);
+  assert.deepEqual(synth.interrupt.gain.points, sample.interrupt.gain.points);
+  assert.deepEqual(oscillators.map((source) => source.stopTime), [0.025, 0.025]);
+  assert.deepEqual(future.interrupt.gain.points, []);
+  assert.deepEqual(previewVoice.interrupt.gain.points, [['set', 1, 0.02], ['ramp', 0, 0.017 + 0.005]]);
+  assert.deepEqual(sources.map((source) => source.stopTime), [0.025, 0.020, 0.017 + 0.005]);
+  engine.scheduleNote({ ...scheduledNote, audioStartTime: 0.027 });
+  oscillators[0].onended?.();
+  assert.ok(activeVoices.has(synth));
+  oscillators[1].onended?.();
+  for (const source of sources.slice(0, 3)) source.onended?.();
+  assert.equal(activeVoices.size, 1);
+  assert.ok(sources[3].stopTime > 0.027);
 });
 
 test('sample decode warnings are sticky and shared across engines, with retries and context ownership', async () => {

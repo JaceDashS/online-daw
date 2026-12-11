@@ -4,6 +4,8 @@
  * 마디 시작 시 더 뚜렷한 소리를 재생합니다.
  */
 
+import { interruptVoice, trackVoice, type AudioVoice } from './voiceInterruption';
+
 export class Metronome {
   private context: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -13,12 +15,13 @@ export class Metronome {
   private bpm: number = 120;
   private timeSignature: [number, number] = [4, 4];
   private scheduledTicks = new Set<number>(); // 이미 스케줄된 틱 시간 추적
-  private activeSources = new Set<AudioBufferSourceNode>(); // 재생 중인 소스 추적
+  private activeVoices = new Set<AudioVoice>();
 
   /**
    * AudioContext를 설정합니다
    */
   setContext(context: AudioContext, masterGain: GainNode): void {
+    if (this.context && this.context !== context) this.clearScheduledTicks();
     this.context = context;
     this.masterGain = masterGain;
     this.generateTickSounds();
@@ -102,6 +105,8 @@ export class Metronome {
     if (!buffer) {
       return;
     }
+    const audioTime = playbackTime + audioOffset;
+    if (audioTime < this.context.currentTime) return;
 
     // 이미 스케줄된 틱인지 확인 (중복 방지)
     const timeKey = Math.round(playbackTime * 1000); // 밀리초 단위로 반올림
@@ -122,30 +127,20 @@ export class Metronome {
 
     const source = this.context.createBufferSource();
     const gainNode = this.context.createGain();
+    const interrupt = this.context.createGain();
     
     source.buffer = buffer;
     gainNode.gain.value = this.volume;
     
     source.connect(gainNode);
-    gainNode.connect(this.masterGain);
-    
-    // 활성 소스 목록에 추가
-    this.activeSources.add(source);
-    
-    // 소스가 종료되면 목록에서 제거
-    source.addEventListener('ended', () => {
-      this.activeSources.delete(source);
-    });
-    
-    // AudioContext의 currentTime을 기준으로 스케줄링
-    const audioTime = playbackTime + audioOffset;
-    if (audioTime >= this.context.currentTime) {
-      source.start(audioTime);
-    }
+    gainNode.connect(interrupt);
+    interrupt.connect(this.masterGain);
+    source.start(audioTime);
+    trackVoice(this.activeVoices, { sources: [source], interrupt, start: audioTime, end: audioTime + buffer.duration });
   }
 
   /**
-   * 스케줄된 틱을 모두 제거하고 재생 중인 소리를 즉시 중지합니다
+   * Reset beat deduplication and interrupt scheduled ticks.
    */
   clearScheduledTicks(): void {
     this.scheduledTicks.clear();
@@ -153,17 +148,12 @@ export class Metronome {
   }
 
   /**
-   * 재생 중인 모든 메트로놈 소리를 즉시 중지합니다
+   * Cancel future ticks and fade sounding ticks.
    */
   stopAll(): void {
-    for (const source of this.activeSources) {
-      try {
-        source.stop();
-      } catch {
-        // 이미 종료된 소스는 무시
-      }
-    }
-    this.activeSources.clear();
+    if (!this.context) return;
+    const now = this.context.currentTime;
+    for (const voice of this.activeVoices) interruptVoice(voice, now);
   }
 
   /**

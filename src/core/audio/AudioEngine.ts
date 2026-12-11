@@ -107,6 +107,7 @@ import { showWarning } from '../../utils/toastStore';
 import { buildPlaybackEvents, type NoteEvent } from './buildPlaybackEvents';
 import { getInstrument } from './instruments';
 import { startSynthVoice } from './synthVoice';
+import { interruptVoice, trackVoice, type AudioVoice } from './voiceInterruption';
 import {
   getBoundedPitchOffsetSeconds,
   resolveScheduledPlaybackWindow,
@@ -137,8 +138,7 @@ function readPeakDb(analyser: AnalyserNode, data: Float32Array<ArrayBuffer>): nu
   return clampedPeak > 0.0001 ? 20 * Math.log10(clampedPeak) : -Infinity;
 }
 
-type PreviewVoice = {
-  sources: AudioScheduledSourceNode[];
+type PreviewVoice = AudioVoice & {
   gain: GainNode;
   releaseSeconds: number;
 };
@@ -160,7 +160,7 @@ export class AudioEngine {
   private pianoKeyMap: Map<number, PianoKeySample> | null = null;
   private drumSampleMap: Map<number, DrumSample> | null = null;
   private readyPromise: Promise<void> | null = null;
-  private activeSources = new Set<AudioScheduledSourceNode>();
+  private activeVoices = new Set<AudioVoice>();
   private stopGeneration = 0; // stopAll() 호출마다 증가 (샘플 로드 후 지연 예약 무효화)
   private previewVoices = new Map<number, PreviewVoice>();
   private previewRequestTokens = new Map<number, number>(); // MIDI note -> 최신 미리듣기 요청 토큰
@@ -247,14 +247,10 @@ export class AudioEngine {
   stopAll(): void {
     // Invalidate notes that are waiting for a sample to finish loading.
     this.stopGeneration += 1;
-    for (const source of this.activeSources) {
-      try {
-        source.stop();
-      } catch {
-        // Ignore stop errors for nodes that already ended.
-      }
+    const now = this.getCurrentTime();
+    for (const voice of this.activeVoices) {
+      interruptVoice(voice, now);
     }
-    this.activeSources.clear();
     
     this.previewVoices.clear();
     // Cancel preview requests still waiting for readiness or decode.
@@ -660,17 +656,19 @@ export class AudioEngine {
     if (instrument.kind === 'synth') {
       const trackNodes = this.getScheduledTrackNodes(note);
       if (!trackNodes) return;
-      const voice = startSynthVoice(
-        this.context, trackNodes.gain, instrument.id, note.midi,
+      const interrupt = this.context.createGain();
+      interrupt.connect(trackNodes.gain);
+      const synth = startSynthVoice(
+        this.context, interrupt, instrument.id, note.midi,
         velocityGain, baseAudioStartTime, outputDuration,
       );
-      for (const source of voice.sources) {
-        this.activeSources.add(source);
-        source.onended = () => { this.activeSources.delete(source); };
-      }
+      const voice = { ...synth, interrupt, start: baseAudioStartTime };
+      const finish = trackVoice(this.activeVoices, voice);
       return () => {
-        if (this.getCurrentTime() >= baseAudioStartTime) return;
-        for (const source of voice.sources) source.stop();
+        const now = this.getCurrentTime();
+        if (now >= voice.start) return;
+        interruptVoice(voice, now);
+        finish();
       };
     }
 
@@ -713,10 +711,11 @@ export class AudioEngine {
     source.playbackRate.value = playbackRate;
 
     const gainNode = this.context.createGain();
+    const interrupt = this.context.createGain();
 
     source.connect(gainNode);
-    // Connect to track gain (트랙 레벨에서 패닝과 볼륨이 적용됨)
-    gainNode.connect(trackNodes.gain);
+    gainNode.connect(interrupt);
+    interrupt.connect(trackNodes.gain);
 
     const attack = Math.min(0.005, outputDuration);
     const release = Math.min(0.02, Math.max(0, outputDuration - attack));
@@ -728,7 +727,9 @@ export class AudioEngine {
     try {
       source.start(audioStartTime, bufferOffset);
       source.stop(audioStartTime + outputDuration);
-      this.activeSources.add(source);
+      const end = audioStartTime + Math.min(outputDuration, (buffer.duration - bufferOffset) / playbackRate);
+      const voice = { sources: [source], interrupt, start: audioStartTime, end };
+      let removePitchOverlap: (() => void) | undefined;
       
       // 활성 노트 추적 (피아노만, 같은 음계 감지용)
       if (keySample.type === 'piano' && this.pitchOffsetMaxMs > 0) {
@@ -744,8 +745,7 @@ export class AudioEngine {
         });
         
         // 노트 종료 시 추적 목록에서 제거
-        source.onended = () => {
-          this.activeSources.delete(source);
+        removePitchOverlap = () => {
           const notes = this.activeNotesByPitchClass.get(pitchClass);
           if (notes) {
             const index = notes.findIndex(n => n.source === source);
@@ -757,19 +757,17 @@ export class AudioEngine {
             }
           }
         };
-      } else {
-        source.onended = () => {
-          this.activeSources.delete(source);
-        };
       }
+      const finish = trackVoice(this.activeVoices, voice, removePitchOverlap);
       return () => {
-        if (this.getCurrentTime() >= audioStartTime) return;
-        source.stop();
+        const now = this.getCurrentTime();
+        if (now >= voice.start) return;
+        interruptVoice(voice, now);
         // Release pitch-overlap bookkeeping before scheduling a replacement voice.
-        source.onended?.(new Event('ended'));
-        source.onended = null;
+        finish();
       };
     } catch (error) {
+      interrupt.disconnect();
       console.error('[AudioEngine] Error starting audio source', error);
     }
   }
@@ -838,10 +836,13 @@ export class AudioEngine {
     const gainValue = clamp(velocity / 127, 0, 1) * 0.7;
     if (preset?.kind === 'synth') {
       this.fadeOutPreviewSource(midi, 10);
+      const interrupt = this.context.createGain();
+      interrupt.connect(this.masterGain);
+      const start = this.context.currentTime;
       const voice = startSynthVoice(
-        this.context, this.masterGain, preset.id, midi, gainValue, this.context.currentTime, 2,
+        this.context, interrupt, preset.id, midi, gainValue, start, 2,
       );
-      this.trackPreviewVoice(midi, voice);
+      this.trackPreviewVoice(midi, { ...voice, interrupt, start });
       return;
     }
     const keySample = this.getSampleForNote(midi, preset?.id ?? 'piano');
@@ -869,11 +870,13 @@ export class AudioEngine {
     source.playbackRate.value = playbackRate;
 
     const gainNode = this.context.createGain();
+    const interrupt = this.context.createGain();
     const panner = this.context.createStereoPanner();
     panner.pan.value = 0; // Center pan for preview
 
     source.connect(gainNode);
-    gainNode.connect(panner);
+    gainNode.connect(interrupt);
+    interrupt.connect(panner);
     panner.connect(this.masterGain);
 
     const attack = 0.005;
@@ -889,8 +892,11 @@ export class AudioEngine {
     try {
       source.start(now);
       source.stop(now + duration);
-      this.trackPreviewVoice(midi, { sources: [source], gain: gainNode, releaseSeconds: 0.01 });
+      this.trackPreviewVoice(midi, {
+        sources: [source], gain: gainNode, interrupt, start: now, end: now + duration, releaseSeconds: 0.01,
+      });
     } catch (error) {
+      interrupt.disconnect();
       console.error('[AudioEngine] Error starting preview', error);
     }
   }
@@ -922,7 +928,9 @@ export class AudioEngine {
     if (!voice || !this.context) return;
     this.previewVoices.delete(midi);
     const now = this.context.currentTime;
-    const end = now + (fadeOutMs === undefined ? voice.releaseSeconds : Math.max(0, fadeOutMs / 1000));
+    if (voice.end <= now) return;
+    const end = Math.min(voice.end, now + (fadeOutMs === undefined ? voice.releaseSeconds : Math.max(0, fadeOutMs / 1000)));
+    voice.end = end;
     const gain = voice.gain.gain;
     if (typeof gain.cancelAndHoldAtTime === 'function') {
       gain.cancelAndHoldAtTime(now);
@@ -940,13 +948,9 @@ export class AudioEngine {
    */
   private trackPreviewVoice(midi: number, voice: PreviewVoice): void {
     this.previewVoices.set(midi, voice);
-    for (const source of voice.sources) {
-      this.activeSources.add(source);
-      source.onended = () => {
-        this.activeSources.delete(source);
-        if (this.previewVoices.get(midi) === voice) this.previewVoices.delete(midi);
-      };
-    }
+    trackVoice(this.activeVoices, voice, () => {
+      if (this.previewVoices.get(midi) === voice) this.previewVoices.delete(midi);
+    });
   }
 
   private getSampleForNote(midi: number, instrument: string): PianoKeySample | DrumSample | null {
@@ -1222,7 +1226,18 @@ export class AudioEngine {
    */
   async dispose(): Promise<void> {
     // 1. 모든 활성 오디오 소스 중지
-    this.stopAll();
+    this.stopGeneration += 1;
+    const now = this.getCurrentTime();
+    for (const voice of this.activeVoices) {
+      if (voice.end > now) {
+        for (const source of voice.sources) source.stop(now);
+      }
+      voice.interrupt.disconnect();
+    }
+    this.activeVoices.clear();
+    this.activeNotesByPitchClass.clear();
+    this.previewVoices.clear();
+    this.previewRequestTokens.clear();
     this.pendingSampleBuffers.clear();
 
     // 2. 모든 트랙 노드 disconnect
@@ -1310,7 +1325,6 @@ export class AudioEngine {
     this.drumSampleMap = null;
     this.sampleBuffers.clear();
     this.pendingSampleBuffers.clear();
-    this.activeSources.clear();
     this.previewVoices.clear();
     this.previewRequestTokens.clear();
     // Requests that started during the close await belong to the disposed engine.

@@ -10,7 +10,7 @@
 
 - Input: A bass preview on MIDI 69 followed immediately by a pad preview on the same pitch.
 - Steps: Start the second preview, let the first end, then release the key. Stop the engine during the pad's release.
-- Result: Both bass oscillators fade on retrigger. Both pad oscillators respond to key-up, and stop silences the release immediately.
+- Result: Both bass oscillators fade on retrigger. Both pad oscillators respond to key-up, and stop fades the release for up to 5 ms.
 - Test: `scripts/unit-tests/audio-engine-lifecycle-tests.ts` → "synth previews release all oscillators and stale endings cannot stop the next voice".
 
 ## Partial Note Scheduling
