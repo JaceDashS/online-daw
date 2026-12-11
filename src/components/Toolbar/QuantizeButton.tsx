@@ -39,12 +39,15 @@ const QuantizeButton: React.FC<QuantizeButtonProps> = ({
           </svg>
         </button>
       )}
-      <div 
+      <button
+        type="button"
+        aria-label="Quantize"
+        aria-pressed={isActive}
         className={styles.buttonWrapper}
         onClick={onToggle}
       >
         <span className={`${styles.buttonText} ${isActive ? styles.active : ''}`}>Q</span>
-      </div>
+      </button>
       {onAutoScrollToggle && (
         <button
           className={`${styles.autoScrollButton} ${isAutoScrollEnabled ? styles.autoScrollActive : ''}`}

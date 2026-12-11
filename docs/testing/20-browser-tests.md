@@ -8,4 +8,6 @@ Playwright runs one worker against its own Vite server. Use [Running Browser Tes
 
 The suite replaces health, session, room REST and signaling responses. Both peers use native WebRTC without external ICE servers. Chromium decodes the actual served assets. The negative codec test replaces the decoder only in its own page.
 
+Editor, track and mixer checks use data attributes and accessible controls so changes to CSS class names leave the locators usable.
+
 [Browser workflow test cases](test-cases/browser/10-sequencer-workflows.md)

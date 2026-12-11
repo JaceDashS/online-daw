@@ -303,6 +303,7 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
   return (
     <div 
       className={`${styles.mixerChannel} ${isSelected ? styles.channelSelected : ''}`}
+      data-mixer-channel={currentTrack.id}
       onClick={onClick}
     >
       <div className={styles.channelHeader}>

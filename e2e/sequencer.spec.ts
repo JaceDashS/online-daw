@@ -10,9 +10,10 @@ test('loads the bundled demo and keeps Record disabled', async ({ page }) => {
 
 test('drags a note one snap step and undoes it', async ({ page }) => {
   await importQaProject(page);
-  const quantize = page.getByText('Q', { exact: true });
-  await quantize.locator('..').click();
-  await expect(quantize).toHaveClass(/\b_active_/);
+  const quantize = page.getByRole('button', { name: 'Quantize', exact: true });
+  await expect(quantize).toHaveAttribute('aria-pressed', 'false');
+  await quantize.click();
+  await expect(quantize).toHaveAttribute('aria-pressed', 'true');
   await page.locator('[data-part-id="qa-short-1"]').dblclick();
   const notes = page.locator('[data-note-pitch]');
   const middleC = notes.and(page.locator('[data-note-pitch="60"]'));
@@ -46,7 +47,7 @@ test('keeps manual mute independent of automatic solo gates', async ({ page }) =
   await importQaProject(page);
   const showMixer = page.getByTitle('Show Mixer', { exact: true });
   if (await showMixer.isVisible()) await showMixer.click();
-  const channels = page.locator('[class^="_mixerChannel_"]');
+  const channels = page.locator('[data-mixer-channel]');
   const piano = channels.filter({ has: page.getByText('QA Piano', { exact: true }) });
   const longPart = channels.filter({ has: page.getByText('QA Long Part', { exact: true }) });
   const mutePiano = piano.locator('button[title^="Mute"]');

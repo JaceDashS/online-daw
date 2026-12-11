@@ -41,5 +41,5 @@ export async function importQaProject(page: Page): Promise<void> {
 }
 
 export function trackHeader(page: Page, name: string) {
-  return page.locator('[class*="trackHeader"]').filter({ has: page.getByText(name, { exact: true }) });
+  return page.locator('[data-track-id]').filter({ has: page.getByText(name, { exact: true }) });
 }

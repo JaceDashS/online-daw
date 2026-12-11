@@ -6,7 +6,7 @@ import { createSignalingFixture } from './fixtures/signaling';
 async function renameTrack(page: Page, previous: string, next: string): Promise<void> {
   const header = trackHeader(page, previous);
   await header.getByText(previous, { exact: true }).dblclick();
-  const input = page.locator('[class*="trackHeader"] input');
+  const input = page.getByRole('textbox', { name: 'Track name', exact: true });
   await input.fill(next);
   await input.press('Enter');
   await expect(trackHeader(page, next)).toBeVisible();

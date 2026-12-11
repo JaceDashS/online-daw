@@ -563,10 +563,11 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
           className={`${styles.trackItem} ${selectedTrackId === track.id ? styles.trackFocused : ''}`}
           onClick={(e) => handleTrackClick(track.id, e)}
         >
-          <div className={styles.trackHeader}>
+          <div className={styles.trackHeader} data-track-id={track.id}>
             {editingTrackId === track.id ? (
               <input
                 type="text"
+                aria-label="Track name"
                 className={styles.trackNameInput}
                 value={editValue}
                 onChange={(e) => setEditValue(e.target.value)}
