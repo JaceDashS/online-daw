@@ -58,7 +58,6 @@ docs/manual/devPannel.md
 # Local work files
 tmp/
 scripts/debug/
-docs/.agent/
 
 # Separate server repository
 /jace-s/

@@ -1,5 +1,9 @@
 # Glossary
 
+## PPQN
+
+Pulses per quarter note (PPQN) specifies how many MIDI ticks make up one quarter note. Changing the time signature leaves this resolution unchanged. See `ticksToSeconds` and `secondsToTicks` in `src/domain/timing/timingConversions.ts` and the [meter independence cases](testing/test-cases/timing/10-meter-independent-timing.md).
+
 ## Mixer Target
 
 - Definition — The last requested linear gain or stereo pan for a track or the master, used to control a settling AudioParam.
