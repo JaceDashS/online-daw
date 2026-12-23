@@ -56,3 +56,10 @@
 - Steps: Export a locator range and import the bytes.
 - Result: The selected notes have the same start and sustained length as in playback.
 - Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — range export keeps the pedal state that the selected notes hear
+
+## Trimmed Controllers
+
+- Input: A trimmed part whose pedal-down is before its left edge and whose release is after its right edge.
+- Steps: Compare playback of the project with playback of the exported and imported MIDI.
+- Result: Both sound the clipped note from 1 s for 1.5 s.
+- Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — trimmed parts with controllers outside their bounds sound the same after MIDI export

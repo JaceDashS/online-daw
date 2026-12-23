@@ -1019,6 +1019,20 @@ test('range export keeps the pedal state that the selected notes hear', () => {
   assert.deepEqual(heard(ranged), heard(project));
 });
 
+test('trimmed parts with controllers outside their bounds sound the same after MIDI export', () => {
+  const project: Project = {
+    version: 2, tracks: [boundsTrack],
+    timing: { ppqn: 480, tempoMap: [{ tick: 0, mpqn: 500000 }], timeSigMap: [{ tick: 0, num: 4, den: 4 }] },
+    midiParts: [{ id: 'trimmed', trackId: boundsTrack.id, startTick: 960, durationTicks: 960,
+      notes: [{ note: 60, velocity: 100, startTick: -240, durationTicks: 2400 }],
+      // A pedal-down hidden by a left trim and its release hidden by a right trim.
+      controlChanges: [{ tick: -480, controller: 64, value: 127 }, { tick: 1440, controller: 64, value: 0 }] }],
+  };
+  const heard = (source: Project) => buildPlaybackEvents(source).map(e => [e.note.note, e.startTime, e.duration]);
+  assert.deepEqual(heard(project), [[60, 1, 1.5]]);
+  assert.deepEqual(heard(importMidiFileToProject(exportProjectToMidiFile(project))), heard(project));
+});
+
 test('running-status ProgramChange stops at the track chunk boundary', () => {
   for (const [tail, programs] of [
     [[7, 35], [33, 35]], // Last byte in the chunk is the program payload.
