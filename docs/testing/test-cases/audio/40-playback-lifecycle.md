@@ -144,3 +144,82 @@ See [Sample Decoding Test Cases](10-sample-decoding.md) for bundled decoder fail
 - Steps: Wait after the event.
 - Result: The transport keeps playing.
 - Test: [transport-lifecycle.spec.ts](../../../../e2e/transport-lifecycle.spec.ts) — keeps playing when leaving the page is cancelled
+
+## Stop While Playing Returns To Start
+
+- Input: 2초 넘게 재생 중이며, Stop 뒤 클럭 Worker의 응답이 화면 갱신보다 늦게 도착하는 상태.
+- Steps: Stop을 누르고 재생 위치를 본 뒤, Worker 응답을 전달하고 Play를 누른다.
+- Result: 응답 전후 모두 위치가 `0:00.00`이고 처음부터 재생한다.
+- Test: [transport-stop.spec.ts](../../../../e2e/transport-stop.spec.ts) — returns to the start when Stop follows play
+
+## Stop After Pause
+
+- Input: 2초 넘게 재생하다가 일시정지한 상태.
+- Steps: 일시정지 위치를 확인한 다음 Stop과 Play를 차례로 누른다.
+- Result: 일시정지는 위치를 유지하고, Stop 뒤에는 처음부터 재생한다.
+- Test: [transport-stop.spec.ts](../../../../e2e/transport-stop.spec.ts) — keeps the position on pause and returns to the start when Stop follows it
+
+## Stop After Jumping Past The Song End
+
+- Input: 재생 중에 눈금자를 눌러 곡 끝 너머로 이동한 상태.
+- Steps: Stop을 누른 다음 Play를 누른다.
+- Result: 위치가 `0:00.00`이고 처음부터 재생한다.
+- Test: [transport-stop.spec.ts](../../../../e2e/transport-stop.spec.ts) — returns to the start when Stop follows a jump past the song end during playback
+
+## Stop During Playback Preparation
+
+- Input: 눈금자로 옮긴 위치에서 Play를 눌렀고 오디오 준비가 아직 끝나지 않은 상태.
+- Steps: Stop을 누른 다음 Play를 누른다.
+- Result: 위치가 `0:00.00`이고 처음부터 재생한다.
+- Test: [transport-stop.spec.ts](../../../../e2e/transport-stop.spec.ts) — returns to the start when Stop is pressed while playback is still preparing
+
+## Clock Report While Not Running
+
+- Input: 1.5초에 멈춘 상태에서 늦은 Worker 보고 1.55초와 0초가 도착한다.
+- Steps: 저장소가 두 보고를 차례로 받는다.
+- Result: 재생 위치는 1.5초 그대로다.
+- Test: [playback-clock-tests.ts](../../../../scripts/unit-tests/playback-clock-tests.ts) — late clock reports are ignored while not running
+
+## Resume After A Late Pause Reply
+
+- Input: 재생 중이며, Worker의 일시정지 응답이 저장한 위치보다 50ms 뒤의 값으로 늦게 도착하는 상태.
+- Steps: Pause를 누르고 응답을 전달한 다음 Play를 누른다. 다섯 번 반복한다.
+- Result: 일시정지 위치가 그대로이고 매번 재생이 이어진다.
+- Test: [transport-pause.spec.ts](../../../../e2e/transport-pause.spec.ts) — keeps the paused position and resumes after a late pause reply
+- Test: [transport-pause.spec.ts](../../../../e2e/transport-pause.spec.ts) — resumes through several rounds
+
+## Play Before The Pause Reply
+
+- Input: Pause를 눌렀고 Worker 응답이 아직 도착하지 않은 상태.
+- Steps: Play를 누른 뒤 응답을 전달한다.
+- Result: 재생이 이어진다.
+- Test: [transport-pause.spec.ts](../../../../e2e/transport-pause.spec.ts) — resumes when Play is pressed before the pause reply arrives
+
+## Seek While Paused Then Play
+
+- Input: 일시정지 상태. Worker 응답이 위치 이동보다 먼저 또는 나중에 도착한다.
+- Steps: 눈금자를 눌러 위치를 옮기고 Play를 누른다.
+- Result: 늦은 응답과 관계없이 옮긴 위치에서 재생한다.
+- Test: [transport-pause.spec.ts](../../../../e2e/transport-pause.spec.ts) — plays from a seek made while paused, after the pause reply
+- Test: [transport-pause.spec.ts](../../../../e2e/transport-pause.spec.ts) — plays from a seek made while paused, before the pause reply
+
+## Space Key Toggling
+
+- Input: 재생 중이며 Worker의 일시정지 응답이 늦는 상태.
+- Steps: Space로 일시정지하고 다시 재생하기를 세 번 반복한다.
+- Result: 매번 재생이 이어진다.
+- Test: [transport-pause.spec.ts](../../../../e2e/transport-pause.spec.ts) — resumes when toggled with the Space key
+
+## Seek While Playback Is Preparing
+
+- Input: Play를 눌렀고 오디오 준비가 아직 끝나지 않은 상태.
+- Steps: 눈금자를 눌러 위치를 옮긴다.
+- Result: 옮긴 위치에서 재생이 진행한다.
+- Test: [transport-pause.spec.ts](../../../../e2e/transport-pause.spec.ts) — plays from a seek made while playback is still preparing
+
+## Partner Pause Play And Stop
+
+- Input: 협업 세션에 참가한 상태에서 Worker 응답이 늦는다.
+- Steps: 상대가 일시정지한 뒤 상대 또는 이쪽에서 재생하고, 마지막에 상대가 정지한다.
+- Result: 재생이 이어지고, 정지는 Worker 응답 전에도 `0:00.00`을 보여 준다.
+- Test: [transport-pause.spec.ts](../../../../e2e/transport-pause.spec.ts) — follows a partner through pause, play and stop when clock replies are late

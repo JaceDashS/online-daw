@@ -29,3 +29,17 @@ flowchart LR
 ```
 
 [Specification](../../specs/audio/40-playback-lifecycle.md) · [Architecture](../playback/15-playback-architecture.md) · [Tests](../../testing/test-cases/audio/40-playback-lifecycle.md)
+
+## Transport Position
+
+[playbackTimeStore.ts](../../../src/utils/playbackTimeStore.ts)는 클럭이 돌 때만 Worker의 틱을 받는다. 멈춰 있을 때의 위치는 `setPlaybackTime`으로 메인 스레드만 정한다. Worker의 응답은 비동기라, 늦게 도착한 값을 받으면 저장소가 화면 상태와 어긋나고 다음 Play가 그 차이를 사용자 시킹으로 판단해 시작을 취소하기 때문이다.
+
+[TransportControls.tsx](../../../src/components/Toolbar/TransportControls.tsx)는 일시정지할 때 저장소, 화면 상태, Worker(`pause { time }`)에 같은 위치를 쓴다. 정지(로컬, 협업 상대, 파티타임)는 저장소에 0을 바로 쓴다.
+
+재생 준비 중의 시킹은 `PlaybackController`의 시작 요청을 취소하고 새 앵커를 돌려준다. 그래서 시작과 시킹은 같은 `runClockFrom`으로 앵커의 시작 지연을 적용해 클럭을 돌린다.
+
+- Input: 3초 지점에서 일시정지했고 Worker의 응답이 3.05초로 늦게 도착하는 상태
+- Steps: 일시정지 effect가 3초를 저장소와 화면 상태에 쓴다. 늦은 응답은 무시한다. Play를 누른다.
+- Result: 시킹 없이 3초에서 재생을 시작한다.
+
+[Worker Clock](../playback/30-worker-playback-clock.md)

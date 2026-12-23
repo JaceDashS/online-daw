@@ -85,13 +85,13 @@ graph TB
 | 명령 | 동작 |
 |---|---|
 | `start { time, delayMs }` | `time`에서 시작. `delayMs` 동안은 시간이 진행하지 않음 |
-| `pause` | 현재 시간을 보존하고 틱 중지 |
+| `pause { time }` | 틱 중지, 시간을 메인 스레드가 일시정지한 `time`으로 설정 |
 | `stop { time? }` | 틱 중지, 시간을 `time`(기본 0)으로 설정 |
 | `seek { time, delayMs }` | 시간 이동. 재생 중이면 `delayMs` 후 진행 재개 |
 | `setInterval { intervalMs }` | 틱 간격 변경(최소 1ms). 재생 중이면 타이머 재시작 |
 
 ### 오디오와의 시작 동기화
-재생 시작과 seek 시 `TransportControls`는 오디오 앵커의 시작 지연(`getAnchorStartDelaySeconds`, 기본 lead 75ms)을 `delayMs`로 전달합니다. 이로써 UI 재생헤드가 첫 음보다 먼저 진행하지 않습니다.
+재생 시작과 seek 시 `TransportControls`는 오디오 앵커의 시작 지연(`getAnchorStartDelaySeconds`, 기본 lead 75ms)을 `delayMs`로 전달합니다. 이로써 UI 재생헤드가 첫 음보다 먼저 진행하지 않습니다. 재생 중의 seek도 `start` 명령으로 클럭을 다시 맞춥니다. 재생 준비 중에 seek하면 클럭이 아직 서 있기 때문입니다. 클럭이 멈춰 있는 동안 도착한 틱은 `playbackTimeStore`가 무시합니다([Transport Position](../audio/40-playback-lifecycle.md#transport-position)).
 
 ---
 

@@ -123,7 +123,7 @@ flowchart TD
 워커가 설정된 간격으로 재생 시간 틱을 생성하여 `playbackTimeStore`에 전달합니다.
 
 ### 2. rAF로 묶어서 업데이트
-`playbackTimeStore`는 여러 틱을 rAF 프레임으로 묶어서 구독자에게 전달합니다.
+`playbackTimeStore`는 여러 틱을 rAF 프레임으로 묶어서 구독자에게 전달합니다. 클럭이 멈춰 있을 때 도착한 틱은 버립니다.
 이를 통해 불필요한 업데이트를 줄이고 브라우저 렌더링 주기에 맞춥니다.
 
 ### 3. DOM 직접 조작

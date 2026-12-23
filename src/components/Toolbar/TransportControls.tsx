@@ -2,9 +2,9 @@
 import styles from './TransportControls.module.css';
 import { handleTransportKey } from './transportKey';
 import { useUIState } from '../../store/uiStore';
-import { pausePlaybackClock, seekPlaybackClock, setPlaybackClockInterval, startPlaybackClock, stopPlaybackClock } from '../../utils/playbackClock';
+import { pausePlaybackClock, setPlaybackClockInterval, startPlaybackClock, stopPlaybackClock } from '../../utils/playbackClock';
 import { AUDIO_BUFFER_CONSTANTS } from '../../constants/ui';
-import { getPlaybackTime, setPlaybackRunning, subscribePlaybackTime } from '../../utils/playbackTimeStore';
+import { getPlaybackTime, setPlaybackRunning, setPlaybackTime, subscribePlaybackTime } from '../../utils/playbackTimeStore';
 import { playbackController } from '../../core/audio/PlaybackController';
 import { selectProject } from '../../store/selectors';
 import type { CollaborationManager } from '../../core/sync/CollaborationManager';
@@ -12,7 +12,17 @@ import type { P2PMessage, TransportMessage } from '../../core/sync/types/p2p';
 import { subscribeCollaborationManager } from '../../core/sync/collaborationSession';
 import { isPartyTimeEnabled, subscribePartyTime } from '../../utils/partyTime';
 import { generateUUID } from '../../core/sync/utils/uuid';
-import { getAnchorStartDelaySeconds } from '../../core/audio/playbackTimeline';
+import { getAnchorStartDelaySeconds, type PlaybackAnchor } from '../../core/audio/playbackTimeline';
+
+/**
+ * 오디오 기준점에 맞춰 화면 클럭을 돌린다. 재생 준비 중의 시킹은 처음의 시작 요청을 취소하므로,
+ * 시킹 뒤에도 클럭이 서 있으면 여기서 시작한다.
+ */
+function runClockFrom(time: number, anchor: PlaybackAnchor): void {
+  const delaySeconds = getAnchorStartDelaySeconds(anchor, playbackController.getEngine().getCurrentTime());
+  startPlaybackClock(time, delaySeconds);
+  setPlaybackRunning(true);
+}
 
 /** Playback transport. Space toggles playback except in text-entry controls. */
 const TransportControls: React.FC = () => {
@@ -54,6 +64,7 @@ const TransportControls: React.FC = () => {
       if (isActive && isPlaying) {
         setIsPlaying(false);
         setPlaybackRunning(false);
+        setPlaybackTime(0);
         stopPlaybackClock(0);
         playbackController.stop();
         ui.setCurrentPlaybackTime(0);
@@ -225,6 +236,7 @@ const TransportControls: React.FC = () => {
       case 'stop':
         setIsPlaying(false);
         setPlaybackRunning(false);
+        setPlaybackTime(0);
         stopPlaybackClock(0);
         playbackController.stop();
         ui.setCurrentPlaybackTime(0);
@@ -241,11 +253,7 @@ const TransportControls: React.FC = () => {
           const project = selectProject();
           void playbackController.seek(effectiveTime, project).then((anchor) => {
             if (!anchor || !isPlayingRef.current) return;
-            const delaySeconds = getAnchorStartDelaySeconds(
-              anchor,
-              playbackController.getEngine().getCurrentTime()
-            );
-            seekPlaybackClock(effectiveTime, delaySeconds);
+            runClockFrom(effectiveTime, anchor);
           }).catch((error) => {
             console.error('[TransportControls] Failed to apply remote seek', error);
           });
@@ -302,12 +310,7 @@ const TransportControls: React.FC = () => {
           return;
         }
 
-        const delaySeconds = getAnchorStartDelaySeconds(
-          anchor,
-          playbackController.getEngine().getCurrentTime()
-        );
-        startPlaybackClock(playbackStartTime, delaySeconds);
-        setPlaybackRunning(true);
+        runClockFrom(playbackStartTime, anchor);
       }).catch((error) => {
         console.error('[TransportControls] Failed to start playback', error);
         if (!cancelled && isPlayingRef.current) {
@@ -320,7 +323,9 @@ const TransportControls: React.FC = () => {
       const useRemoteTime = skipLocalPauseRef.current;
       const currentPlaybackTime = useRemoteTime ? currentTimeRef.current : getPlaybackTime();
       setPlaybackRunning(false);
-      pausePlaybackClock();
+      // 저장소, Worker, 화면 상태가 같은 위치에 멈추게 한다.
+      setPlaybackTime(currentPlaybackTime);
+      pausePlaybackClock(currentPlaybackTime);
       playbackController.pause();
       // 최신 재생 시간을 UI 상태에 반영합니다.
       setCurrentPlaybackTime(currentPlaybackTime);
@@ -355,6 +360,8 @@ const TransportControls: React.FC = () => {
     sendTransport('stop', 0);
     setIsPlaying(false);
     setPlaybackRunning(false);
+    // Worker의 0 보고는 비동기라, 곧 실행되는 일시정지 effect가 이전 위치를 읽지 않도록 먼저 반영한다.
+    setPlaybackTime(0);
     currentTimeRef.current = 0;
     lastWorkerTimeRef.current = 0;
 
@@ -376,11 +383,7 @@ const TransportControls: React.FC = () => {
       const seekTime = ui.currentPlaybackTime;
       void playbackController.seek(seekTime, project).then((anchor) => {
         if (!anchor || !isPlayingRef.current) return;
-        const delaySeconds = getAnchorStartDelaySeconds(
-          anchor,
-          playbackController.getEngine().getCurrentTime()
-        );
-        seekPlaybackClock(seekTime, delaySeconds);
+        runClockFrom(seekTime, anchor);
       }).catch((error) => {
         console.error('[TransportControls] Failed to seek playback', error);
       });

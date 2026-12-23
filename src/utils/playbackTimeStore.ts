@@ -190,9 +190,6 @@ function updateSource(time: number, isSeek = false): void {
       sourceTime = time;
       sourcePerf = nowPerf;
     }
-    if (!isRunning) {
-      displayTime = sourceTime;
-    }
     return;
   }
 
@@ -217,13 +214,12 @@ function updateSource(time: number, isSeek = false): void {
 function ensureSubscribed(): void {
   if (isSubscribed) return;
   subscribePlaybackClock((time) => {
+    // 멈춰 있을 때의 위치는 setPlaybackTime만 정한다. 늦게 도착한 Worker 보고를 받으면
+    // 화면 상태와 어긋나, 다음 Play가 그 차이를 사용자 시킹으로 판단한다.
+    if (!isRunning) return;
     updateSource(time);
     if (listeners.size === 0) return;
-    if (isRunning) {
-      scheduleFrame();
-    } else {
-      notify(displayTime);
-    }
+    scheduleFrame();
   });
   isSubscribed = true;
 }

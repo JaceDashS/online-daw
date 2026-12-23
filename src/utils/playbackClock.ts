@@ -3,7 +3,7 @@
  */
 type PlaybackCommand =
   | { type: 'start'; time: number; delayMs?: number }
-  | { type: 'pause' }
+  | { type: 'pause'; time: number }
   | { type: 'stop'; time?: number }
   | { type: 'seek'; time: number; delayMs?: number }
   | { type: 'setInterval'; intervalMs: number };
@@ -105,9 +105,11 @@ export function startPlaybackClock(time: number, delaySeconds = 0): void {
 
 /**
  * 재생 클럭을 일시 정지합니다
+ *
+ * @param time - 일시정지한 재생 위치 (초). Worker도 이 위치에 멈춥니다
  */
-export function pausePlaybackClock(): void {
-  postCommand({ type: 'pause' });
+export function pausePlaybackClock(time: number): void {
+  postCommand({ type: 'pause', time });
 }
 
 /**

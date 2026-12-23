@@ -1,6 +1,6 @@
 type PlaybackCommand =
   | { type: 'start'; time: number; delayMs?: number }
-  | { type: 'pause' }
+  | { type: 'pause'; time: number }
   | { type: 'stop'; time?: number }
   | { type: 'seek'; time: number; delayMs?: number }
   | { type: 'setInterval'; intervalMs: number };
@@ -28,9 +28,7 @@ self.onmessage = (event: MessageEvent<PlaybackCommand>) => {
       postTick();
       break;
     case 'pause':
-      if (isPlaying) {
-        baseTime = getCurrentTime();
-      }
+      baseTime = Number.isFinite(message.time) ? message.time : getCurrentTime();
       isPlaying = false;
       stopTimer();
       postTick();
