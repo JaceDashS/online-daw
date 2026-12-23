@@ -263,7 +263,7 @@ export const useMidiEditorKeyboardShortcuts = ({
       }
 
       // 4번 키: mergeByKey4 모드 토글
-      if (e.key === '4' || e.key === 'Digit4') {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '4' || e.key === 'Digit4')) {
         e.preventDefault();
         e.stopPropagation();
         ui.toggleMerge();
@@ -271,7 +271,7 @@ export const useMidiEditorKeyboardShortcuts = ({
       }
 
       // 1번 키: splitByKey3 및 mergeByKey4 모드 비활성화
-      if (e.key === '1' || e.key === 'Digit1') {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '1' || e.key === 'Digit1')) {
         e.preventDefault();
         e.stopPropagation();
         if (isSplitByKey3Mode(ui.cursorMode)) {
@@ -488,7 +488,7 @@ export const useMidiEditorKeyboardShortcuts = ({
       }
 
       // V key: activate velocity color mode while held.
-      if (e.key === 'v' || e.key === 'V') {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'v' || e.key === 'V')) {
         if (e.repeat) return;
         
         if (selectedNotes.size > 0 && setIsRedThemeActive) {

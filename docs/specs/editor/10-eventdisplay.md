@@ -27,3 +27,13 @@
 - Result — 두 시작 위치는 0틱과 840틱이다.
 
 [Design](../../design/editor/10-eventdisplay.md#group-drag) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#group-drag)
+
+## Modifier Chords
+
+한 글자 단축키(Q, N, F, M, S, 1, 3, 4, V)는 Ctrl, Meta, Alt가 눌리지 않았을 때만 동작한다. 조합키는 저장, 찾기 같은 브라우저와 앱의 다른 단축키에 남긴다.
+
+- Input: 트랙이 선택된 상태
+- Steps: Ctrl+S를 눌러 저장한다.
+- Result: 저장 창만 열리고 트랙의 솔로 상태는 바뀌지 않는다.
+
+[Test cases](../../testing/test-cases/editor/10-eventdisplay.md#modifier-chords)

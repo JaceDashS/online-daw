@@ -31,7 +31,7 @@ export const useCursorModeKeyboard = (options: CursorModeKeyboardOptions = {}) =
   } = options;
 
   const handleKey3 = useCallback((e: KeyboardEvent) => {
-    if (e.key === '3' || e.key === 'Digit3') {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '3' || e.key === 'Digit3')) {
       if (stopPropagation) {
         e.preventDefault();
         e.stopPropagation();
@@ -49,7 +49,7 @@ export const useCursorModeKeyboard = (options: CursorModeKeyboardOptions = {}) =
   }, [ui, onSplitModeDeactivate, stopPropagation]);
 
   const handleKey4 = useCallback((e: KeyboardEvent) => {
-    if (e.key === '4' || e.key === 'Digit4') {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '4' || e.key === 'Digit4')) {
       if (stopPropagation) {
         e.preventDefault();
         e.stopPropagation();
@@ -77,7 +77,7 @@ export const useCursorModeKeyboard = (options: CursorModeKeyboardOptions = {}) =
   }, [ui, onSplitModeDeactivate, stopPropagation]);
 
   const handleKey1 = useCallback((e: KeyboardEvent) => {
-    if (e.key === '1' || e.key === 'Digit1') {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '1' || e.key === 'Digit1')) {
       if (isSplitByKey3Mode(ui.cursorMode)) {
         ui.setCursorMode(null);
         onSplitModeDeactivate?.();

@@ -49,29 +49,32 @@ export const useKeyboardShortcuts = (): void => {
         return;
       }
 
+      // 조합키가 눌린 글자는 브라우저나 다른 단축키(Ctrl+S, Ctrl+F 등)의 몫이다.
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+
       // 'q' 키로 퀀타이즈 토글
-      if (e.key === 'q' || e.key === 'Q') {
+      if (plain && (e.key === 'q' || e.key === 'Q')) {
         e.preventDefault();
         ui.toggleQuantize();
         return;
       }
       
       // 'n' 키로 메트로놈 토글
-      if (e.key === 'n' || e.key === 'N') {
+      if (plain && (e.key === 'n' || e.key === 'N')) {
         e.preventDefault();
         ui.toggleMetronome();
         return;
       }
       
       // 'f' 키로 오토스크롤 토글
-      if (e.key === 'f' || e.key === 'F') {
+      if (plain && (e.key === 'f' || e.key === 'F')) {
         e.preventDefault();
         ui.toggleAutoScroll();
         return;
       }
       
       // 'm' 키로 현재 포커스된 트랙의 뮤트 토글
-      if (e.key === 'm' || e.key === 'M') {
+      if (plain && (e.key === 'm' || e.key === 'M')) {
         if (ui.selectedTrackId && ui.selectedTrackId !== 'master') {
           e.preventDefault();
           const currentTracks = getProject().tracks;
@@ -114,7 +117,7 @@ export const useKeyboardShortcuts = (): void => {
       }
       
       // 's' 키로 현재 포커스된 트랙의 솔로 토글
-      if (e.key === 's' || e.key === 'S') {
+      if (plain && (e.key === 's' || e.key === 'S')) {
         if (ui.selectedTrackId && ui.selectedTrackId !== 'master') {
           e.preventDefault();
           const currentTracks = getProject().tracks;

@@ -49,3 +49,9 @@ flowchart LR
 ```
 
 [Test cases](../../testing/test-cases/editor/10-eventdisplay.md#shared-part-changes)
+
+## Modifier Chords
+
+[useKeyboardShortcuts.ts](../../../src/hooks/useKeyboardShortcuts.ts), [useCursorModeKeyboard.ts](../../../src/hooks/useCursorModeKeyboard.ts), [useMidiEditorKeyboardShortcuts.ts](../../../src/hooks/useMidiEditorKeyboardShortcuts.ts)의 한 글자 분기는 `ctrlKey`, `metaKey`, `altKey`가 모두 거짓일 때만 실행한다.
+
+[Specification](../../specs/editor/10-eventdisplay.md#modifier-chords) · [Test cases](../../testing/test-cases/editor/10-eventdisplay.md#modifier-chords)

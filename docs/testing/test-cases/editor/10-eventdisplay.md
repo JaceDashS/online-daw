@@ -274,3 +274,12 @@
 - Test — [History tests](../../../../scripts/history-tests/index.ts) — deleting several clips reports every removal, and undo and redo report them too · a part update that replaces notes reports the new notes
 
 [Design](../../../design/editor/10-eventdisplay.md#shared-part-changes)
+
+## Modifier Chords
+
+- Input — 선택한 트랙과 파트
+- Steps — Ctrl+S, Ctrl+Q, Ctrl+M, Alt+S를 누른 뒤 S를 누른다.
+- Result — 조합키는 솔로, 뮤트, 퀀타이즈를 바꾸지 않고 S만 솔로를 켠다.
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — modifier chords do not trigger the plain letter shortcuts · undo and redo in the editor accept uppercase key values
+
+[Specification](../../../specs/editor/10-eventdisplay.md#modifier-chords) · [Design](../../../design/editor/10-eventdisplay.md#modifier-chords)
