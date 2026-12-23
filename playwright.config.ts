@@ -15,7 +15,7 @@ export default defineConfig({
     serviceWorkers: 'block',
   },
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 4174 --strictPort',
+    command: `npm run dev -- --host 127.0.0.1 --port ${new URL(appOrigin).port} --strictPort`,
     url: appOrigin,
     reuseExistingServer: false,
     timeout: 120_000,
