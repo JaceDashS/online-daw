@@ -1,0 +1,249 @@
+/*
+ * テーマの色トークン
+ *
+ * テーマによって変わる色はすべてここで定義し、コンポーネントは var(--token) で参照する。
+ * 仕様: docs/specs/app/60-color-theme.md
+ */
+
+/* Dark theme (default) */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  color: var(--text-primary);
+  background-color: var(--bg-primary);
+
+  /* 背景 */
+  --bg-primary: #2b2b2b;
+  --bg-secondary: #1e1e1e;
+  --bg-tertiary: #252525;
+  --bg-quaternary: #2a2a2a;
+  --bg-hover: #333333;
+  --bg-focused: #353535;
+
+  /* テキスト */
+  --text-primary: rgba(255, 255, 255, 0.87);
+  --text-secondary: #e0e0e0;
+  --text-tertiary: #b0b0b0;
+  --text-quaternary: #a0a0a0;
+  --text-control: #aaaaaa;
+  --text-control-hover: #cccccc;
+  --text-control-active: #ffffff;
+  --text-control-muted: #888888;
+  --text-label-dim: #909090;
+  --text-empty: #666666;
+
+  /* 枠線 */
+  --border-color: #3a3a3a;
+  --border-hover: #5a5a5a;
+  --border-off: #666666;
+
+  /* コントロール */
+  --control-bg: #3a3a3a;
+  --control-bg-hover: #4a4a4a;
+  --control-bg-active: #2a2a2a;
+  --control-border-hover: #6a6a6a;
+  --control-text-hover: #d0d0d0;
+  --handle-bg: #3a3a3a;
+  --handle-bg-hover: #4a4a4a;
+  --handle-bg-active: #5a5a5a;
+  --resize-handle-hover: #5a5a5a;
+  --hover-tint: rgba(255, 255, 255, 0.1);
+
+  /* スライダー・ノブ */
+  --slider-track: #4a4a4a;
+  --zoom-track: #252525;
+  --slider-thumb: #8a8a8a;
+  --slider-thumb-border: #aaaaaa;
+  --slider-thumb-hover: #aaaaaa;
+  --slider-thumb-border-hover: #cccccc;
+  --knob-bg-start: #3a3a3a;
+  --knob-bg-end: #2a2a2a;
+  --knob-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.3);
+
+  /* アクセント */
+  --accent-green: #7aaa7a;
+  --accent-green-hover: #8bbb8b;
+  --accent-green-bright: #8ccc8c;
+  --accent-green-glow: #9eee9e;
+  --accent-file: #7a9aaa;
+  --accent-file-hover: #8bacbb;
+  --accent-import: #9a7aaa;
+  --accent-import-hover: #ab8bbb;
+  --accent-blue-text: #4a90e2;
+  --accent-blue-text-hover: #5aa0f2;
+  --accent-action: #4a9eff;
+  --accent-action-hover: #5aaeff;
+  --split-text: #ff4444;
+  --split-text-hover: #ff6666;
+
+  /* 状態 */
+  --color-warning: #ff9800;
+  --danger: #ff4d4d;
+  --danger-muted: #aa5a5a;
+  --danger-muted-hover: #cc7a7a;
+  --mute-active-bg: #aa8a5a;
+  --mute-active-border: #ccaa7a;
+  --status-success: #4caf50;
+  --status-info: #2196f3;
+  --status-warning: #ff9800;
+  --connection-good: #4ade80;
+  --connection-fair: #fbbf24;
+  --connection-poor: #ef4444;
+  --connection-unknown: #9ca3af;
+
+  /* タイムライン */
+  --ruler-line: #5a5a5a;
+  --ruler-line-strong: #7a7a7a;
+  --ruler-line-beat: #4a4a4a;
+  --playhead: #888888;
+  --range-overlay: rgba(0, 0, 0, 0.3);
+  --scrollbar-thumb: #5a5a5a;
+  --scrollbar-thumb-hover: #6a6a6a;
+
+  /* MIDI ノートの枠の明度（塗りの色は両テーマ共通） */
+  --note-border-lightness: 75%;
+  --note-border-lightness-black: 55%;
+  --note-selected-border-lightness: 60%;
+  --note-selected-border-lightness-black: 42%;
+
+  /* レベルメーター */
+  --meter-off: #333333;
+  --meter-safe: #44ff44;
+  --meter-caution: #ffff44;
+  --meter-warn: #ffaa44;
+  --meter-hot: #ff8844;
+  --meter-clip: #ff4444;
+
+  /* 読み込みカードと影 */
+  --loading-card-bg: rgba(20, 20, 20, 0.92);
+  --loading-card-border: rgba(255, 255, 255, 0.08);
+  --loading-card-text: #f4f4f4;
+  --loading-spinner-track: rgba(255, 255, 255, 0.2);
+  --loading-spinner-head: #ffffff;
+  --toast-shadow-color: rgba(0, 0, 0, 0.45);
+
+  /* 暗い背景幕の上の表示（両テーマ共通） */
+  --overlay-text: #e0e0e0;
+  --overlay-spinner: rgba(255, 255, 255, 0.87);
+}
+
+/* Light theme */
+[data-theme="light"] {
+  color-scheme: light;
+  color: var(--text-primary);
+  background-color: var(--bg-primary);
+
+  /* 背景 */
+  --bg-primary: #ffffff;
+  --bg-secondary: #f5f5f5;
+  --bg-tertiary: #e8e8e8;
+  --bg-quaternary: #f0f0f0;
+  --bg-hover: #e0e0e0;
+  --bg-focused: #d8d8d8;
+
+  /* テキスト */
+  --text-primary: rgba(0, 0, 0, 0.87);
+  --text-secondary: #1a1a1a;
+  --text-tertiary: #555555;
+  --text-quaternary: #595959;
+  --text-control: #555555;
+  --text-control-hover: #333333;
+  --text-control-active: #000000;
+  --text-control-muted: #5f5f5f;
+  --text-label-dim: #5f5f5f;
+  --text-empty: #5f5f5f;
+
+  /* 枠線 */
+  --border-color: #d0d0d0;
+  --border-hover: #b0b0b0;
+  --border-off: #909090;
+
+  /* コントロール */
+  --control-bg: #ffffff;
+  --control-bg-hover: #e8e8e8;
+  --control-bg-active: #d8d8d8;
+  --control-border-hover: #909090;
+  --control-text-hover: #1a1a1a;
+  --handle-bg: #d8d8d8;
+  --handle-bg-hover: #c8c8c8;
+  --handle-bg-active: #b8b8b8;
+  --resize-handle-hover: #b0b0b0;
+  --hover-tint: rgba(0, 0, 0, 0.06);
+
+  /* スライダー・ノブ */
+  --slider-track: #a0a0a0;
+  --zoom-track: #a0a0a0;
+  --slider-thumb: #6e6e6e;
+  --slider-thumb-border: #555555;
+  --slider-thumb-hover: #555555;
+  --slider-thumb-border-hover: #333333;
+  --knob-bg-start: #ffffff;
+  --knob-bg-end: #e4e4e4;
+  --knob-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.2);
+
+  /* アクセント */
+  --accent-green: #2c692c;
+  --accent-green-hover: #1f521f;
+  --accent-green-bright: #1f521f;
+  --accent-green-glow: #163d16;
+  --accent-file: #3d6373;
+  --accent-file-hover: #2c4a57;
+  --accent-import: #7a5490;
+  --accent-import-hover: #6a4580;
+  --accent-blue-text: #1a5fb4;
+  --accent-blue-text-hover: #124a8e;
+  --accent-action: #1a6fd0;
+  --accent-action-hover: #155cad;
+  --split-text: #b71c1c;
+  --split-text-hover: #8a1515;
+
+  /* 状態 */
+  --color-warning: #8f4a00;
+  --danger: #b71c1c;
+  --danger-muted: #b71c1c;
+  --danger-muted-hover: #8a1515;
+  --mute-active-bg: #8a6a3a;
+  --mute-active-border: #aa8a5a;
+  --status-success: #2a6e2e;
+  --status-info: #1259a8;
+  --status-warning: #8f4a00;
+  --connection-good: #15803d;
+  --connection-fair: #8f4a00;
+  --connection-poor: #b91c1c;
+  --connection-unknown: #5f5f5f;
+
+  /* タイムライン */
+  --ruler-line: #9a9a9a;
+  --ruler-line-strong: #6a6a6a;
+  --ruler-line-beat: #b8b8b8;
+  --playhead: #555555;
+  --range-overlay: rgba(74, 158, 255, 0.14);
+  --scrollbar-thumb: #a8a8a8;
+  --scrollbar-thumb-hover: #888888;
+
+  /* MIDI ノートの枠の明度（塗りの色は両テーマ共通） */
+  --note-border-lightness: 45%;
+  --note-border-lightness-black: 32%;
+  --note-selected-border-lightness: 35%;
+  --note-selected-border-lightness-black: 24%;
+
+  /* レベルメーター */
+  --meter-off: #cfcfcf;
+  --meter-safe: #2fae3a;
+  --meter-caution: #d9b800;
+  --meter-warn: #ef8a17;
+  --meter-hot: #e8622a;
+  --meter-clip: #d93030;
+
+  /* 読み込みカードと影 */
+  --loading-card-bg: rgba(255, 255, 255, 0.96);
+  --loading-card-border: rgba(0, 0, 0, 0.12);
+  --loading-card-text: #1a1a1a;
+  --loading-spinner-track: rgba(0, 0, 0, 0.15);
+  --loading-spinner-head: #1a1a1a;
+  --toast-shadow-color: rgba(0, 0, 0, 0.18);
+
+  /* 暗い背景幕の上の表示（両テーマ共通） */
+  --overlay-text: #f5f5f5;
+  --overlay-spinner: rgba(255, 255, 255, 0.87);
+}

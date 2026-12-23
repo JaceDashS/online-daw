@@ -20,14 +20,14 @@
 
 .label {
   font-size: 12px;
-  color: #aaaaaa;
+  color: var(--text-control);
   font-weight: 500;
   white-space: nowrap;
 }
 
 .separator {
   font-size: 12px;
-  color: #888888;
+  color: var(--text-control-muted);
   font-weight: 500;
 }
 
@@ -46,7 +46,7 @@
   height: auto;
   border: none;
   background-color: transparent;
-  color: #aaaaaa;
+  color: var(--text-control);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -58,13 +58,13 @@
 .playButton:hover,
 .pauseButton:hover,
 .stopButton:hover {
-  color: #cccccc;
+  color: var(--text-control-hover);
 }
 
 .playButton:active,
 .pauseButton:active,
 .stopButton:active {
-  color: #ffffff;
+  color: var(--text-control-active);
 }
 
 .recordButton:disabled {
@@ -74,7 +74,7 @@
 
 .timeDisplay {
   font-size: 12px;
-  color: #aaaaaa;
+  color: var(--text-control);
   font-family: 'Courier New', monospace;
   min-width: 70px;
   text-align: left;

@@ -40,7 +40,7 @@
 .measureLine {
   width: 1px;
   height: 50%;
-  background-color: #5a5a5a;
+  background-color: var(--ruler-line);
   position: absolute;
   top: 0;
   left: 0;
@@ -49,7 +49,7 @@
 .measureMarker.strongMeasure .measureLine {
   width: 2px;
   height: 70%;
-  background-color: #7a7a7a;
+  background-color: var(--ruler-line-strong);
 }
 
 .measureLabel {
@@ -57,7 +57,7 @@
   top: 2px;
   left: 4px;
   font-size: 11px;
-  color: #aaaaaa;
+  color: var(--text-control);
   font-weight: 500;
   user-select: none;
   pointer-events: none;
@@ -66,7 +66,7 @@
 
 .measureMarker.strongMeasure .measureLabel {
   font-weight: 600;
-  color: #cccccc;
+  color: var(--text-control-hover);
 }
 
 .beatMarker {
@@ -83,7 +83,7 @@
 .beatLine {
   width: 1px;
   height: 30%;
-  background-color: #4a4a4a;
+  background-color: var(--ruler-line-beat);
   position: absolute;
   top: 0;
   left: 0;
@@ -91,7 +91,7 @@
 
 .beatMarker.mediumBeat .beatLine {
   height: 40%;
-  background-color: #5a5a5a;
+  background-color: var(--ruler-line);
 }
 
 .secondMarker {
@@ -107,7 +107,7 @@
 .secondLine {
   width: 1px;
   height: 50%;
-  background-color: #7a7a7a;
+  background-color: var(--ruler-line-strong);
   position: absolute;
   top: 50%;
   left: 0;
@@ -118,7 +118,7 @@
   top: 18px;
   left: 4px;
   font-size: 10px;
-  color: #cccccc;
+  color: var(--text-control-hover);
   font-weight: 400;
   user-select: none;
   pointer-events: none;
@@ -130,7 +130,7 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  background-color: #888888;
+  background-color: var(--playhead);
   pointer-events: auto;
   z-index: 10;
   transition: background-color 0.2s ease;
@@ -159,7 +159,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background-color: rgba(0, 0, 0, 0.3);
+  background-color: var(--range-overlay);
   pointer-events: none;
   z-index: 5;
 }

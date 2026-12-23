@@ -33,14 +33,14 @@
 
 .toggleButton.active {
   background-color: var(--bg-focused);
-  border-color: #7aaa7a;
-  color: #7aaa7a;
+  border-color: var(--accent-green);
+  color: var(--accent-green);
 }
 
 .toggleButton.active:hover {
   background-color: rgba(122, 170, 122, 0.1);
-  border-color: #8bbb8b;
-  color: #8bbb8b;
+  border-color: var(--accent-green-hover);
+  color: var(--accent-green-hover);
 }
 
 .toggleButton svg {

@@ -94,3 +94,9 @@ An ordered batch of checked note-array splices representing one compound edit or
 ## Sync frame
 
 One ordered transport message carrying a byte slice of a logical collaboration message. Receivers dispatch the logical message after complete reassembly.
+
+## Color token
+
+- Definition: A named CSS custom property with a dark value and a light value. Components refer to it instead of a raw color.
+- Code: `src/styles/theme.css`.
+- Related documentation: [Color Theme](design/app/60-color-theme.md).

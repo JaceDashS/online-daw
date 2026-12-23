@@ -23,7 +23,7 @@
 
 .label {
   font-size: 12px;
-  color: #aaaaaa;
+  color: var(--text-control);
   font-weight: 500;
   white-space: nowrap;
   line-height: 1;
@@ -31,7 +31,7 @@
 
 .separator {
   font-size: 12px;
-  color: #888888;
+  color: var(--text-control-muted);
   font-weight: 500;
   line-height: 1;
 }
@@ -60,7 +60,7 @@
   height: auto;
   background-color: transparent;
   border: none;
-  color: #aaaaaa;
+  color: var(--text-control);
   font-size: 12px;
   font-weight: 500;
   text-align: left;
@@ -78,15 +78,15 @@
 
 .input:focus {
   cursor: text;
-  color: #ffffff;
+  color: var(--text-control-active);
 }
 
 .inputWrapper:hover .input:not(:focus) {
-  color: #cccccc;
+  color: var(--text-control-hover);
 }
 
 .inputWrapper.dragging .input {
-  color: #ffffff;
+  color: var(--text-control-active);
 }
 
 /* 숫자 입력 필드의 스피너 숨기기 */

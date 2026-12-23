@@ -11,3 +11,5 @@ The suite replaces health, session, room REST and signaling responses. Both peer
 Editor, track and mixer checks use data attributes and accessible controls so changes to CSS class names leave the locators usable.
 
 [Browser workflow test cases](test-cases/browser/10-sequencer-workflows.md)
+
+`e2e/light-theme.spec.ts` checks text and icon contrast on the light theme screens and that the chosen theme survives a reload. [Color theme test cases](test-cases/app/60-color-theme.md)

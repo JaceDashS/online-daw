@@ -13,6 +13,7 @@ import { canOpenPartEditor, createPartDragResetState, getPartClickSelectionMode 
 import { calculateMarqueeSelectedPartIds, calculatePartDropPosition, calculatePartResizePreview, calculateSelectionRectangle, calculateSplitPreviewX, rebasePartNotesToStartTick } from '../../src/components/EventDisplay/EventDisplayCalculations';
 import { countActiveBars, TOTAL_BARS } from '../../src/components/Mixer/levelMeterBars';
 import { getHoveredPartId, setHoveredPartId, subscribeHoveredPartId } from '../../src/store/partHoverStore';
+import { findComponentColorViolations, findRawColors } from './color-token-tests';
 import { clearTimingCache, getCachedTicksToSeconds, getCacheStats, MAX_CACHE_ENTRIES } from '../../src/domain/timing/timingCache';
 import type { MidiNote, MidiPart, Project } from '../../src/types/project';
 
@@ -1245,6 +1246,11 @@ test('Glassy Snow applies independent sustain to every measure of both MIDI trac
 
     assert.deepEqual(sustainEvents, expected);
   }
+});
+
+test('component CSS modules use color tokens instead of raw colors', () => {
+  assert.deepEqual(findComponentColorViolations(), []);
+  assert.equal(findRawColors('components/Example.module.css', '.label { color: #aaaaaa; }').length, 1);
 });
 
 console.log('\n' + '='.repeat(60));

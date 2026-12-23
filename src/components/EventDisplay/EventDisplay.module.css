@@ -29,7 +29,7 @@
 
 .eventTrack.eventTrackFocused {
   background-color: var(--bg-focused);
-  border-left: 1px solid #7aaa7a;
+  border-left: 1px solid var(--accent-green);
 }
 
 .measureDivider {
@@ -37,7 +37,7 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  background-color: #3a3a3a;
+  background-color: var(--border-color);
   pointer-events: none;
   z-index: 1;
 }
@@ -134,7 +134,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background-color: rgba(0, 0, 0, 0.3);
+  background-color: var(--range-overlay);
   pointer-events: none;
   z-index: 5;
 }
@@ -167,13 +167,13 @@
   width: 28px;
   height: 28px;
   border: 3px solid var(--border-color);
-  border-top-color: var(--text-primary);
+  border-top-color: var(--overlay-spinner);
   border-radius: 50%;
   animation: midiEditorLoadingSpin 0.8s linear infinite;
 }
 
 .midiEditorLoadingText {
-  color: var(--text-secondary);
+  color: var(--overlay-text);
   font-size: 13px;
 }
 

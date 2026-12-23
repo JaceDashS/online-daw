@@ -17,7 +17,7 @@
 .header {
   font-size: 11px;
   letter-spacing: 1px;
-  color: #aaaaaa;
+  color: var(--text-control);
   font-weight: 600;
   user-select: none;
 }
@@ -42,7 +42,7 @@
 
 .label {
   font-size: 11px;
-  color: #aaaaaa;
+  color: var(--text-control);
   font-weight: 500;
   min-width: 48px;
 }
@@ -67,12 +67,12 @@
 
 .input:focus {
   color: var(--text-primary);
-  border-color: #7aaa7a;
+  border-color: var(--accent-green);
 }
 
 .unit {
   font-size: 11px;
-  color: #888888;
+  color: var(--text-control-muted);
 }
 
 .select {
@@ -90,7 +90,7 @@
 
 .select:focus {
   color: var(--text-primary);
-  border-color: #7aaa7a;
+  border-color: var(--accent-green);
 }
 
 .checkboxLabel {
@@ -98,13 +98,13 @@
   align-items: center;
   gap: 6px;
   font-size: 11px;
-  color: #aaaaaa;
+  color: var(--text-control);
 }
 
 .checkbox {
   width: 14px;
   height: 14px;
-  accent-color: #7aaa7a;
+  accent-color: var(--accent-green);
   cursor: pointer;
 }
 
@@ -122,13 +122,13 @@
 }
 
 .toggleButtonOn {
-  border-color: #7aaa7a;
-  color: #7aaa7a;
+  border-color: var(--accent-green);
+  color: var(--accent-green);
 }
 
 .toggleButtonOff {
-  border-color: #666666;
-  color: #888888;
+  border-color: var(--border-off);
+  color: var(--text-control-muted);
 }
 
 .selectWide {

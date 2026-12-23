@@ -77,10 +77,10 @@ export function getVelocityBorderColor(velocity: number, isBlackKey: boolean): s
   if (isBlackKey) {
     // 흑건반 테두리: #3a7edc -> HSL(214, 66%, 55%)
     const adjustedSaturation = (66 * saturation) / 100;
-    return `hsl(214, ${adjustedSaturation}%, 55%)`;
+    return `hsl(214, ${adjustedSaturation}%, var(--note-border-lightness-black))`;
   } else {
     // 백건반 테두리: #6bb0ff -> HSL(214, 100%, 75%)
-    return `hsl(214, ${saturation}%, 75%)`;
+    return `hsl(214, ${saturation}%, var(--note-border-lightness))`;
   }
 }
 

@@ -65,7 +65,7 @@
   flex: 1;
   min-width: 100px;
   height: 4px;
-  background: var(--bg-tertiary);
+  background: var(--zoom-track);
   border-radius: 2px;
   outline: none;
   cursor: pointer;
@@ -178,7 +178,7 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  background-color: #888888;
+  background-color: var(--playhead);
   z-index: 10;
   pointer-events: none;
   will-change: transform;
@@ -341,7 +341,7 @@
 }
 
 .pianoKeyBlack .pianoKeyLabel {
-  color: var(--text-primary);
+  color: rgba(255, 255, 255, 0.87);
   font-weight: 600;
   left: 4px;
   right: auto;
@@ -614,7 +614,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background-color: rgba(0, 0, 0, 0.3);
+  background-color: var(--range-overlay);
   pointer-events: none;
   z-index: 1;
 }

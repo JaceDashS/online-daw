@@ -46,9 +46,9 @@
 .trackButton {
   width: 24px;
   height: 24px;
-  border: 1px solid #5a5a5a;
-  background-color: #3a3a3a;
-  color: #b0b0b0;
+  border: 1px solid var(--border-hover);
+  background-color: var(--control-bg);
+  color: var(--text-tertiary);
   font-size: 10px;
   font-weight: 600;
   cursor: pointer;
@@ -66,9 +66,9 @@
 }
 
 .trackButton:hover {
-  background-color: #4a4a4a;
-  border-color: #6a6a6a;
-  color: #d0d0d0;
+  background-color: var(--control-bg-hover);
+  border-color: var(--control-border-hover);
+  color: var(--control-text-hover);
 }
 
 .trackButton.solo.active {
@@ -78,8 +78,8 @@
 }
 
 .trackButton.mute.active {
-  background-color: #aa8a5a;
-  border-color: #ccaa7a;
+  background-color: var(--mute-active-bg);
+  border-color: var(--mute-active-border);
   color: #ffffff;
 }
 
@@ -88,7 +88,7 @@
   height: 16px;
   border: none;
   background-color: transparent;
-  color: #aa5a5a;
+  color: var(--danger-muted);
   font-size: 16px;
   cursor: pointer;
   padding: 0;
@@ -101,7 +101,7 @@
 }
 
 .trackDelete:hover {
-  color: #cc7a7a;
+  color: var(--danger-muted-hover);
 }
 
 .trackName {
@@ -121,16 +121,16 @@
 }
 
 .trackName:hover {
-  background-color: rgba(255, 255, 255, 0.1);
+  background-color: var(--hover-tint);
 }
 
 .trackNameInput {
   flex: 1;
-  color: #e0e0e0;
+  color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
-  background-color: #3a3a3a;
-  border: 1px solid #5a5a5a;
+  background-color: var(--control-bg);
+  border: 1px solid var(--border-hover);
   border-radius: 2px;
   padding: 2px 4px;
   outline: none;
@@ -138,8 +138,8 @@
 }
 
 .trackNameInput:focus {
-  border-color: #7aaa7a;
-  background-color: #4a4a4a;
+  border-color: var(--accent-green);
+  background-color: var(--control-bg-hover);
 }
 
 .trackControls {
@@ -158,7 +158,7 @@
 
 .trackControlLabel {
   width: 28px;
-  color: #a0a0a0;
+  color: var(--text-quaternary);
   font-size: 10px;
   text-align: left;
   flex-shrink: 0;
@@ -176,7 +176,7 @@
   flex: 1;
   height: 4px;
   border-radius: 2px;
-  background: #4a4a4a;
+  background: var(--slider-track);
   outline: none;
   -webkit-appearance: none;
   appearance: none;
@@ -186,7 +186,7 @@
 
 .sliderValue {
   min-width: 32px;
-  color: #b0b0b0;
+  color: var(--text-tertiary);
   font-size: 10px;
   text-align: right;
   font-family: 'Courier New', monospace;
@@ -196,10 +196,10 @@
 .instrumentSelect {
   flex: 1;
   height: 20px;
-  background-color: #3a3a3a;
-  border: 1px solid #5a5a5a;
+  background-color: var(--control-bg);
+  border: 1px solid var(--border-hover);
   border-radius: 2px;
-  color: #e0e0e0;
+  color: var(--text-secondary);
   font-size: 10px;
   padding: 0 4px;
   outline: none;
@@ -208,13 +208,13 @@
 }
 
 .instrumentSelect:hover {
-  border-color: #6a6a6a;
-  background-color: #4a4a4a;
+  border-color: var(--control-border-hover);
+  background-color: var(--control-bg-hover);
 }
 
 .instrumentSelect:focus {
-  border-color: #7aaa7a;
-  background-color: #4a4a4a;
+  border-color: var(--accent-green);
+  background-color: var(--control-bg-hover);
 }
 
 .trackSlider::-webkit-slider-thumb {
@@ -223,30 +223,30 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #8a8a8a;
+  background: var(--slider-thumb);
   cursor: pointer;
   transition: background 0.2s ease;
-  border: 2px solid #aaaaaa;
+  border: 2px solid var(--slider-thumb-border);
 }
 
 .trackSlider::-webkit-slider-thumb:hover {
-  background: #aaaaaa;
-  border-color: #cccccc;
+  background: var(--slider-thumb-hover);
+  border-color: var(--slider-thumb-border-hover);
 }
 
 .trackSlider::-moz-range-thumb {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #8a8a8a;
+  background: var(--slider-thumb);
   cursor: pointer;
-  border: 2px solid #aaaaaa;
+  border: 2px solid var(--slider-thumb-border);
   transition: background 0.2s ease;
 }
 
 .trackSlider::-moz-range-thumb:hover {
-  background: #aaaaaa;
-  border-color: #cccccc;
+  background: var(--slider-thumb-hover);
+  border-color: var(--slider-thumb-border-hover);
 }
 
 .resizeHandle {
@@ -261,7 +261,7 @@
 }
 
 .resizeHandle:hover {
-  background-color: #5a5a5a;
+  background-color: var(--resize-handle-hover);
 }
 
 .addTrackButtonContainer {

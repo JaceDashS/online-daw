@@ -81,34 +81,34 @@
 
 /* 타입별 스타일 */
 .toast.success {
-  border-left: 4px solid #4caf50;
+  border-left: 4px solid var(--status-success);
 }
 
 .toast.error {
-  border-left: 4px solid #ff4d4d;
+  border-left: 4px solid var(--danger);
 }
 
 .toast.warning {
-  border-left: 4px solid #ff9800;
+  border-left: 4px solid var(--status-warning);
 }
 
 .toast.info {
-  border-left: 4px solid #2196f3;
+  border-left: 4px solid var(--status-info);
 }
 
 .toast.success .toastMessage {
-  color: #4caf50;
+  color: var(--status-success);
 }
 
 .toast.error .toastMessage {
-  color: #ff4d4d;
+  color: var(--danger);
 }
 
 .toast.warning .toastMessage {
-  color: #ff9800;
+  color: var(--status-warning);
 }
 
 .toast.info .toastMessage {
-  color: #2196f3;
+  color: var(--status-info);
 }
 

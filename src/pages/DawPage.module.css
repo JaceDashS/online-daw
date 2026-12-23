@@ -103,7 +103,7 @@
   height: 8px;
   overflow-x: scroll;
   overflow-y: hidden;
-  background-color: #2a2a2a;
+  background-color: var(--bg-quaternary);
   z-index: 10;
 }
 
@@ -168,9 +168,9 @@
   gap: 12px;
   padding: 16px 20px;
   border-radius: 12px;
-  background: rgba(20, 20, 20, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #f4f4f4;
+  background: var(--loading-card-bg);
+  border: 1px solid var(--loading-card-border);
+  color: var(--loading-card-text);
   font-size: 14px;
   letter-spacing: 0.2px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
@@ -180,8 +180,8 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  border: 3px solid rgba(255, 255, 255, 0.2);
-  border-top-color: #ffffff;
+  border: 3px solid var(--loading-spinner-track);
+  border-top-color: var(--loading-spinner-head);
   animation: audioLoadingSpin 0.9s linear infinite;
 }
 

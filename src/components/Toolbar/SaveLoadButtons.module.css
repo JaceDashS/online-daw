@@ -44,14 +44,14 @@
 }
 
 .fileButton {
-  border-color: #7a9aaa;
-  color: #7a9aaa;
+  border-color: var(--accent-file);
+  color: var(--accent-file);
 }
 
 .fileButton:hover {
   background-color: rgba(122, 154, 170, 0.1);
-  border-color: #8bacbb;
-  color: #8bacbb;
+  border-color: var(--accent-file-hover);
+  color: var(--accent-file-hover);
 }
 
 .fileButton .dropdownArrow {
@@ -240,7 +240,7 @@
   width: 18px;
   height: 18px;
   cursor: pointer;
-  accent-color: #7a9aaa;
+  accent-color: var(--accent-file);
 }
 
 .modalSelectGroup {
@@ -273,7 +273,7 @@
 
 .modalSelect:focus {
   outline: none;
-  border-color: #7a9aaa;
+  border-color: var(--accent-file);
 }
 
 .modalInputGroup {
@@ -308,7 +308,7 @@
 
 .modalInput:focus {
   outline: none;
-  border-color: #7a9aaa;
+  border-color: var(--accent-file);
 }
 
 .modalHint {
@@ -354,23 +354,23 @@
 }
 
 .modalButtonImport {
-  background-color: #9a7aaa;
+  background-color: var(--accent-import);
   color: white;
-  border-color: #9a7aaa;
+  border-color: var(--accent-import);
 }
 
 .modalButtonImport:hover {
-  background-color: #ab8bbb;
-  border-color: #ab8bbb;
+  background-color: var(--accent-import-hover);
+  border-color: var(--accent-import-hover);
 }
 
 .modalButtonConfirm {
-  background-color: #7a9aaa;
+  background-color: var(--accent-file);
   color: white;
-  border-color: #7a9aaa;
+  border-color: var(--accent-file);
 }
 
 .modalButtonConfirm:hover {
-  background-color: #8bacbb;
-  border-color: #8bacbb;
+  background-color: var(--accent-file-hover);
+  border-color: var(--accent-file-hover);
 }

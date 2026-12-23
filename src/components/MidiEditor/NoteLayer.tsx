@@ -202,11 +202,11 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
               // 선택된 흑건반: 더 어두운 톤
               const adjustedSaturation = (66 * saturation) / 100;
               noteColor = `hsl(214, ${adjustedSaturation}%, 35%)`;
-              borderColor = `hsl(214, ${adjustedSaturation}%, 42%)`;
+              borderColor = `hsl(214, ${adjustedSaturation}%, var(--note-selected-border-lightness-black))`;
             } else {
               // 선택된 백건반: 더 어두운 톤
               noteColor = `hsl(214, ${saturation}%, 50%)`;
-              borderColor = `hsl(214, ${saturation}%, 60%)`;
+              borderColor = `hsl(214, ${saturation}%, var(--note-selected-border-lightness))`;
             }
           }
         } else {
@@ -351,10 +351,10 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
           if (isBlackKey) {
             const adjustedSaturation = (66 * saturation) / 100;
             noteColor = `hsl(214, ${adjustedSaturation}%, 35%)`;
-            borderColor = `hsl(214, ${adjustedSaturation}%, 42%)`;
+            borderColor = `hsl(214, ${adjustedSaturation}%, var(--note-selected-border-lightness-black))`;
           } else {
             noteColor = `hsl(214, ${saturation}%, 50%)`;
-            borderColor = `hsl(214, ${saturation}%, 60%)`;
+            borderColor = `hsl(214, ${saturation}%, var(--note-selected-border-lightness))`;
           }
           
           return (

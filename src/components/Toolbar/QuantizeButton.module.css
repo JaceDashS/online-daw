@@ -31,7 +31,7 @@
   padding: 0;
   border: none;
   background-color: transparent;
-  color: #888888;
+  color: var(--text-control-muted);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -41,15 +41,15 @@
 }
 
 .metronomeButton:hover {
-  color: #aaaaaa;
+  color: var(--text-control);
 }
 
 .metronomeButton.metronomeActive {
-  color: #7aaa7a;
+  color: var(--accent-green);
 }
 
 .metronomeButton.metronomeActive:hover {
-  color: #8ccc8c;
+  color: var(--accent-green-bright);
 }
 
 .buttonText {
@@ -57,7 +57,7 @@
   height: auto;
   background-color: transparent;
   border: none;
-  color: #aaaaaa;
+  color: var(--text-control);
   font-size: 12px;
   font-weight: 500;
   text-align: center;
@@ -71,15 +71,15 @@
 }
 
 .buttonWrapper:hover .buttonText {
-  color: #cccccc;
+  color: var(--text-control-hover);
 }
 
 .buttonText.active {
-  color: #4a90e2; /* 파란색 */
+  color: var(--accent-blue-text); /* 파란색 */
 }
 
 .buttonWrapper:hover .buttonText.active {
-  color: #5aa0f2;
+  color: var(--accent-blue-text-hover);
 }
 
 .autoScrollButton {
@@ -88,7 +88,7 @@
   padding: 0;
   border: none;
   background-color: transparent;
-  color: #888888;
+  color: var(--text-control-muted);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -98,13 +98,13 @@
 }
 
 .autoScrollButton:hover {
-  color: #aaaaaa;
+  color: var(--text-control);
 }
 
 .autoScrollButton.autoScrollActive {
-  color: #4a90e2; /* 파란색 */
+  color: var(--accent-blue-text); /* 파란색 */
 }
 
 .autoScrollButton.autoScrollActive:hover {
-  color: #5aa0f2;
+  color: var(--accent-blue-text-hover);
 }

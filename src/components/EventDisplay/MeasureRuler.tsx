@@ -175,7 +175,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
       #timeline-scrollbar {
         -webkit-overflow-scrolling: auto !important;
         scrollbar-width: thin !important;
-        scrollbar-color: #5a5a5a #2a2a2a !important;
+        scrollbar-color: var(--scrollbar-thumb) var(--bg-quaternary) !important;
       }
       #timeline-scrollbar::-webkit-scrollbar {
         height: 8px !important;
@@ -183,14 +183,14 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
         -webkit-appearance: none !important;
       }
       #timeline-scrollbar::-webkit-scrollbar-track {
-        background: #2a2a2a !important;
+        background: var(--bg-quaternary) !important;
       }
       #timeline-scrollbar::-webkit-scrollbar-thumb {
-        background: #5a5a5a !important;
+        background: var(--scrollbar-thumb) !important;
         border-radius: 4px !important;
       }
       #timeline-scrollbar::-webkit-scrollbar-thumb:hover {
-        background: #6a6a6a !important;
+        background: var(--scrollbar-thumb-hover) !important;
       }
       @media (max-width: 768px) {
         #timeline-scrollbar::-webkit-scrollbar {

@@ -19,11 +19,11 @@
 
 .meterBar {
   width: 100%;
-  background-color: #333333;
+  background-color: var(--meter-off);
   transition: background-color 0.05s ease-out;
   border-radius: 1px;
 }
 
 .meterBarActive {
-  background-color: #44ff44;
+  background-color: var(--meter-safe);
 }

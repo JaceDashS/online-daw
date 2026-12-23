@@ -327,7 +327,6 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
                         width: `${rangeWidth}px`,
                         top: '0px',
                         height: `${fullLaneHeight}px`,
-                        backgroundColor: 'rgba(0, 0, 0, 0.3)',
                         pointerEvents: 'none',
                         zIndex: 1,
                       }}
@@ -341,7 +340,6 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
                         top: '0px',
                         height: `${fullLaneHeight}px`,
                         width: '2px',
-                        backgroundColor: '#4a9eff',
                         pointerEvents: 'none',
                         zIndex: 2,
                       }}
@@ -355,7 +353,6 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
                         top: '0px',
                         height: `${fullLaneHeight}px`,
                         width: '2px',
-                        backgroundColor: '#4a9eff',
                         pointerEvents: 'none',
                         zIndex: 2,
                       }}
@@ -378,7 +375,6 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
                       top: '0px',
                       height: `${fullLaneHeight}px`,
                       width: '2px',
-                      backgroundColor: '#4a9eff',
                       pointerEvents: 'none',
                       zIndex: 2,
                     }}
@@ -400,7 +396,6 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
                       top: '0px',
                       height: `${fullLaneHeight}px`,
                       width: '2px',
-                      backgroundColor: '#4a9eff',
                       pointerEvents: 'none',
                       zIndex: 2,
                     }}

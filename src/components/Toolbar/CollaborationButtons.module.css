@@ -45,14 +45,14 @@
 }
 
 .collaborationButton {
-  border-color: #7aaa7a;
-  color: #7aaa7a;
+  border-color: var(--accent-green);
+  color: var(--accent-green);
 }
 
 .collaborationButton:hover {
   background-color: rgba(122, 170, 122, 0.1);
-  border-color: #8bbb8b;
-  color: #8bbb8b;
+  border-color: var(--accent-green-hover);
+  color: var(--accent-green-hover);
 }
 
 .collaborationButton .dropdownArrow {
@@ -264,7 +264,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background-color: #4a9eff;
+  background-color: var(--accent-action);
   flex-shrink: 0;
 }
 
@@ -302,7 +302,7 @@
 
 .kickButton:hover {
   background-color: rgba(255, 77, 77, 0.1);
-  color: #ff4d4d;
+  color: var(--danger);
 }
 
 .kickButton:active {
@@ -319,7 +319,7 @@
 
 .allowButton {
   padding: 4px 8px;
-  background-color: #4a9eff;
+  background-color: var(--accent-action);
   color: white;
   border: none;
   border-radius: 3px;
@@ -333,7 +333,7 @@
 }
 
 .allowButton:hover {
-  background-color: #5aaeff;
+  background-color: var(--accent-action-hover);
 }
 
 .dropdownFooter {
@@ -352,8 +352,8 @@
   flex: 1;
   padding: 8px 12px;
   background-color: rgba(74, 158, 255, 0.1);
-  color: #4a9eff;
-  border: 1px solid #4a9eff;
+  color: var(--accent-action);
+  border: 1px solid var(--accent-action);
   border-radius: 4px;
   font-size: 11px;
   font-weight: 600;
@@ -379,16 +379,16 @@
 
 .stopHostButton:hover {
   background-color: rgba(255, 77, 77, 0.1);
-  border-color: #ff4d4d;
-  color: #ff4d4d;
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .dropdownFooter .allowButton {
   flex: 1;
   padding: 8px 12px;
-  background-color: #4a9eff;
+  background-color: var(--accent-action);
   color: white;
-  border: 1px solid #4a9eff;
+  border: 1px solid var(--accent-action);
   border-radius: 4px;
   font-size: 11px;
   font-weight: 600;
@@ -399,8 +399,8 @@
 }
 
 .dropdownFooter .allowButton:hover {
-  background-color: #5aaeff;
-  border-color: #5aaeff;
+  background-color: var(--accent-action-hover);
+  border-color: var(--accent-action-hover);
 }
 
 .joinInputContainer {
@@ -426,7 +426,7 @@
 
 .joinInput:focus {
   outline: none;
-  border-color: #4a9eff;
+  border-color: var(--accent-action);
 }
 
 .joinConfirmButton {
@@ -434,8 +434,8 @@
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border: 1px solid #4a9eff;
-  background-color: #4a9eff;
+  border: 1px solid var(--accent-action);
+  background-color: var(--accent-action);
   color: white;
   border-radius: 4px;
   cursor: pointer;
@@ -448,8 +448,8 @@
 }
 
 .joinConfirmButton:hover:not(:disabled) {
-  background-color: #5aaeff;
-  border-color: #5aaeff;
+  background-color: var(--accent-action-hover);
+  border-color: var(--accent-action-hover);
 }
 
 .joinConfirmButton:disabled {
@@ -581,7 +581,7 @@
 
 .roomCodeInput:focus {
   outline: none;
-  border-color: #4a9eff;
+  border-color: var(--accent-action);
 }
 
 .modalActions {
@@ -614,14 +614,14 @@
 }
 
 .confirmButton {
-  background-color: #4a9eff;
+  background-color: var(--accent-action);
   color: white;
-  border-color: #4a9eff;
+  border-color: var(--accent-action);
 }
 
 .confirmButton:hover:not(:disabled) {
-  background-color: #5aaeff;
-  border-color: #5aaeff;
+  background-color: var(--accent-action-hover);
+  border-color: var(--accent-action-hover);
 }
 
 .confirmButton:disabled {
@@ -632,9 +632,9 @@
 .errorMessage {
   padding: 6px 12px;
   background-color: rgba(255, 77, 77, 0.1);
-  border: 1px solid #ff4d4d;
+  border: 1px solid var(--danger);
   border-radius: 4px;
-  color: #ff4d4d;
+  color: var(--danger);
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;

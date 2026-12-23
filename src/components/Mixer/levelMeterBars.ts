@@ -16,13 +16,13 @@ const getBarDbThreshold = (barIndex: number, totalBars: number): number => {
 // 각 바의 색상을 결정 (dB 임계값 기반)
 const getBarColor = (thresholdDb: number): string => {
   // 클리핑 수준(-1dB ~ 0dB)에서만 빨간색
-  if (thresholdDb >= -1) return '#ff4444'; // 빨강 (클리핑 직전)
+  if (thresholdDb >= -1) return 'var(--meter-clip)'; // 빨강 (클리핑 직전)
   // 경고 구간
-  if (thresholdDb >= -3) return '#ff8844'; // 주황-빨강
-  if (thresholdDb >= -6) return '#ffaa44'; // 주황 (경고)
-  if (thresholdDb >= -12) return '#ffff44'; // 노랑 (주의)
+  if (thresholdDb >= -3) return 'var(--meter-hot)'; // 주황-빨강
+  if (thresholdDb >= -6) return 'var(--meter-warn)'; // 주황 (경고)
+  if (thresholdDb >= -12) return 'var(--meter-caution)'; // 노랑 (주의)
   // 안전 구간
-  return '#44ff44'; // 초록 (안전)
+  return 'var(--meter-safe)'; // 초록 (안전)
 };
 
 export const TOTAL_BARS = 20;

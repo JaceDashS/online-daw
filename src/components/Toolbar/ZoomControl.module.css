@@ -20,7 +20,7 @@
   width: 20px;
   height: 4px;
   border-radius: 2px;
-  background: #4a4a4a;
+  background: var(--slider-track);
   outline: none;
   -webkit-appearance: none;
   appearance: none;
@@ -37,7 +37,7 @@
   width: 20px;
   height: 4px;
   border-radius: 2px;
-  background: #4a4a4a;
+  background: var(--slider-track);
 }
 
 .slider::-webkit-slider-thumb {
@@ -46,16 +46,16 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #8a8a8a;
+  background: var(--slider-thumb);
   cursor: pointer;
   transition: background 0.2s ease;
-  border: 1px solid #aaaaaa;
+  border: 1px solid var(--slider-thumb-border);
   margin-top: -3px;
 }
 
 .slider::-webkit-slider-thumb:hover {
-  background: #aaaaaa;
-  border-color: #cccccc;
+  background: var(--slider-thumb-hover);
+  border-color: var(--slider-thumb-border-hover);
 }
 
 /* Firefox vertical orientation */
@@ -72,7 +72,7 @@
 .slider::-moz-range-track {
   width: 4px;
   height: 20px;
-  background: #4a4a4a;
+  background: var(--slider-track);
   border-radius: 2px;
   border: none;
 }
@@ -81,13 +81,13 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #8a8a8a;
+  background: var(--slider-thumb);
   cursor: pointer;
-  border: 1px solid #aaaaaa;
+  border: 1px solid var(--slider-thumb-border);
   transition: background 0.2s ease;
 }
 
 .slider::-moz-range-thumb:hover {
-  background: #aaaaaa;
-  border-color: #cccccc;
+  background: var(--slider-thumb-hover);
+  border-color: var(--slider-thumb-border-hover);
 }

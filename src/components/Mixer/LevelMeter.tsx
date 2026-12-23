@@ -88,7 +88,7 @@ const LevelMeter: React.FC<LevelMeterProps> = ({ trackId, channel = 'left' }) =>
         {Array.from({ length: TOTAL_BARS }, (_, i) => {
           const barIndex = TOTAL_BARS - 1 - i; // 아래에서 위로 (0 = 맨 아래, 19 = 맨 위)
           const isActive = barIndex < activeBarCount;
-          const barColor = isActive ? BAR_COLORS[barIndex] : '#333333';
+          const barColor = isActive ? BAR_COLORS[barIndex] : 'var(--meter-off)';
           
           return (
             <div
