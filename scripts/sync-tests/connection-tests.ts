@@ -138,6 +138,40 @@ async function advance(ms: number) {
   for (let elapsed = 0; elapsed < ms; elapsed += 500) { mock.timers.tick(500); await flush(); }
 }
 
+test('P2P reconnect keeps its three attempts while signaling is down', async () => {
+  quiet();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const { manager, signaling, connect, offers } = guestManager();
+  await connect();
+  signaling.open = false;
+  FakePeer.all[0].emit('failed');
+  await advance(1500); // 1回目の試行は送信に失敗する。
+  signaling.open = true;
+  await advance(3000);
+  assert.equal(offers(), 2, 'a later attempt sends a new offer');
+  manager.disconnect();
+});
+
+test('an unanswered offer is retried at most three times', async () => {
+  quiet();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const { manager, connect, offers } = guestManager();
+  await connect();
+  await advance(120_000);
+  assert.equal(offers(), 4);
+  manager.disconnect();
+});
+
+test('disconnect during a reconnect attempt schedules nothing more', async () => {
+  quiet();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const { manager, connect, offers } = guestManager();
+  await connect();
+  manager.disconnect();
+  await advance(120_000);
+  assert.equal(offers(), 1);
+});
+
 test('a rejected signaling handler does not leak an unhandled rejection', async () => {
   quiet();
   const manager = new CollaborationManager();

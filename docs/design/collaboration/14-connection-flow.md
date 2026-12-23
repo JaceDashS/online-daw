@@ -47,3 +47,9 @@ flowchart LR
 게스트는 offer의 `sdp`에 선택 필드 `attempt`를 넣고 호스트는 answer에 그대로 돌려준다. 값이 현재 시도와 다르거나 `signalingState`가 `have-local-offer`가 아니면 answer를 무시한다. 필드가 없는 이전 클라이언트의 answer는 받는다. offer 처리에 실패하면 만든 연결을 제거한다.
 
 [Specification](../../specs/collaboration/14-connection-flow.md#signaling-message-failures) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#signaling-message-failures)
+
+## Peer Reconnect Attempts
+
+`CollaborationManager.connectToHost`는 offer를 보내기 전에 상태 함수를 등록하고, 보낸 뒤 15초 확인 타이머를 건다. 재시도 함수는 시도가 실패하면 다음 시도를 예약하며, 방이나 매니저가 바뀌면 멈춘다. 대체된 연결의 offer 생성은 오류로 끝난다.
+
+[Specification](../../specs/collaboration/14-connection-flow.md#peer-reconnect-attempts) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#peer-reconnect-attempts)

@@ -45,6 +45,8 @@ export class CollaborationManager {
   private p2pReconnectAttempts: Map<string, number> = new Map();
   private maxP2pReconnectAttempts: number = 3;
   private p2pReconnectTimers: Map<string, number> = new Map();
+  private offerTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly offerTimeoutMs = 15000;
 
   private dispatchP2PMessage(message: P2PMessage): void {
     const messageId = getP2PMessageIdentity(message);
@@ -172,6 +174,7 @@ export class CollaborationManager {
       this.syncManager = null;
       this.webRTCManager.disconnect();
       this.signalingClient.disconnect();
+      this.clearOfferTimer();
       this.p2pReconnectTimers.forEach(timer => clearTimeout(timer));
       this.p2pReconnectTimers.clear();
       this.p2pReconnectAttempts.clear();
@@ -183,18 +186,12 @@ export class CollaborationManager {
    * 게스트: 호스트와 P2P 연결
    */
   private async connectToHost(hostId: string): Promise<void> {
+    this.clearOfferTimer();
 
     // Offer 생성
     const offer = await this.webRTCManager.connectToHost(hostId);
-    
-    // Offer를 시그널링 서버를 통해 전송
-    this.sendSignalingMessage({
-      type: 'offer',
-      from: this.clientId,
-      to: hostId,
-      data: { sdp: offer }
-    });
 
+    // 전송이 실패해도 재연결이 이어지도록 함수를 먼저 등록합니다.
     // Request initial state when DataChannel opens
     this.webRTCManager.onDataChannelOpen(hostId, () => {
       this.syncManager?.requestInitialState();
@@ -214,6 +211,7 @@ export class CollaborationManager {
           });
         } else if (state === 'connected') {
           // 재연결 성공: 재시도 횟수 리셋
+          this.clearOfferTimer();
           this.p2pReconnectAttempts.delete(currentHostId);
           const timer = this.p2pReconnectTimers.get(currentHostId);
           if (timer) {
@@ -222,6 +220,7 @@ export class CollaborationManager {
           }
         } else if (state === 'closed') {
           // 완전히 종료된 경우 재연결 시도하지 않음
+          this.clearOfferTimer();
           this.p2pReconnectAttempts.delete(currentHostId);
           const timer = this.p2pReconnectTimers.get(currentHostId);
           if (timer) {
@@ -231,6 +230,28 @@ export class CollaborationManager {
         }
       });
     }
+
+    // Offer를 시그널링 서버를 통해 전송
+    this.sendSignalingMessage({
+      type: 'offer',
+      from: this.clientId,
+      to: hostId,
+      data: { sdp: offer }
+    });
+
+    // 応答なし: 일정 시간 안에 연결되지 않으면 다음 시도로 넘어갑니다.
+    this.offerTimer = setTimeout(() => {
+      this.offerTimer = null;
+      if (this.webRTCManager.getHostConnectionState() === 'connected') return;
+      this.attemptP2PReconnect(hostId, 'guest').catch((error) => {
+        console.error(`[CollaborationManager] P2P reconnect failed for host ${hostId}:`, error);
+      });
+    }, this.offerTimeoutMs);
+  }
+
+  private clearOfferTimer(): void {
+    if (this.offerTimer !== null) clearTimeout(this.offerTimer);
+    this.offerTimer = null;
   }
 
   /**
@@ -468,6 +489,7 @@ export class CollaborationManager {
     this.seenP2PMessageIds.clear();
     
     // 재연결 타이머 정리
+    this.clearOfferTimer();
     this.p2pReconnectTimers.forEach(timer => clearTimeout(timer));
     this.p2pReconnectTimers.clear();
     this.p2pReconnectAttempts.clear();
@@ -596,6 +618,8 @@ export class CollaborationManager {
     // 지수 백오프: 1초, 2초, 4초
     const delay = 1000 * Math.pow(2, attempts);
     
+    const manager = this.webRTCManager;
+    const roomCode = this.roomCode;
     const timer = window.setTimeout(async () => {
       this.p2pReconnectTimers.delete(peerId);
       
@@ -614,7 +638,10 @@ export class CollaborationManager {
         }
       } catch (error) {
         console.error(`[CollaborationManager] P2P reconnect attempt ${attempts + 1} failed:`, error);
-        // 재시도는 다음 연결 상태 변화에서 트리거됨
+        // 전송 실패는 상태 변화를 만들지 않으므로 같은 세션이면 직접 다음 시도를 예약합니다.
+        if (this.webRTCManager === manager && this.roomCode === roomCode) {
+          await this.attemptP2PReconnect(peerId, role);
+        }
       }
     }, delay);
     

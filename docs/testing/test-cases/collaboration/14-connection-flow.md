@@ -47,3 +47,12 @@
 - Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a failed guest offer leaves no peer behind · an answer for an abandoned offer is not applied to the next connection · an answer from an older peer without an attempt tag is still accepted · a rejected signaling handler does not leak an unhandled rejection
 
 [Specification](../../../specs/collaboration/14-connection-flow.md#signaling-message-failures) · [Design](../../../design/collaboration/14-connection-flow.md#signaling-message-failures)
+
+## Peer Reconnect Attempts
+
+- Input — 끊긴 P2P 연결과 끊긴 WebSocket, 응답 없는 offer
+- Steps — 재연결 타이머를 진행한다.
+- Result — WebSocket이 돌아오면 다음 시도가 offer를 보내고, 응답이 없으면 최초 포함 네 번 뒤 멈춘다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — P2P reconnect keeps its three attempts while signaling is down · an unanswered offer is retried at most three times · disconnect during a reconnect attempt schedules nothing more
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#peer-reconnect-attempts) · [Design](../../../design/collaboration/14-connection-flow.md#peer-reconnect-attempts)

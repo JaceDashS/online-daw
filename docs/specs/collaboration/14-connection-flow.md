@@ -145,3 +145,9 @@ sequenceDiagram
 처리할 수 없는 offer·answer는 기록하고 무시한다. 이전 시도의 answer는 새 연결에 적용하지 않는다.
 
 [Design](../../design/collaboration/14-connection-flow.md#signaling-message-failures) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#signaling-message-failures)
+
+## Peer Reconnect Attempts
+
+게스트의 P2P 재연결은 1초·2초·4초 간격으로 최대 세 번 시도한다. offer 전송 실패나 15초 안에 연결되지 않는 offer도 한 번의 시도로 센다. 퇴장하면 예약한 시도를 모두 취소한다.
+
+[Design](../../design/collaboration/14-connection-flow.md#peer-reconnect-attempts) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#peer-reconnect-attempts)

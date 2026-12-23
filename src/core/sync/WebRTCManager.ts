@@ -209,6 +209,9 @@ export class WebRTCManager {
     const offer = await peerConnection.createOffer();
     await peerConnection.setLocalDescription(offer);
     await this.waitForIceGatheringComplete(peerConnection);
+    if (this.hostConnection !== peerInfo) {
+      throw new Error('Host connection was replaced');
+    }
 
     this.offerAttempt = generateUUID();
     const local = peerConnection.localDescription ?? offer;
