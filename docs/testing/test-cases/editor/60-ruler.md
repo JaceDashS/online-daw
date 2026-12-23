@@ -95,3 +95,9 @@
 - Steps: 룰러를 확인하고 마지막 파트까지 가로 스크롤한다.
 - Result: 마디 눈금이 파트 위치와 일치하고 마지막 파트에 도달한다.
 - Test: [Sequencer E2E](../../../../e2e/sequencer.spec.ts) "keeps the ruler and the grid aligned with clips across tempo changes and long songs"
+
+### RU-011 보이는 범위의 눈금만 그리기
+- Input: 400마디를 넘는 곡
+- Steps: 마지막 파트까지 가로 스크롤한다.
+- Result: 화면 주변의 마디 눈금이 보이고 첫 마디 근처의 눈금은 그려지지 않는다.
+- Test: [Sequencer E2E](../../../../e2e/sequencer.spec.ts) "keeps the ruler and the grid aligned with clips across tempo changes and long songs"

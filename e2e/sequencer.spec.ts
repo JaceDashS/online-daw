@@ -196,6 +196,9 @@ test('keeps the ruler and the grid aligned with clips across tempo changes and l
   await page.locator('#timeline-scrollbar').evaluate((node) => { node.scrollLeft = 79_700; });
   const far = page.locator('[data-part-id="far"]');
   await expect(far).toBeInViewport();
+  // Only the bars around the viewport are drawn, and they follow the scroll position.
+  await expect(page.locator('[data-measure="401"]').first()).toBeInViewport();
+  await expect(page.locator('[data-measure="5"]')).toHaveCount(0);
 });
 
 test('finishes a note drag when the pointer is released outside the piano roll', async ({ page }) => {

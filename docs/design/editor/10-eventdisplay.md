@@ -83,7 +83,7 @@ flowchart LR
 
 ## Arrangement Grid
 
-[createArrangementGrid](../../../src/components/EventDisplay/arrangementGrid.ts)는 [파트 시간 매퍼](../../../src/domain/timing/partTimeMapper.ts)를 사용해 마디, 박, 초를 서로 변환한다. [useArrangementTiming](../../../src/hooks/useArrangementTiming.ts)은 템포, 박자, PPQN, 마지막 파트 끝 틱이 바뀔 때만 다시 계산한다.
+[createArrangementGrid](../../../src/components/EventDisplay/arrangementGrid.ts)는 [파트 시간 매퍼](../../../src/domain/timing/partTimeMapper.ts)를 사용해 마디, 박, 초를 서로 변환한다. [useArrangementTiming](../../../src/hooks/useArrangementTiming.ts)은 템포, 박자, PPQN, 마지막 파트 끝 틱이 바뀔 때만 다시 계산한다. 어레인지 룰러는 1000px 단위의 보이는 범위 주변만 그리고, 눈금 요소를 메모이제이션한다.
 
 - Input: 템포 맵, 박자, PPQN, 파트 목록, 줌
 - Output: 눈금 위치, 스냅 시각, 타임라인 너비

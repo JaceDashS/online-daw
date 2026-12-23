@@ -25,6 +25,9 @@ interface MeasureRulerProps {
   playheadExtendPx?: number;
 }
 
+/** 룰러를 다시 그리는 스크롤 단위(px) */
+const SCROLL_CHUNK_PX = 1000;
+
 const MeasureRuler: React.FC<MeasureRulerProps> = ({
   editorBeats,
   bpm = 120,
@@ -59,6 +62,20 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
   const totalWidth = useMemo(() => {
     return calculateTotalWidth(bpm, pixelsPerSecond, contentEndSeconds);
   }, [bpm, pixelsPerSecond, contentEndSeconds]);
+
+  // 어레인지 룰러는 보이는 범위 주변의 눈금만 그린다. 에디터 눈금은 파트 길이만큼이라 모두 그린다.
+  const [scrollChunk, setScrollChunk] = useState(0);
+  useEffect(() => {
+    if (!ownsTimelineScrollbar) return;
+    const scrollbar = document.getElementById('timeline-scrollbar');
+    if (!scrollbar) return;
+    const update = () => setScrollChunk(Math.floor(scrollbar.scrollLeft / SCROLL_CHUNK_PX));
+    update();
+    scrollbar.addEventListener('scroll', update, { passive: true });
+    return () => scrollbar.removeEventListener('scroll', update);
+  }, [ownsTimelineScrollbar]);
+  const drawFromPx = ownsTimelineScrollbar ? (scrollChunk - 1) * SCROLL_CHUNK_PX : -Infinity;
+  const drawToPx = ownsTimelineScrollbar ? (scrollChunk + 2) * SCROLL_CHUNK_PX + window.innerWidth : totalWidth;
 
   // 로케이터를 마디 기반으로 저장하는 헬퍼 함수
   const saveExportRangeToMeasure = useCallback((startTime: number | null, endTime: number | null) => {
@@ -505,8 +522,9 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
     const markers: UnifiedMarker[] = [];
     
     const beatsPerMeasure = grid.beatsPerMeasure;
-    const endTime = startTime + totalWidth / pixelsPerSecond;
-    for (let measureIndex = 0; grid.measureTime(measureIndex) <= endTime; measureIndex++) {
+    const endTime = startTime + Math.min(totalWidth, drawToPx) / pixelsPerSecond;
+    const firstTime = startTime + Math.max(0, drawFromPx) / pixelsPerSecond;
+    for (let measureIndex = Math.max(0, grid.measureAt(firstTime)); grid.measureTime(measureIndex) <= endTime; measureIndex++) {
       const measureNumber = measureIndex + 1;
       
       // 각 마디 내의 모든 박자 마커 생성 (마디 시작 포함)
@@ -553,7 +571,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
     });
     
     return markers;
-  }, [editorBeats, grid, pixelsPerSecond, startTime, totalWidth]);
+  }, [editorBeats, grid, pixelsPerSecond, startTime, totalWidth, drawFromPx, drawToPx]);
 
   // 초 마커 생성 (10초마다, 메모이제이션)
   // totalWidth와 일치하도록 고정된 시간 범위 사용 (4/4 박자 기준)
@@ -561,7 +579,9 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
   const secondMarkers = useMemo(() => {
     const markers = [];
     
-    for (let seconds = 0; seconds <= totalSeconds; seconds += 10) {
+    const first = Math.max(0, Math.ceil((startTime + drawFromPx / pixelsPerSecond) / 10) * 10) || 0;
+    const last = Math.min(totalSeconds, startTime + drawToPx / pixelsPerSecond);
+    for (let seconds = first; seconds <= last; seconds += 10) {
       const xPosition = (seconds - startTime) * pixelsPerSecond;
       
       // 화면에 보이는 범위 내의 마커만 추가
@@ -574,7 +594,54 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
     }
     
     return markers;
-  }, [totalSeconds, startTime, pixelsPerSecond, totalWidth]);
+  }, [totalSeconds, startTime, pixelsPerSecond, totalWidth, drawFromPx, drawToPx]);
+
+  // 플레이헤드나 로케이터만 바뀌는 렌더에서는 눈금 요소를 다시 만들지 않는다.
+  const markerElements = useMemo(() => (
+    <>
+      {/* 통합 마커 (마디 마커 + 박자 마커) - 같은 레이어에서 렌더링 */}
+      {allMarkers.map((marker) => {
+          // 모든 마커를 같은 레이어에서 렌더링, 타입에 따라 CSS 클래스만 다르게 적용
+          const baseClass = marker.type === 'strong' 
+            ? styles.measureMarker 
+            : styles.beatMarker;
+          const typeClass = marker.type === 'strong' 
+            ? styles.strongMeasure 
+            : marker.type === 'medium' 
+            ? styles.mediumBeat 
+            : '';
+          
+          return (
+            <div
+              key={`marker-${marker.measure}-${marker.beat}`}
+              data-measure={marker.type === 'strong' ? marker.measure : undefined}
+              className={`${baseClass} ${typeClass}`}
+              style={{ left: `${marker.x}px` }}
+            >
+              {marker.type === 'strong' ? (
+                <>
+                  <div className={styles.measureLine} />
+                  <div className={styles.measureLabel}>{marker.measure}</div>
+                </>
+              ) : (
+                <div className={styles.beatLine} />
+              )}
+            </div>
+          );
+        })}
+      {/* 초 마커 (10초마다) */}
+      {secondMarkers.map((marker) => (
+          <div
+            key={`second-${marker.seconds}`}
+            className={styles.secondMarker}
+            style={{ left: `${marker.x}px` }}
+          >
+            <div className={styles.secondLine} />
+            <div className={styles.secondLabel}>{marker.seconds}s</div>
+          </div>
+        ))}
+    </>
+  ), [allMarkers, secondMarkers]);
 
   const playheadTargetRef = useRef(0);
   const playheadRenderRef = useRef<number | null>(null);
@@ -815,47 +882,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
           }
         }}
       >
-        {/* 통합 마커 (마디 마커 + 박자 마커) - 같은 레이어에서 렌더링 */}
-        {allMarkers.map((marker) => {
-          // 모든 마커를 같은 레이어에서 렌더링, 타입에 따라 CSS 클래스만 다르게 적용
-          const baseClass = marker.type === 'strong' 
-            ? styles.measureMarker 
-            : styles.beatMarker;
-          const typeClass = marker.type === 'strong' 
-            ? styles.strongMeasure 
-            : marker.type === 'medium' 
-            ? styles.mediumBeat 
-            : '';
-          
-          return (
-            <div
-              key={`marker-${marker.measure}-${marker.beat}`}
-              data-measure={marker.type === 'strong' ? marker.measure : undefined}
-              className={`${baseClass} ${typeClass}`}
-              style={{ left: `${marker.x}px` }}
-            >
-              {marker.type === 'strong' ? (
-                <>
-                  <div className={styles.measureLine} />
-                  <div className={styles.measureLabel}>{marker.measure}</div>
-                </>
-              ) : (
-                <div className={styles.beatLine} />
-              )}
-            </div>
-          );
-        })}
-        {/* 초 마커 (10초마다) */}
-        {secondMarkers.map((marker) => (
-          <div
-            key={`second-${marker.seconds}`}
-            className={styles.secondMarker}
-            style={{ left: `${marker.x}px` }}
-          >
-            <div className={styles.secondLine} />
-            <div className={styles.secondLabel}>{marker.seconds}s</div>
-          </div>
-        ))}
+        {markerElements}
         {/* Export 범위 오버레이 */}
         {ui.exportRangeStart !== null && ui.exportRangeEnd !== null && (
           (() => {
