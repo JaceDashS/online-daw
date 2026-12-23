@@ -79,6 +79,7 @@ export function createSignalingFixture() {
             }
             case 'leave':
               sockets.delete(id);
+              if (id === room.hostId) sockets.forEach(target => send(target, 'room-closed', {}));
               break;
             default:
               unexpected.push(`Unknown WebSocket action ${message.action}`);

@@ -137,3 +137,12 @@
 - Test: [collaboration.spec.ts](../../../../e2e/collaboration.spec.ts) — keeps the toolbars consistent after a link drop and after the host ends the room
 
 [Specification](../../../specs/collaboration/14-connection-flow.md#recovered-participant) · [Design](../../../design/collaboration/14-connection-flow.md#recovered-participant)
+
+## Host Ends Room
+
+- Input — 참가 중인 게스트
+- Steps — 호스트가 Stop Hosting을 누른 뒤 게스트가 로컬 JSON을 연다.
+- Result — 종료 안내가 표시되고 파일이 열린다.
+- Test: [collaboration.spec.ts](../../../../e2e/collaboration.spec.ts) — keeps the toolbars consistent after a link drop and after the host ends the room
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#host-ends-room) · [Design](../../../design/collaboration/14-connection-flow.md#host-ends-room)

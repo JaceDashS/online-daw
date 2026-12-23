@@ -199,3 +199,9 @@ Electron에서 렌더러를 새로고침하거나 창을 닫으면 그 화면이
 일시적으로 끊겼다가 복구된 게스트는 호스트의 참가자 목록에 다시 표시한다.
 
 [Design](../../design/collaboration/14-connection-flow.md#recovered-participant) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#recovered-participant)
+
+## Host Ends Room
+
+호스트가 방을 끝내면 게스트는 협업 연결을 모두 정리해 파일 열기와 다시 참가가 가능해진다.
+
+[Design](../../design/collaboration/14-connection-flow.md#host-ends-room) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#host-ends-room)

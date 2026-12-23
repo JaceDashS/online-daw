@@ -63,6 +63,8 @@ const CollaborationButtons: React.FC = () => {
 
     // room-closed 메시지 핸들러 등록
     const handleRoomClosed = () => {
+      // 동기화와 피어 연결까지 정리해야 파일 열기와 다시 참가하기가 가능합니다.
+      collaborationManagerRef.current?.disconnect();
       setMode('idle');
       setRoomCode(null);
       setParticipants([]);

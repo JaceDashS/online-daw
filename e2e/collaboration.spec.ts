@@ -156,6 +156,11 @@ test('keeps the toolbars consistent after a link drop and after the host ends th
       }
     });
     await expect(host.getByText('Participants (2/4)')).toBeVisible();
+
+    await host.getByTitle('Stop hosting', { exact: true }).click();
+    await expect(guest.getByText('The host has ended the session', { exact: true })).toBeVisible();
+    await guest.locator('input[accept=".json"]').setInputFiles(qaProject);
+    await expect(trackHeader(guest, 'QA Piano')).toBeVisible();
   } finally {
     await Promise.all([guestContext.close(), hostContext.close()]);
   }

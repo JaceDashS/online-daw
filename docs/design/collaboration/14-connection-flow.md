@@ -107,3 +107,9 @@ flowchart LR
 `CollaborationButtons`는 호스트에서 `connected`가 된 피어가 목록에 없으면 다시 추가한다.
 
 [Specification](../../specs/collaboration/14-connection-flow.md#recovered-participant) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#recovered-participant)
+
+## Host Ends Room
+
+`CollaborationButtons`의 `room-closed` 처리는 `CollaborationManager.disconnect`를 호출한다.
+
+[Specification](../../specs/collaboration/14-connection-flow.md#host-ends-room) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#host-ends-room)
