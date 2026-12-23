@@ -47,3 +47,13 @@
 - Result — 음표는 옮긴 위치에 확정되고 에디터는 열려 있다.
 
 [Design](../../design/editor/30-midieditor.md#pointer-release) · [Tests](../../testing/test-cases/editor/30-midieditor.md#pointer-release)
+
+## Horizontal Scroll
+
+피아노 롤의 momentum 차단은 사용자가 직접 요청한 스크롤을 되돌리지 않는다. 가로 휠을 연달아 굴려도 세로 스크롤이 계속 가능해야 한다.
+
+- Input — 피아노 롤을 Shift+휠로 스크롤한 직후의 벨로시티 영역 휠
+- Steps — 벨로시티 영역에서 Shift+휠을 굴린다.
+- Result — 벨로시티 영역의 스크롤이 적용되어 유지된다.
+
+[Design](../../design/editor/30-midieditor.md#horizontal-scroll) · [Tests](../../testing/test-cases/editor/30-midieditor.md#horizontal-scroll)

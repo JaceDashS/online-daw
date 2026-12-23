@@ -268,3 +268,12 @@
 - Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — a note drag released outside the piano roll ends
 
 [Specification](../../../specs/editor/30-midieditor.md#pointer-release) · [Design](../../../design/editor/30-midieditor.md#pointer-release)
+
+## Horizontal Scroll
+
+- Input — 확대한 긴 파트의 피아노 롤
+- Steps — 롤을 Shift+휠로 옮긴 직후 벨로시티 영역에서 휠을 굴린다. 별도로 가로 휠 두 번을 연달아 보낸다.
+- Result — 벨로시티 영역의 위치가 유지되고, 롤은 `overflow: hidden`으로 남지 않는다.
+- Test — [Editor scroll E2E](../../../../e2e/editor-scroll.spec.ts)
+
+[Specification](../../../specs/editor/30-midieditor.md#horizontal-scroll) · [Design](../../../design/editor/30-midieditor.md#horizontal-scroll)

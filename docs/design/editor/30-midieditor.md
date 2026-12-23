@@ -63,3 +63,16 @@ flowchart LR
 - Result: 마지막 위치에 확정된다.
 
 [Specification](../../specs/editor/30-midieditor.md#pointer-release) · [Tests](../../testing/test-cases/editor/30-midieditor.md#pointer-release) · [Architecture](../../architecture/20-data-flow.md)
+
+## Horizontal Scroll
+
+[PianoRoll](../../../src/components/MidiEditor/PianoRoll.tsx)은 가로 휠 뒤에 위치를 잠시 고정해 관성 스크롤을 막는다. [EditorFooter](../../../src/components/MidiEditor/EditorFooter.tsx)의 휠과 줌 변경은 MidiEditor의 `releaseMomentumBlock`으로 먼저 고정을 푼다. 차단이 끝나면 인라인 overflow를 비워 CSS 값으로 되돌린다.
+
+- Input: 휠 이벤트
+- Output: 피아노 롤의 가로 위치
+
+- Input: 차단 중의 벨로시티 영역 휠
+- Steps: 추적 값과 타이머를 지운 뒤 위치를 옮긴다.
+- Result: 새 위치가 유지된다.
+
+[Specification](../../specs/editor/30-midieditor.md#horizontal-scroll) · [Tests](../../testing/test-cases/editor/30-midieditor.md#horizontal-scroll) · [Architecture](../../architecture/20-data-flow.md)

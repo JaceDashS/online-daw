@@ -225,7 +225,6 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
     const maxScrollLeft = container.scrollWidth - container.clientWidth;
     const nextScrollLeft = Math.max(0, Math.min(scrollLeftBefore + delta, maxScrollLeft));
     // momentum scrolling 완전 차단: scrollLeft 설정 직전에 overflow를 일시적으로 hidden으로 설정
-    const originalOverflow = container.style.overflow;
     container.style.overflow = 'hidden';
     container.scrollLeft = nextScrollLeft;
     if (measureRulerRef.current) {
@@ -267,7 +266,7 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
             momentumBlockRafRef.current = requestAnimationFrame(checkAndBlockMomentum);
           } else {
             // momentum scrolling이 완전히 멈춤
-            container.style.overflow = originalOverflow || 'auto';
+            container.style.overflow = '';
             // 일정 시간(200ms) 후 추적 해제 (안전하게)
             momentumBlockTimeoutRef.current = window.setTimeout(() => {
               lastProgrammaticScrollLeftRef.current = null;
@@ -279,7 +278,7 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
       } else {
         // 추적이 해제되었으면 overflow 복원
         if (container) {
-          container.style.overflow = originalOverflow || 'auto';
+          container.style.overflow = '';
         }
       }
     };

@@ -520,6 +520,20 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     };
   }, []);
 
+  // 사용자가 직접 요청한 스크롤이나 줌은 진행 중인 momentum 차단보다 우선한다.
+  const releaseMomentumBlock = useCallback(() => {
+    if (momentumBlockTimeoutRef.current !== null) {
+      clearTimeout(momentumBlockTimeoutRef.current);
+      momentumBlockTimeoutRef.current = null;
+    }
+    if (momentumBlockRafRef.current !== null) {
+      cancelAnimationFrame(momentumBlockRafRef.current);
+      momentumBlockRafRef.current = null;
+    }
+    lastProgrammaticScrollLeftRef.current = null;
+    if (pianoRollContainerRef.current) pianoRollContainerRef.current.style.overflow = '';
+  }, []);
+
   // Step 7.9.6: 스크롤 동기화 로직을 훅으로 추출
   useMidiEditorScrollSync({
     pianoRollContainerRef,
@@ -1119,22 +1133,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
           pixelsPerSecond={pixelsPerSecond ?? initialPixelsPerSecond}
           onPixelsPerSecondChange={(value) => {
             // 줌 변경 시 momentum blocking 초기화하여 Y축 스크롤이 정상 작동하도록 함
-            const container = pianoRollContainerRef.current;
-            if (container) {
-              // 진행 중인 momentum blocking 취소
-              if (momentumBlockTimeoutRef.current !== null) {
-                clearTimeout(momentumBlockTimeoutRef.current);
-                momentumBlockTimeoutRef.current = null;
-              }
-              if (momentumBlockRafRef.current !== null) {
-                cancelAnimationFrame(momentumBlockRafRef.current);
-                momentumBlockRafRef.current = null;
-              }
-              // overflow 복원
-              container.style.overflow = 'auto';
-              // 추적 값 초기화
-              lastProgrammaticScrollLeftRef.current = null;
-            }
+            releaseMomentumBlock();
             setPixelsPerSecond(value);
             setHasUserAdjustedZoom(true);
           }}
@@ -1335,6 +1334,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
           partDuration={partDuration}
           bpm={bpm}
           timeSignature={timeSignature}
+          releaseMomentumBlock={releaseMomentumBlock}
           pianoRollContainerRef={pianoRollContainerRef}
           velocityDisplayRef={velocityDisplayRef}
           velocityGraphAreaRef={velocityGraphAreaRef}

@@ -29,6 +29,8 @@ export interface EditorFooterProps {
   bpm: number;
   timeSignature: [number, number];
   pianoRollContainerRef: React.RefObject<HTMLDivElement | null>;
+  /** 피아노 롤의 momentum 차단을 해제한다 */
+  releaseMomentumBlock: () => void;
   velocityDisplayRef: React.RefObject<HTMLDivElement | null>;
   velocityGraphAreaRef: React.RefObject<HTMLDivElement | null>;
   // 벨로시티 조정 관련
@@ -93,6 +95,7 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
   initialPixelsPerSecond,
   partDuration,
   pianoRollContainerRef,
+  releaseMomentumBlock,
   velocityDisplayRef,
   velocityGraphAreaRef,
   setIsAdjustingVelocity,
@@ -144,6 +147,7 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
     const scrollLeftBefore = container.scrollLeft;
     const maxScrollLeft = container.scrollWidth - container.clientWidth;
     const nextScrollLeft = Math.max(0, Math.min(scrollLeftBefore + delta, maxScrollLeft));
+    releaseMomentumBlock();
     container.scrollLeft = nextScrollLeft;
   });
   const setVelocityGraphArea = useCallback((element: HTMLDivElement | null) => {
