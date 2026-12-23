@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
 import { secondsToTicks, ticksToSeconds } from '../../src/domain/timing/timingConversions';
-import { getCompiledTempoMap } from '../../src/domain/timing/timingCache';
+import { getCachedSecondsToTicks, getCachedTicksToSeconds, getCompiledTempoMap } from '../../src/domain/timing/timingCache';
 import type { MidiPart, Project, TempoEvent, Track } from '../../src/types/project';
 
 let seed = 32671;
@@ -78,4 +78,29 @@ const old = ticksToSeconds(263940, 60, tempos, meter, 480);
 assert.ok(old.startTime + old.duration < ticksToSeconds(264000, 0, tempos, meter, 480).startTime);
 close(old.duration, 0.075);
 close(buildPlaybackEvents(p)[0].duration, 0.675);
+// The UI conversion entry points must stay bit-identical to the reference functions, negative inputs included.
+for (const ppqn of [96, 480, 960]) {
+  for (const count of [0, 1, 2, 50, 300]) {
+    const tempos = Array.from({ length: count }, (_, i) => ({
+      tick: i < 2 && count > 2 ? 0 : random(64) * 8 + (count % 2), mpqn: 220000 + random(500000),
+    }));
+    for (let i = 0; i < 2000; i++) {
+      const tick = i < 40 ? i - 20 : random(2000) - 100;
+      const length = random(700) - 50 + (i % 3) / 7;
+      assert.deepEqual(
+        getCachedTicksToSeconds(tick, length, tempos, meter, ppqn),
+        ticksToSeconds(tick, length, tempos, meter, ppqn),
+        `ticksToSeconds(${tick}, ${length}) ppqn=${ppqn} count=${count}`,
+      );
+      const time = i < 40 ? (i - 20) / 1000 : (random(40000) - 1000) / 997;
+      const span = (random(9000) - 500) / 991;
+      assert.deepEqual(
+        getCachedSecondsToTicks(time, span, tempos, meter, ppqn),
+        secondsToTicks(time, span, tempos, meter, ppqn),
+        `secondsToTicks(${time}, ${span}) ppqn=${ppqn} count=${count}`,
+      );
+    }
+  }
+}
+
 console.log('PASS compiled projections and randomized playback/CC64 parity; explicit tick-264000 boundary correction');

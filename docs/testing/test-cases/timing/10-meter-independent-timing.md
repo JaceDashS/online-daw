@@ -64,3 +64,10 @@
 - Steps: Schedule metronome ticks from 1 s up to 5 s.
 - Result: Clicks at 1, 1.5, 2, 3 and 4 s. The click at 2 s is the accent of the second measure.
 - Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — Metronome clicks follow every tempo change of the tempo map
+
+## Compiled tempo map conversions match the reference
+
+- Input: Random tempo maps (0 to 300 events, duplicate ticks included) at PPQN 96, 480 and 960, with positive and negative ticks and seconds.
+- Steps: Convert through the cached entry points and through the reference conversion functions.
+- Result: Both return identical values.
+- Test: [scripts/unit-tests/compiled-tempo-tests.ts](../../../../scripts/unit-tests/compiled-tempo-tests.ts)

@@ -78,7 +78,37 @@ export function compileTempoMap(tempoMap: TempoEvent[], ppqn: number) {
     const i = segment(seconds, time);
     return ticks[i] + (time - seconds[i]) * rates[i];
   };
-  return { tickToSeconds, secondsToTick };
+  // 以下の二つは ticksToSeconds / secondsToTicks と同じ加算順で、結果をビット単位で一致させる。
+  const rangeToSeconds = (startTick: number, endTick: number) => {
+    if (endTick <= startTick) return 0;
+    // tick 0 からの範囲は累積値だけで求まる。加算順は区間を順に足した場合と同じになる。
+    if (startTick === 0 && ticks[0] === 0) return tickToSeconds(endTick);
+    let total = 0;
+    let i = segment(ticks, startTick);
+    for (; i < ticks.length && ticks[i] < endTick; i++) {
+      const overlap = Math.min(endTick, i + 1 < ticks.length ? ticks[i + 1] : Infinity) - Math.max(startTick, ticks[i]);
+      if (overlap > 0) total += overlap / rates[i];
+    }
+    return total;
+  };
+  const secondsRangeToTicks = (startTime: number, duration: number) => {
+    if (startTime < 0) {
+      return { startTick: Math.round(startTime * rates[0]), durationTicks: Math.round(duration * rates[0]) };
+    }
+    const first = segment(seconds, startTime);
+    const startTick = ticks[first] + Math.round((startTime - seconds[first]) * rates[first]);
+    let remaining = duration;
+    let total = 0;
+    for (let i = segment(ticks, startTick); remaining > 0; i++) {
+      const span = i + 1 < ticks.length ? (ticks[i + 1] - Math.max(startTick, ticks[i])) / rates[i] : Infinity;
+      if (span <= 0) continue;
+      const used = Math.min(remaining, span);
+      total += used * rates[i];
+      remaining -= used;
+    }
+    return { startTick, durationTicks: Math.round(total) };
+  };
+  return { tickToSeconds, secondsToTick, rangeToSeconds, secondsRangeToTicks };
 }
 
 /**
