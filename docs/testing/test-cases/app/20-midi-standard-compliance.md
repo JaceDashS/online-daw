@@ -28,3 +28,10 @@
 - Steps: MIDI 트랙마다 델타 시간을 합산하고 파일을 다시 불러온다.
 - Result: 빈 트랙은 tick 0에서 끝나고 지휘 트랙은 마지막 메타 이벤트 시각에 끝난다. 두 트랙 모두 음표나 컨트롤 변경이 없으므로 파트를 만들지 않는다.
 - Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — empty and conductor MIDI tracks end at their last event without creating parts
+
+## Malformed Files
+
+- Input: A truncated track declaring a huge length, a five byte variable-length value, an unknown chunk, a longer header, division 0, tempo 0 and a time signature numerator 0.
+- Steps: Import each file.
+- Result: Truncation, the long value and division 0 fail at once with a clear error. Unknown chunks and extra header bytes are skipped. Zero tempo and numerator are ignored. A wrong track length with EndOfTrack still loads.
+- Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — a truncated track with a huge or negative length fails quickly with a clear error · a wrong track length is tolerated when EndOfTrack is present · variable-length quantities longer than four bytes are rejected · unknown chunks and a longer MThd are skipped · zero division, zero tempo and a zero time signature numerator never reach the project

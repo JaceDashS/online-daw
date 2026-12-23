@@ -641,6 +641,12 @@ interface MidiProjectTiming {
 8. Control Change 이벤트 파싱 및 저장
 9. 미지원 이벤트는 무시 (단, **트랙 파싱 정합을 위해 이벤트 바이트는 정확히 스킵**)
 
+**손상되었거나 특이한 파일:**
+- `MTrk`가 아닌 청크와 6바이트보다 긴 `MThd`의 나머지는 건너뜁니다.
+- 중간에서 끊긴 트랙, 4바이트를 넘는 가변 길이 값, time division 0은 오류입니다.
+- 트랙 길이가 파일보다 길어도 EndOfTrack이 있으면 불러옵니다.
+- 템포 0과 박자표 분자 0(또는 128분음표보다 짧은 분모)인 메타 이벤트는 버립니다.
+
 **파서 정합성 보장 (중요):**
 - 미지원 Channel Events(예: CC/Program Change/Pitch Bend)가 섞여 있어도 **Note 이벤트 파싱이 깨지지 않음**
 - SMF 내 SysEx 이벤트(0xF0/0xF7)는 길이(VLQ)를 읽어 안전하게 스킵함

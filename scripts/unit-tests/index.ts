@@ -929,6 +929,47 @@ test('empty and conductor MIDI tracks end at their last event without creating p
   assert.equal(importMidiFileToProject(bytes).midiParts.length, 0);
 });
 
+const smfHeader = (tracks: number, length = 6, division = 480) => [
+  0x4d, 0x54, 0x68, 0x64, ...u32be(length), ...u16be(1), ...u16be(tracks), ...u16be(division),
+  ...new Array(Math.max(0, length - 6)).fill(0),
+];
+const smfChunk = (id: string, data: number[], declared = data.length) =>
+  [...Array.from(id, c => c.charCodeAt(0)), ...u32be(declared), ...data];
+const shortNote = [0, 0x90, 60, 80, 96, 0x80, 60, 0, 0, 0xff, 0x2f, 0];
+
+test('a truncated track with a huge or negative length fails quickly with a clear error', () => {
+  for (const declared of [0x0fffffff, 0xfffffff0]) {
+    const bytes = Uint8Array.from([...smfHeader(1), ...smfChunk('MTrk', [0, 0x90, 60, 80], declared)]);
+    const started = Date.now();
+    assert.throws(() => parseSmfFromBinary(bytes), /truncated/);
+    assert.ok(Date.now() - started < 500);
+  }
+});
+
+test('a wrong track length is tolerated when EndOfTrack is present', () => {
+  const bytes = Uint8Array.from([...smfHeader(1), ...smfChunk('MTrk', shortNote, shortNote.length + 9)]);
+  assert.equal(importMidiFileToProject(bytes).midiParts[0].notes.length, 1);
+});
+
+test('variable-length quantities longer than four bytes are rejected', () => {
+  const bytes = Uint8Array.from([...smfHeader(1), ...smfChunk('MTrk', [0x81, 0x80, 0x80, 0x80, 0, ...shortNote])]);
+  assert.throws(() => parseSmfFromBinary(bytes), /variable-length/);
+});
+
+test('unknown chunks and a longer MThd are skipped', () => {
+  const bytes = Uint8Array.from([...smfHeader(1, 8), ...smfChunk('XFIH', [1, 2, 3]), ...smfChunk('MTrk', shortNote)]);
+  assert.equal(importMidiFileToProject(bytes).midiParts[0].notes.length, 1);
+  assert.throws(() => parseSmfFromBinary(Uint8Array.from([...smfHeader(1), ...smfChunk('XFIH', [1])])), /missing track 1/);
+});
+
+test('zero division, zero tempo and a zero time signature numerator never reach the project', () => {
+  assert.throws(() => parseSmfFromBinary(Uint8Array.from([...smfHeader(1, 6, 0), ...smfChunk('MTrk', shortNote)])), /division/);
+  const meta = [0, 0xff, 0x51, 3, 0, 0, 0, 0, 0xff, 0x58, 4, 0, 2, 24, 8, 0, 0xff, 0x58, 4, 4, 200, 24, 8];
+  const { timing } = importMidiFileToProject(Uint8Array.from([...smfHeader(1), ...smfChunk('MTrk', [...meta, ...shortNote])]));
+  assert.deepEqual(timing?.tempoMap, [{ tick: 0, mpqn: 500000 }]);
+  assert.deepEqual(timing?.timeSigMap, [{ tick: 0, num: 4, den: 4 }]);
+});
+
 test('running-status ProgramChange stops at the track chunk boundary', () => {
   for (const [tail, programs] of [
     [[7, 35], [33, 35]], // Last byte in the chunk is the program payload.

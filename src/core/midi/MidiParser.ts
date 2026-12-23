@@ -81,9 +81,17 @@ function readVariableLengthQuantity(data: Uint8Array, offset: number): { value: 
     if ((byte & 0x80) === 0) {
       break;
     }
+    // SMF의 가변 길이 값은 최대 4바이트다.
+    if (bytesRead === 4) {
+      throw new Error('Invalid SMF file: variable-length quantity longer than 4 bytes');
+    }
   }
   
   return { value, bytesRead };
+}
+
+function readUint32(data: Uint8Array, offset: number): number {
+  return ((data[offset] << 24) | (data[offset + 1] << 16) | (data[offset + 2] << 8) | data[offset + 3]) >>> 0;
 }
 
 /**
@@ -108,9 +116,9 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
   
   offset = 4;
   
-  // Chunk length (6이어야 함)
-  const headerLength = (data[offset] << 24) | (data[offset + 1] << 16) | (data[offset + 2] << 8) | data[offset + 3];
-  if (headerLength !== 6) {
+  // Chunk length (6 이상. 표준은 길어진 헤더의 나머지를 건너뛰도록 요구한다)
+  const headerLength = readUint32(data, offset);
+  if (headerLength < 6 || 8 + headerLength > data.length) {
     throw new Error('Invalid SMF file: invalid header length');
   }
   offset += 4;
@@ -153,6 +161,11 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
   // PPQN (Pulses Per Quarter Note) - 하위 15비트 사용
   const timeDivision = (timeDivisionByte1 << 8) | timeDivisionByte2;
   
+  if (timeDivision === 0) {
+    throw new Error('Invalid SMF file: time division is 0');
+  }
+  offset = 8 + headerLength;
+  
   const header = {
     format,
     tracks,
@@ -163,23 +176,22 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
   const smfTracks: SmfTrack[] = [];
   
   for (let i = 0; i < tracks; i++) {
-    if (offset >= data.length) {
-      throw new Error(`Invalid SMF file: missing track ${i + 1}`);
+    // 다음 MTrk까지 이동한다. 알 수 없는 청크는 표준에 따라 건너뛴다.
+    let chunkId = '';
+    let trackLength = 0;
+    while (chunkId !== 'MTrk') {
+      offset += trackLength;
+      if (offset + 8 > data.length) {
+        throw new Error(`Invalid SMF file: missing track ${i + 1}`);
+      }
+      chunkId = String.fromCharCode(data[offset], data[offset + 1], data[offset + 2], data[offset + 3]);
+      trackLength = readUint32(data, offset + 4);
+      offset += 8;
     }
     
-    // "MTrk" 확인
-    const trackId = String.fromCharCode(data[offset], data[offset + 1], data[offset + 2], data[offset + 3]);
-    if (trackId !== 'MTrk') {
-      throw new Error(`Invalid SMF file: missing MTrk header for track ${i + 1}`);
-    }
-    offset += 4;
-    
-    // Track length
-    const trackLength = (data[offset] << 24) | (data[offset + 1] << 16) | (data[offset + 2] << 8) | data[offset + 3];
-    offset += 4;
-    
-    // Track data 파싱
-    const trackEnd = offset + trackLength;
+    // Track data 파싱. 선언한 길이가 파일보다 길어도 파일 끝까지만 읽는다.
+    const isShort = offset + trackLength > data.length;
+    const trackEnd = isShort ? data.length : offset + trackLength;
     const events: MidiEvent[] = [];
     let runningStatus = 0;
     let hasChannelData = false;
@@ -423,6 +435,11 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
       }
     }
     
+    // 길이만 틀리고 EndOfTrack이 있는 파일은 받아들이고, 중간에서 끊긴 파일은 거부한다.
+    if (isShort && !events.some(event => event.metaType === 'EndOfTrack')) {
+      throw new Error(`Invalid SMF file: track ${i + 1} is truncated`);
+    }
+    
     // Track Name 찾기
     let trackName: string | undefined;
     for (const event of events) {
@@ -658,10 +675,13 @@ function extractTempoMap(tracks: SmfTrack[]): TempoEvent[] {
       if (event.type === 'Meta' && event.metaType === 'SetTempo' && event.metaData && event.metaData.length >= 3) {
         // MPQN 읽기 (3 bytes, big-endian)
         const mpqn = (event.metaData[0] << 16) | (event.metaData[1] << 8) | event.metaData[2];
-        tempoMap.push({
-          tick: absoluteTick,
-          mpqn,
-        });
+        // 0은 길이가 없는 박이라 시간 변환이 0으로 나누게 되므로 버린다.
+        if (mpqn > 0) {
+          tempoMap.push({
+            tick: absoluteTick,
+            mpqn,
+          });
+        }
       }
     }
   }
@@ -703,11 +723,14 @@ function extractTimeSigMap(tracks: SmfTrack[]): TimeSigEvent[] {
         const denPower = event.metaData[1];
         const den = Math.pow(2, denPower);
         
-        timeSigMap.push({
-          tick: absoluteTick,
-          num,
-          den,
-        });
+        // 분자 0이나 128분음표보다 짧은 박은 마디 길이가 0에 가까워지므로 버린다.
+        if (num > 0 && denPower <= 7) {
+          timeSigMap.push({
+            tick: absoluteTick,
+            num,
+            den,
+          });
+        }
       }
     }
   }
