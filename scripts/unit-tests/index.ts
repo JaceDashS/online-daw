@@ -18,6 +18,7 @@ import { findComponentColorViolations, findRawColors } from './color-token-tests
 import { clearTimingCache, getCachedTicksToSeconds, getCacheStats, MAX_CACHE_ENTRIES } from '../../src/domain/timing/timingCache';
 import { audioLevelStore } from '../../src/utils/audioLevelStore';
 import { playbackController } from '../../src/core/audio/PlaybackController';
+import { getMeasureNumberAtTime } from '../../src/components/Toolbar/TimelinePosition.utils';
 import type { MidiNote, MidiPart, Project } from '../../src/types/project';
 
 type TestFn = () => void | Promise<void>;
@@ -652,6 +653,15 @@ test('level metering stops reading analysers while nothing sounds and resumes wi
     playbackController.hasAudibleSource = originalSource;
     playbackController.getTrackLevel = originalLevel;
   }
+});
+
+test('toolbar measure number follows tempo changes', () => {
+  // 4/4 at PPQN 480: one measure at 120 BPM (2 s), then 60 BPM (4 s per measure).
+  const tempoMap = [{ tick: 0, mpqn: 500000 }, { tick: 1920, mpqn: 1000000 }];
+  assert.deepEqual(
+    [0, 1.99, 2, 4, 5.99, 6].map(time => getMeasureNumberAtTime(time, tempoMap, [4, 4], 480)),
+    [1, 1, 2, 2, 2, 3],
+  );
 });
 
 test('calculatePartDropPosition quantizes the base part to the nearest beat', () => {

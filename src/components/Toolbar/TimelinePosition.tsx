@@ -1,6 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import styles from './TimelinePosition.module.css';
 import { usePlaybackTime } from '../../hooks/usePlaybackTime';
+import { getProject } from '../../store/projectStore';
+import { getPpqn } from '../../domain/timing/timingUtils';
+import { bpmToMpqn } from '../../domain/timing/timingConversions';
+import { getMeasureNumberAtTime } from './TimelinePosition.utils';
 
 interface TimelinePositionProps {
   bpm: number;
@@ -26,13 +30,12 @@ const TimelinePosition: React.FC<TimelinePositionProps> = ({
   // 플레이 헤드 위치를 기반으로 시간과 마디 계산
   const currentTime = usePlaybackTime();
   
-  // 마디 계산 (타임 시그니처 사용)
-  const beatsPerMeasure = timeSignature[0];
-  const beatUnit = timeSignature[1];
-  const noteValueRatio = 4 / beatUnit; // 4/4면 1, 6/8이면 0.5
-  const secondsPerBeat = (60 / bpm) * noteValueRatio;
-  const secondsPerMeasure = beatsPerMeasure * secondsPerBeat;
-  const currentMeasure = Math.floor(currentTime / secondsPerMeasure) + 1;
+  // 템포가 중간에 바뀌므로 마디는 템포맵으로 계산한다. 맵이 없으면 현재 BPM 하나를 쓴다.
+  const project = getProject();
+  const tempoMap = project.timing?.tempoMap?.length
+    ? project.timing.tempoMap
+    : [{ tick: 0, mpqn: bpmToMpqn(bpm) }];
+  const currentMeasure = getMeasureNumberAtTime(currentTime, tempoMap, timeSignature, getPpqn(project));
 
   const formatTime = (seconds: number): string => {
     const minutes = Math.floor(seconds / 60);

@@ -71,3 +71,10 @@
 - Steps: Convert through the cached entry points and through the reference conversion functions.
 - Result: Both return identical values.
 - Test: [scripts/unit-tests/compiled-tempo-tests.ts](../../../../scripts/unit-tests/compiled-tempo-tests.ts)
+
+## Toolbar measure number follows the tempo map
+
+- Input: 4/4, PPQN 480, 120 BPM for the first measure and 60 BPM after it.
+- Steps: Read the toolbar measure at 0, 1.99, 2, 4, 5.99 and 6 seconds.
+- Result: Measures 1, 1, 2, 2, 2 and 3.
+- Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — toolbar measure number follows tempo changes
