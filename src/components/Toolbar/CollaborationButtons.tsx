@@ -169,6 +169,25 @@ const CollaborationButtons: React.FC = () => {
       }
     };
 
+    // 재연결 때 방이 사라졌거나 룸 코드가 바뀐 경우
+    const unsubscribeSession = collaborationManagerRef.current?.onSessionChange((nextRoomCode) => {
+      if (nextRoomCode) {
+        setRoomCode(nextRoomCode);
+        setRoomExpiresAt(collaborationManagerRef.current?.getRoomExpiresAt() ?? null);
+        setExpiryNow(Date.now());
+        showWarning(`The room code changed to ${nextRoomCode}. New participants need the new code.`);
+        return;
+      }
+      setMode('idle');
+      setRoomCode(null);
+      setRoomExpiresAt(null);
+      setParticipants([]);
+      setShowParticipantsDropdown(false);
+      setIsHost(false);
+      setAllowCountdown(null);
+      showError('The room no longer exists. Start hosting again to continue.');
+    });
+
     if (collaborationManagerRef.current) {
       collaborationManagerRef.current.onServerMessage('room-closed', handleRoomClosed);
       collaborationManagerRef.current.onServerMessage('participant-joined', handleParticipantJoined);
@@ -180,6 +199,7 @@ const CollaborationButtons: React.FC = () => {
     }
 
     return () => {
+      unsubscribeSession?.();
       // 메시지 핸들러 제거
       if (collaborationManagerRef.current) {
         collaborationManagerRef.current.offServerMessage('room-closed', handleRoomClosed);

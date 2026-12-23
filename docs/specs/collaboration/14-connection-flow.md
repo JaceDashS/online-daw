@@ -169,3 +169,9 @@ sequenceDiagram
 게스트가 호스트 프로젝트를 적용하지 못하면 편집을 보내지 않는 상태를 유지하고 세 번까지 다시 요청한다. 계속 실패하면 다시 참가하라는 경고를 표시한다.
 
 [Design](../../design/collaboration/14-connection-flow.md#snapshot-failure) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#snapshot-failure)
+
+## Host Room Restore
+
+재연결한 호스트의 방을 복원할 수 없으면 협업 세션을 끝내고 화면을 대기 상태로 바꾼다. 새 룸 코드를 받으면 화면에 새 코드를 표시한다.
+
+[Design](../../design/collaboration/14-connection-flow.md#host-room-restore) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#host-room-restore)

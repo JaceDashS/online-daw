@@ -277,6 +277,23 @@ function restoring(isHost: boolean, result: () => Promise<unknown>) {
   return { manager, calls, sessions, restore };
 }
 
+test('a host whose room cannot be restored ends the whole session and tells the UI', async () => {
+  quiet();
+  const { manager, calls, sessions, restore } = restoring(true, async () => { throw new Error('Room not found'); });
+  await restore();
+  assert.deepEqual(calls.sort(), ['peer', 'signaling', 'sync']);
+  assert.equal(manager.getRoomCode(), null);
+  assert.equal(manager.getIsHost(), false);
+  assert.deepEqual(sessions, [null]);
+});
+
+test('a host restored into a new room reports the new code', async () => {
+  quiet();
+  const { sessions, restore } = restoring(true, async () => '5678');
+  await restore();
+  assert.deepEqual(sessions, ['5678']);
+});
+
 test('a guest stays blocked after a broken snapshot and gives up after three retries', () => {
   quiet();
   const sent: P2PMessage[] = [];

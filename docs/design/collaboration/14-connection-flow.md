@@ -71,3 +71,9 @@ flowchart LR
 `SyncManager.applyProjectState`는 성공 여부를 반환한다. 성공했을 때만 `awaitingBaseline`을 해제하고 실패 횟수를 초기화한다.
 
 [Specification](../../specs/collaboration/14-connection-flow.md#snapshot-failure) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#snapshot-failure)
+
+## Host Room Restore
+
+`CollaborationManager.restoreRoomState`는 `Room not found`이면 `disconnect`를 호출한다. `onSessionChange`는 새 룸 코드 또는 `null`을 알리며 `CollaborationButtons`가 화면을 맞춘다.
+
+[Specification](../../specs/collaboration/14-connection-flow.md#host-room-restore) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#host-room-restore)

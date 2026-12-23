@@ -40,6 +40,7 @@ export class CollaborationManager {
   // 연결 상태 콜백
   private connectionStateCallbacks: Array<(peerId: string, state: ConnectionState) => void> = [];
   private seenP2PMessageIds = new Set<string>();
+  private sessionChangeCallbacks: Array<(roomCode: string | null) => void> = [];
   
   // P2P 재연결 관련
   private p2pReconnectAttempts: Map<string, number> = new Map();
@@ -427,6 +428,16 @@ export class CollaborationManager {
   }
 
   /**
+   * 사용자 조작 없이 호스트 세션이 바뀔 때 알립니다. 새 룸 코드 또는 종료(null)
+   */
+  onSessionChange(callback: (roomCode: string | null) => void): () => void {
+    this.sessionChangeCallbacks.push(callback);
+    return () => {
+      this.sessionChangeCallbacks = this.sessionChangeCallbacks.filter(item => item !== callback);
+    };
+  }
+
+  /**
    * 서버 메시지 수신 콜백 등록 (SignalingClient의 onMessage를 래핑)
    */
   onServerMessage(action: string, callback: (message: ServerToClientMessage) => void): void {
@@ -572,6 +583,7 @@ export class CollaborationManager {
           console.warn(`[CollaborationManager] Room code changed after server restart: ${this.roomCode} -> ${newRoomCode}`);
           this.roomCode = newRoomCode;
           // 호스트는 새 룸 코드로 계속 진행 (게스트는 수동으로 새 룸에 조인해야 함)
+          this.sessionChangeCallbacks.forEach(cb => cb(newRoomCode));
         }
       } else {
         // 게스트: 룸에 다시 조인
@@ -583,11 +595,10 @@ export class CollaborationManager {
       const errorMessage = error instanceof Error ? error.message : String(error);
       if (errorMessage.includes('Room not found') || errorMessage.includes('404')) {
         console.warn(`[CollaborationManager] Room ${this.roomCode} not found after server restart. Room state cannot be restored.`);
-        // 룸 코드 초기화하여 사용자가 수동으로 새 룸에 조인할 수 있도록 함
-        this.roomCode = null;
-        this.isHost = false;
-        this.hostId = null;
-        // 에러를 다시 throw하지 않음 (조용히 처리)
+        // 동기화·피어·시그널링을 함께 정리해 사용자가 다시 시작할 수 있게 합니다.
+        this.roomCode = null; // 없는 방에는 삭제 요청을 보내지 않습니다.
+        this.disconnect();
+        this.sessionChangeCallbacks.forEach(cb => cb(null));
         return;
       }
       // 다른 에러는 그대로 throw

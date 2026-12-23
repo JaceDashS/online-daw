@@ -83,3 +83,12 @@
 - Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a guest stays blocked after a broken snapshot and gives up after three retries
 
 [Specification](../../../specs/collaboration/14-connection-flow.md#snapshot-failure) · [Design](../../../design/collaboration/14-connection-flow.md#snapshot-failure)
+
+## Host Room Restore
+
+- Input — 서버 재시작 뒤 `Room not found` 또는 다른 룸 코드
+- Steps — 호스트의 방 복원을 실행한다.
+- Result — 동기화·피어·시그널링이 함께 정리되고 화면이 바뀌거나, 새 룸 코드가 전달된다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a host whose room cannot be restored ends the whole session and tells the UI · a host restored into a new room reports the new code
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#host-room-restore) · [Design](../../../design/collaboration/14-connection-flow.md#host-room-restore)
