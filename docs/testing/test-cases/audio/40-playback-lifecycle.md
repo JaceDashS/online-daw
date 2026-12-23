@@ -97,3 +97,10 @@ See [Sample Decoding Test Cases](10-sample-decoding.md) for bundled decoder fail
 - Steps: Delete just one unison before its start, including while its sample is still decoding.
 - Result: Only one unison sounds, no removed voice starts after decoding, and the ringing note continues.
 - Test: [playback-live-edit-tests.ts](../../../../scripts/unit-tests/playback-live-edit-tests.ts) — live tail edits, tempo change and project replacement during prefetch · start seek and resume recover active notes once and reconcile startup lead edits
+
+## Playback Clock After Cleanup
+
+- Input: A subscribed playhead, a configured tick interval and a resource cleanup (React StrictMode remount, router leave and return, or back-forward cache).
+- Steps: Terminate the clock worker, send the next clock command and deliver a tick from the new worker.
+- Result: The existing subscriber receives the tick and the new worker uses the configured interval.
+- Test: [playback-clock-tests.ts](../../../../scripts/unit-tests/playback-clock-tests.ts) — playback clock survives worker cleanup

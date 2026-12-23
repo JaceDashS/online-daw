@@ -20,6 +20,7 @@ type PlaybackListener = (time: number) => void;
 
 let worker: Worker | null = null;
 let workerFailed = false;
+let intervalMsSetting: number | null = null;
 const listeners = new Set<PlaybackListener>();
 
 /**
@@ -47,6 +48,10 @@ function ensureWorker(): Worker | null {
         workerFailed = true;
         worker = null;
       };
+      // 정리 뒤에 다시 만든 Worker에도 설정한 틱 간격을 적용한다.
+      if (intervalMsSetting !== null) {
+        worker.postMessage({ type: 'setInterval', intervalMs: intervalMsSetting } satisfies PlaybackCommand);
+      }
     } catch {
       workerFailed = true;
       worker = null;
@@ -131,6 +136,7 @@ export function seekPlaybackClock(time: number, delaySeconds = 0): void {
  * @param intervalMs - 틱 간격 (밀리초)
  */
 export function setPlaybackClockInterval(intervalMs: number): void {
+  intervalMsSetting = intervalMs;
   postCommand({ type: 'setInterval', intervalMs });
 }
 
@@ -139,7 +145,7 @@ export function setPlaybackClockInterval(intervalMs: number): void {
  * 
  * @remarks
  * - Worker 인스턴스를 종료합니다 (`worker.terminate()`)
- * - 모든 리스너를 제거합니다
+ * - 구독은 유지합니다. 다음 명령에서 만드는 새 Worker의 틱도 기존 구독자에게 전달됩니다
  * - 페이지 전환 또는 앱 종료 시 호출해야 합니다
  */
 export function terminatePlaybackClockWorker(): void {
@@ -151,9 +157,6 @@ export function terminatePlaybackClockWorker(): void {
     }
     worker = null;
   }
-  
-  // 리스너 정리
-  listeners.clear();
   
   // 실패 플래그 리셋 (다음에 다시 생성 가능하도록)
   workerFailed = false;

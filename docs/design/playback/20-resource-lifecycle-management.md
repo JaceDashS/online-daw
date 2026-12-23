@@ -216,9 +216,6 @@ export function terminatePlaybackClockWorker(): void {
     worker = null;
   }
   
-  // 리스너 정리
-  listeners.clear();
-  
   // 실패 플래그 리셋 (재생성 가능하도록)
   workerFailed = false;
 }
@@ -227,7 +224,7 @@ export function terminatePlaybackClockWorker(): void {
 #### 특징
 
 - Worker 인스턴스 종료 (`worker.terminate()`)
-- 모든 리스너 제거 (`listeners.clear()`)
+- 구독은 유지합니다. `playbackTimeStore`는 한 번만 구독하므로, 다음 명령에서 만든 새 Worker의 틱도 같은 구독자가 받습니다
 - 실패 플래그 리셋으로 재생성 가능
 
 ### debugLogger Worker
