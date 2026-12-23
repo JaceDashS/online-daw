@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import styles from './MasterChannel.module.css';
 import LevelMeter from './LevelMeter';
+import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 import { getProject, subscribeToProjectChanges, updateMasterVolume, updateMasterPan } from '../../store/projectStore';
 import { AUDIO_CONSTANTS } from '../../constants/ui';
 
@@ -77,7 +78,7 @@ const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) =>
     updateMasterPan(panNormalized);
   }, []);
 
-  const handleVolumeWheel = useCallback((e: React.WheelEvent<HTMLInputElement>) => {
+  const handleVolumeWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
     const delta = e.deltaY > 0 ? -1 : 1; // 아래로 스크롤: 감소, 위로 스크롤: 증가
     // 현재 슬라이더 값 계산 (volume -> slider)
@@ -111,7 +112,7 @@ const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) =>
     updateMasterVolume(volumeNormalized);
   }, [masterVolume]);
 
-  const handlePanWheel = useCallback((e: React.WheelEvent<HTMLInputElement>) => {
+  const handlePanWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
     const delta = e.deltaY > 0 ? -1 : 1; // 아래로 스크롤: 왼쪽, 위로 스크롤: 오른쪽
     const currentValue = Math.round(masterPan * AUDIO_CONSTANTS.PAN_MAX_DISPLAY);
@@ -119,6 +120,9 @@ const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) =>
     const panNormalized = newValue / AUDIO_CONSTANTS.PAN_MAX_DISPLAY;
     updateMasterPan(panNormalized);
   }, [masterPan]);
+
+  const volumeWheelRef = useNonPassiveWheel<HTMLDivElement>(handleVolumeWheel);
+  const panWheelRef = useNonPassiveWheel<HTMLDivElement>(handlePanWheel);
 
   const handleVolumeReset = useCallback((e: React.MouseEvent<HTMLInputElement>) => {
     e.preventDefault();
@@ -223,7 +227,7 @@ const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) =>
             </div>
           </div>
           
-          <div className={styles.volumeControl} onWheel={handleVolumeWheel}>
+          <div className={styles.volumeControl} ref={volumeWheelRef}>
             <div className={styles.controlLabel}>Vol</div>
             <div 
               ref={sliderContainerRef}
@@ -241,7 +245,6 @@ const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) =>
                 value={volumeDisplay}
                 onChange={handleVolumeChange}
                 onDoubleClick={handleVolumeReset}
-                onWheel={handleVolumeWheel}
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
               />
@@ -250,7 +253,7 @@ const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) =>
           </div>
         </div>
         
-        <div className={styles.panControl} onWheel={handlePanWheel}>
+        <div className={styles.panControl} ref={panWheelRef}>
           <div className={styles.controlLabel}>Pan</div>
           <div className={styles.sliderContainer}>
             <input
@@ -261,7 +264,6 @@ const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) =>
               value={panDisplay}
               onChange={handlePanChange}
               onDoubleClick={handlePanReset}
-              onWheel={handlePanWheel}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
             />

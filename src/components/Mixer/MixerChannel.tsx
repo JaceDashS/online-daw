@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import styles from './MixerChannel.module.css';
 import LevelMeter from './LevelMeter';
+import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 import { updateTrack, getProject, subscribeToTrackChanges } from '../../store/projectStore';
 import type { Track } from '../../types/project';
 import { AUDIO_CONSTANTS } from '../../constants/ui';
@@ -79,7 +80,7 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
     updateTrack(track.id, { pan: panNormalized });
   }, [track.id]);
 
-  const handleVolumeWheel = useCallback((e: React.WheelEvent<HTMLInputElement>) => {
+  const handleVolumeWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
     const delta = e.deltaY > 0 ? -1 : 1; // 아래로 스크롤: 감소, 위로 스크롤: 증가
     // 현재 슬라이더 값 계산 (volume -> slider)
@@ -113,7 +114,7 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
     updateTrack(track.id, { volume: volumeNormalized });
   }, [track.id, currentTrack.volume]);
 
-  const handlePanWheel = useCallback((e: React.WheelEvent<HTMLInputElement>) => {
+  const handlePanWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
     const delta = e.deltaY > 0 ? -1 : 1; // 아래로 스크롤: 왼쪽, 위로 스크롤: 오른쪽
     const currentValue = Math.round(currentTrack.pan * AUDIO_CONSTANTS.PAN_MAX_DISPLAY);
@@ -121,6 +122,9 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
     const panNormalized = newValue / AUDIO_CONSTANTS.PAN_MAX_DISPLAY;
     updateTrack(track.id, { pan: panNormalized });
   }, [track.id, currentTrack.pan]);
+
+  const volumeWheelRef = useNonPassiveWheel<HTMLDivElement>(handleVolumeWheel);
+  const panWheelRef = useNonPassiveWheel<HTMLDivElement>(handlePanWheel);
 
   const handleVolumeReset = useCallback((e: React.MouseEvent<HTMLInputElement>) => {
     e.preventDefault();
@@ -341,7 +345,7 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
             </div>
           </div>
           
-          <div className={styles.volumeControl} onWheel={handleVolumeWheel}>
+          <div className={styles.volumeControl} ref={volumeWheelRef}>
             <div className={styles.controlLabel}>Vol</div>
             <div 
               ref={sliderContainerRef}
@@ -359,7 +363,6 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
                 value={volumeDisplay}
                 onChange={handleVolumeChange}
                 onDoubleClick={handleVolumeReset}
-                onWheel={handleVolumeWheel}
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
               />
@@ -368,7 +371,7 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
           </div>
         </div>
         
-        <div className={styles.panControl} onWheel={handlePanWheel}>
+        <div className={styles.panControl} ref={panWheelRef}>
           <div className={styles.controlLabel}>Pan</div>
           <div className={styles.sliderContainer}>
             <input
@@ -379,7 +382,6 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
               value={panDisplay}
               onChange={handlePanChange}
               onDoubleClick={handlePanReset}
-              onWheel={handlePanWheel}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
             />

@@ -1,6 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import styles from './TimelinePosition.module.css';
 import { usePlaybackTime } from '../../hooks/usePlaybackTime';
+import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 import { getProject } from '../../store/projectStore';
 import { getPpqn } from '../../domain/timing/timingUtils';
 import { bpmToMpqn } from '../../domain/timing/timingConversions';
@@ -17,16 +18,6 @@ const TimelinePosition: React.FC<TimelinePositionProps> = ({
   timeSignature,
   onTimeSignatureChange,
 }) => {
-  const timeSignatureRef = useRef(timeSignature);
-  
-  // Keep ref in sync with prop
-  useEffect(() => {
-
-
-
-    timeSignatureRef.current = timeSignature;
-  }, [timeSignature]);
-
   // 플레이 헤드 위치를 기반으로 시간과 마디 계산
   const currentTime = usePlaybackTime();
   
@@ -54,45 +45,30 @@ const TimelinePosition: React.FC<TimelinePositionProps> = ({
     onTimeSignatureChange([timeSignature[0], numValue]);
   };
 
-  const handleBeatsWheel = (e: React.WheelEvent<HTMLSelectElement>) => {
-
-
-
+  const handleBeatsWheel = (e: WheelEvent) => {
     e.preventDefault();
-    const currentTS = timeSignatureRef.current;
+    const currentTS = timeSignature;
     const currentIndex = currentTS[0] - 2;
     const options = Array.from({ length: 15 }, (_, i) => i + 2);
     const delta = e.deltaY > 0 ? 1 : -1;
     const newIndex = Math.max(0, Math.min(options.length - 1, currentIndex + delta));
     const newValue = options[newIndex];
-
-
-
     onTimeSignatureChange([newValue, currentTS[1]]);
-
-
-
   };
 
-  const handleBeatUnitWheel = (e: React.WheelEvent<HTMLSelectElement>) => {
-
-
-
+  const handleBeatUnitWheel = (e: WheelEvent) => {
     e.preventDefault();
-    const currentTS = timeSignatureRef.current;
+    const currentTS = timeSignature;
     const options = [4, 8, 16];
     const currentIndex = options.indexOf(currentTS[1]);
     const delta = e.deltaY > 0 ? 1 : -1;
     const newIndex = Math.max(0, Math.min(options.length - 1, currentIndex + delta));
     const newValue = options[newIndex];
-
-
-
     onTimeSignatureChange([currentTS[0], newValue]);
-
-
-
   };
+
+  const beatsWheelRef = useNonPassiveWheel<HTMLSelectElement>(handleBeatsWheel);
+  const beatUnitWheelRef = useNonPassiveWheel<HTMLSelectElement>(handleBeatUnitWheel);
 
   return (
     <div className={styles.timelinePosition}>
@@ -115,7 +91,7 @@ const TimelinePosition: React.FC<TimelinePositionProps> = ({
           className={styles.timeSignatureSelect}
           value={timeSignature[0]}
           onChange={handleBeatsChange}
-          onWheel={handleBeatsWheel}
+          ref={beatsWheelRef}
         >
           {Array.from({ length: 15 }, (_, i) => i + 2).map((num) => (
             <option key={num} value={num}>
@@ -128,7 +104,7 @@ const TimelinePosition: React.FC<TimelinePositionProps> = ({
           className={styles.timeSignatureSelect}
           value={timeSignature[1]}
           onChange={handleBeatUnitChange}
-          onWheel={handleBeatUnitWheel}
+          ref={beatUnitWheelRef}
         >
           <option value={4}>4</option>
           <option value={8}>8</option>

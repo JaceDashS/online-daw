@@ -18,3 +18,7 @@ Track creation sets gain and pan directly. Subsequent moves compare against the 
 - Result — Both requests reach the AudioParam because the stored target changed twice.
 
 [Specification](../../specs/audio/30-mixer-smoothing.md) · [Architecture](../../architecture/00-index.md) · [Test cases](../../testing/test-cases/audio/30-mixer-smoothing.md)
+
+## Wheel input
+
+The mixer controls and the toolbar time signature selects attach a non-passive native wheel listener through `src/hooks/useNonPassiveWheel.ts`, because React registers `onWheel` passively and `preventDefault` has no effect there. The listener is added once per element, removed on unmount and always calls the latest handler.

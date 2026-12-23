@@ -32,3 +32,10 @@
 - Steps: Load the new project.
 - Result: The master fader, pan and labels show the new project's values.
 - Test: [e2e/mixer-project-replacement.spec.ts](../../../../e2e/mixer-project-replacement.spec.ts) — master fader shows the value of a replaced project
+
+## Wheel over mixer and time signature controls
+
+- Input: The pointer is over a mixer volume or pan slider, or a toolbar time signature select, inside a scrollable panel.
+- Steps: Turn the wheel down one notch.
+- Result: The value changes by one step, the panel does not scroll and the console has no passive listener warning.
+- Test: [e2e/wheel-controls.spec.ts](../../../../e2e/wheel-controls.spec.ts) — wheel changes mixer and time signature controls without scrolling or warnings
