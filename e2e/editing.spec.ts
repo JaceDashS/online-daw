@@ -172,3 +172,16 @@ test('leaving the BPM field without typing keeps an imported fractional tempo', 
   await bpm.blur();
   await expect(bpm).toHaveValue(shown);
 });
+
+test('dragging the BPM value does not leave the field focused', async ({ page }) => {
+  await importQaProject(page);
+  const bpm = page.locator('input[inputmode="numeric"]').first();
+  const box = (await bpm.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y - 30, { steps: 6 });
+  await page.mouse.up();
+  await expect(bpm).not.toHaveValue('120');
+  await page.waitForTimeout(100);
+  await expect(bpm).not.toBeFocused();
+});

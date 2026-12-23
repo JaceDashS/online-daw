@@ -18,3 +18,13 @@ BPM 입력란을 선택했다가 입력 없이 벗어나면 템포를 바꾸지 
 - Result: 템포가 그대로다.
 
 [Design](../../design/app/10-navigation.md#bpm-field-without-edits) · [Test cases](../../testing/test-cases/app/10-navigation.md#bpm-field-without-edits)
+
+## BPM Drag Focus
+
+BPM 값을 드래그해 바꾼 뒤에는 입력란에 포커스가 남지 않아 단축키가 바로 동작한다.
+
+- Input: BPM 값
+- Steps: 위아래로 드래그하고 놓는다.
+- Result: BPM이 바뀌고 입력란은 포커스가 없다.
+
+[Design](../../design/app/10-navigation.md#bpm-drag-focus) · [Test cases](../../testing/test-cases/app/10-navigation.md#bpm-drag-focus)

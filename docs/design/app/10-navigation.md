@@ -21,3 +21,12 @@
 - Output — 템포가 그대로다.
 
 [Specification](../../specs/app/10-navigation.md#bpm-field-without-edits) · [Test cases](../../testing/test-cases/app/10-navigation.md#bpm-field-without-edits) · [Architecture](../../architecture/20-data-flow.md)
+
+## BPM Drag Focus
+
+[BpmControl.tsx](../../../src/components/Toolbar/BpmControl.tsx)는 이동 여부를 ref에 두고, 드래그가 끝나면 입력란에서 포커스를 뺀다.
+
+- Input — BPM 값
+- Output — BPM이 바뀌고 입력란은 포커스가 없다.
+
+[Specification](../../specs/app/10-navigation.md#bpm-drag-focus) · [Test cases](../../testing/test-cases/app/10-navigation.md#bpm-drag-focus) · [Architecture](../../architecture/20-data-flow.md)

@@ -16,3 +16,12 @@
 - Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — leaving the BPM field without typing keeps an imported fractional tempo
 
 [Specification](../../../specs/app/10-navigation.md#bpm-field-without-edits) · [Design](../../../design/app/10-navigation.md#bpm-field-without-edits)
+
+## BPM Drag Focus
+
+- Input — BPM 값
+- Steps — 위아래로 드래그하고 놓는다.
+- Result — BPM이 바뀌고 입력란은 포커스가 없다.
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — dragging the BPM value does not leave the field focused
+
+[Specification](../../../specs/app/10-navigation.md#bpm-drag-focus) · [Design](../../../design/app/10-navigation.md#bpm-drag-focus)

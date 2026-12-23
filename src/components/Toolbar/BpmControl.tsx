@@ -16,6 +16,8 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
   const [isInputFocused, setIsInputFocused] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // BPM이 바뀌면 드래그 구독이 다시 만들어지므로 이동 여부는 ref에 둔다.
+  const hasMovedRef = useRef(false);
 
   // Prop 변경은 다음 렌더 전에 내부 표시 상태에 반영합니다.
   if (initialBpm !== previousInitialBpm) {
@@ -105,6 +107,7 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
     }
     
     // 입력 필드를 직접 클릭한 경우도 드래그 시작 가능 (마우스 이동 시에만 드래그)
+    hasMovedRef.current = false;
     setIsDragging(true);
     setDragStartY(e.clientY);
     setDragStartBpm(bpm);
@@ -118,7 +121,6 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
   useEffect(() => {
     if (!isDragging) return;
 
-    let hasMoved = false;
     const moveThreshold = 3; // 3픽셀 이상 움직여야 드래그로 인식
 
     const handleMouseMove = (e: MouseEvent) => {
@@ -126,7 +128,7 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
       
       // 일정 거리 이상 움직였을 때만 드래그로 인식
       if (deltaY > moveThreshold) {
-        hasMoved = true;
+        hasMovedRef.current = true;
         const deltaY = dragStartY - e.clientY; // 위로 드래그하면 증가
         const sensitivity = 0.5; // 드래그 감도
         const newBpm = Math.round(dragStartBpm + deltaY * sensitivity);
@@ -141,8 +143,10 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
     };
 
     const handleMouseUp = () => {
-      // 클릭만 했고 드래그하지 않았으면 입력 필드 포커스
-      if (!hasMoved && inputRef.current && !isInputFocused) {
+      // 클릭만 했고 드래그하지 않았으면 입력 필드 포커스, 드래그했으면 포커스를 남기지 않는다.
+      if (hasMovedRef.current) {
+        inputRef.current?.blur();
+      } else if (inputRef.current && !isInputFocused) {
         // 약간의 지연을 두어 클릭 이벤트가 먼저 처리되도록 함
         setTimeout(() => {
           if (inputRef.current) {
