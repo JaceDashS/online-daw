@@ -25,3 +25,12 @@
 - Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — dragging the BPM value does not leave the field focused
 
 [Specification](../../../specs/app/10-navigation.md#bpm-drag-focus) · [Design](../../../design/app/10-navigation.md#bpm-drag-focus)
+
+## BPM Wheel
+
+- Input — 스크롤 가능한 도구 모음의 BPM 입력란
+- Steps — 휠을 아래로 한 번 굴린다.
+- Result — 템포가 1 줄고 도구 모음은 스크롤되지 않는다.
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — wheel over the BPM field changes the tempo without scrolling the toolbar
+
+[Specification](../../../specs/app/10-navigation.md#bpm-wheel) · [Design](../../../design/app/10-navigation.md#bpm-wheel)

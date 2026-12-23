@@ -30,3 +30,12 @@
 - Output — BPM이 바뀌고 입력란은 포커스가 없다.
 
 [Specification](../../specs/app/10-navigation.md#bpm-drag-focus) · [Test cases](../../testing/test-cases/app/10-navigation.md#bpm-drag-focus) · [Architecture](../../architecture/20-data-flow.md)
+
+## BPM Wheel
+
+[BpmControl.tsx](../../../src/components/Toolbar/BpmControl.tsx)는 passive인 React `onWheel` 대신 [useNonPassiveWheel.ts](../../../src/hooks/useNonPassiveWheel.ts)를 사용한다.
+
+- Input — 휠 이벤트
+- Output — 1씩 바뀐 BPM
+
+[Specification](../../specs/app/10-navigation.md#bpm-wheel) · [Test cases](../../testing/test-cases/app/10-navigation.md#bpm-wheel) · [Architecture](../../architecture/20-data-flow.md)

@@ -185,3 +185,23 @@ test('dragging the BPM value does not leave the field focused', async ({ page })
   await page.waitForTimeout(100);
   await expect(bpm).not.toBeFocused();
 });
+
+test('wheel over the BPM field changes the tempo without scrolling the toolbar', async ({ page }) => {
+  await importQaProject(page);
+  const input = page.locator('[class*="bpmControl"] input');
+  const panel = page.locator('[class*="bpmControl"]').locator('xpath=..');
+  await panel.evaluate(element => {
+    const spacer = document.createElement('div');
+    spacer.style.cssText = 'flex: none; height: 2000px; width: 1px;';
+    const style = (element as HTMLElement).style;
+    style.height = `${element.getBoundingClientRect().height}px`;
+    style.overflow = 'auto';
+    element.append(spacer);
+  });
+  expect(await panel.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  await input.hover();
+  await page.mouse.wheel(0, 100);
+  await expect(input).toHaveValue('119');
+  await page.waitForTimeout(300);
+  expect(await panel.evaluate(element => element.scrollTop)).toBe(0);
+});

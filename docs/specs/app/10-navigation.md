@@ -28,3 +28,13 @@ BPM 값을 드래그해 바꾼 뒤에는 입력란에 포커스가 남지 않아
 - Result: BPM이 바뀌고 입력란은 포커스가 없다.
 
 [Design](../../design/app/10-navigation.md#bpm-drag-focus) · [Test cases](../../testing/test-cases/app/10-navigation.md#bpm-drag-focus)
+
+## BPM Wheel
+
+BPM 입력란 위에서 휠을 굴리면 템포만 바뀌고 주변 패널은 스크롤되지 않는다.
+
+- Input: 120 BPM과 스크롤 가능한 도구 모음
+- Steps: BPM 위에서 휠을 아래로 한 번 굴린다.
+- Result: 119 BPM이 되고 스크롤 위치는 그대로다.
+
+[Design](../../design/app/10-navigation.md#bpm-wheel) · [Test cases](../../testing/test-cases/app/10-navigation.md#bpm-wheel)

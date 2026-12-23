@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import styles from './BpmControl.module.css';
+import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 
 interface BpmControlProps {
   initialBpm?: number;
@@ -81,7 +82,7 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
     setInputValue(bpm.toString());
   };
 
-  const handleWheel = (e: React.WheelEvent) => {
+  const handleWheel = (e: WheelEvent) => {
     // 입력 필드가 포커스되어 있으면 휠 스크롤 비활성화
     if (isInputFocused) {
       return;
@@ -99,6 +100,7 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
       onBpmChange?.(newBpm);
     }
   };
+  const wheelRef = useNonPassiveWheel<HTMLDivElement>(handleWheel);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     // 입력 필드가 포커스되어 있으면 드래그 비활성화
@@ -175,7 +177,7 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
         <div 
           className={`${styles.inputWrapper} ${isDragging ? styles.dragging : ''}`}
           onMouseDown={handleMouseDown}
-          onWheel={handleWheel}
+          ref={wheelRef}
         >
           <input
             ref={inputRef}
