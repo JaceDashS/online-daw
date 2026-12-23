@@ -126,3 +126,12 @@
 - Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — an open editor follows a project replacement and closes when its clip is gone
 
 [Specification](../../../specs/app/30-project-save-load-specification.md#project-replacement-event) · [Design](../../../design/app/30-project-save-load-specification.md#project-replacement-event)
+
+## Late Demo Response
+
+- Input — 응답이 늦는 초기 데모
+- Steps — 데모가 도착하기 전에 다른 프로젝트를 열고 응답을 보낸다.
+- Result — 연 프로젝트가 남는다.
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — a demo that arrives late does not replace a project opened meanwhile
+
+[Design](../../../design/app/30-project-save-load-specification.md)

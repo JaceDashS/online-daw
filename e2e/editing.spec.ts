@@ -256,3 +256,24 @@ test('an open editor follows a project replacement and closes when its clip is g
   await load();
   await expect(page.getByRole('heading', { name: 'MIDI Editor', exact: true })).toBeHidden();
 });
+
+test('a demo that arrives late does not replace a project opened meanwhile', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let requested = false;
+  await page.route('**/samples/midi-files/**', async route => {
+    requested = true;
+    await held;
+    await route.continue();
+  });
+  await page.goto('/');
+  await expect.poll(() => requested).toBe(true);
+  await page.locator(jsonInput).setInputFiles(qaProject);
+  await expect(clip(page, 'qa-short-1')).toBeVisible();
+  const response = page.waitForResponse('**/samples/midi-files/**');
+  release();
+  await (await response).finished();
+  await page.waitForTimeout(500);
+  await expect(clip(page, 'qa-short-1')).toBeVisible();
+  await expect(trackHeader(page, 'QA Piano')).toBeVisible();
+});
