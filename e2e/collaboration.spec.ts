@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { appOrigin } from './fixtures/origins';
-import { importQaProject, trackHeader } from './fixtures/sequencer';
+import { importQaProject, qaProject, trackHeader } from './fixtures/sequencer';
 import { createSignalingFixture } from './fixtures/signaling';
 
 async function renameTrack(page: Page, previous: string, next: string): Promise<void> {
@@ -37,6 +37,16 @@ test('shares snapshots and live edits over native WebRTC while keeping mute and 
     await guest.getByTitle('Collaboration', { exact: true }).hover();
     await guest.getByTitle('Join an existing session', { exact: true }).click();
     await guest.getByPlaceholder('0000').fill(signaling.roomCode);
+    // Fail one negotiation after signaling has accepted the guest, then retry in place.
+    await guest.evaluate(() => {
+      const createOffer = RTCPeerConnection.prototype.createOffer;
+      RTCPeerConnection.prototype.createOffer = (): Promise<never> => {
+        RTCPeerConnection.prototype.createOffer = createOffer;
+        return Promise.reject(new Error('First offer failed'));
+      };
+    });
+    await guest.getByTitle('Join', { exact: true }).click();
+    await expect(guest.getByText('First offer failed', { exact: true })).toBeVisible();
     await guest.getByTitle('Join', { exact: true }).click();
     await expect(trackHeader(guest, 'QA Piano')).toBeVisible({ timeout: 12_000 });
     await expect(trackHeader(guest, 'Host snapshot track')).toBeVisible();
@@ -53,6 +63,44 @@ test('shares snapshots and live edits over native WebRTC while keeping mute and 
     await expect(trackHeader(host, 'QA Piano').getByTitle('Mute (Auto)', { exact: true })).toBeVisible();
     await expect(trackHeader(guest, 'QA Piano').getByTitle('Mute (Manual)', { exact: true })).toBeVisible();
     await expect(trackHeader(guest, 'Guest live track').getByTitle('Mute', { exact: true })).toBeVisible();
+    for (const page of [host, guest]) {
+      await page.locator('input[accept=".json"]').setInputFiles(qaProject);
+      await expect(page.getByText(/leave.*session/i)).toBeVisible();
+      await expect(trackHeader(page, 'Guest live track')).toBeVisible();
+    }
+
+    // Format 0, one quarter note on a track named "Duet".
+    await guest.locator('input[accept=".mid,.midi"]').setInputFiles({
+      name: 'duet.mid',
+      mimeType: 'audio/midi',
+      buffer: Buffer.from('4d546864000000060000000101e04d54726b0000001500ff03044475657400903c608360803c0000ff2f00', 'hex'),
+    });
+    await expect(guest.getByRole('button', { name: 'Import', exact: true })).toBeVisible();
+    await expect(guest.getByText('Start as new project')).toBeHidden();
+    await guest.getByLabel('Start from track:').selectOption('6');
+    await guest.getByRole('button', { name: 'Import', exact: true }).click();
+    for (const page of [guest, host]) {
+      await expect(trackHeader(page, 'Duet')).toBeVisible();
+      await expect(page.locator('[data-part-id^="part-"]')).toHaveCount(1);
+      await expect(trackHeader(page, 'Host live track')).toBeVisible();
+    }
+
+    await guest.getByTitle('Room participants', { exact: true }).click();
+    await guest.getByTitle('Leave session', { exact: true }).click();
+    await guest.locator('input[accept=".json"]').setInputFiles(qaProject);
+    await expect(trackHeader(guest, 'Duet')).toHaveCount(0);
+    await expect(trackHeader(host, 'Duet')).toBeVisible();
+    await guest.getByTitle('Collaboration', { exact: true }).hover();
+    await guest.getByTitle('Join an existing session', { exact: true }).click();
+    await guest.getByPlaceholder('0000').fill(signaling.roomCode);
+    await guest.getByTitle('Join', { exact: true }).click();
+    await expect(trackHeader(guest, 'Duet')).toBeVisible({ timeout: 12_000 });
+    await renameTrack(host, 'Duet', 'Rejoined duet');
+    await expect(trackHeader(guest, 'Rejoined duet')).toBeVisible();
+    await host.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(guest.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+    await host.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(guest.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     signaling.assertExpectedMessages();
   } finally {
     await Promise.all([guestContext.close(), hostContext.close()]);

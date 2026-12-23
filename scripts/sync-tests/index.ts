@@ -13,6 +13,7 @@ import { mergeNotes, splitNote, undoMidiPart, redoMidiPart } from '../../src/sto
 import { SyncManager } from '../../src/core/sync/SyncManager';
 import { playbackController } from '../../src/core/audio/PlaybackController';
 import { CollaborationManager } from '../../src/core/sync/CollaborationManager';
+import { isCollaborationSessionActive, setCollaborationManager } from '../../src/core/sync/collaborationSession';
 import { encodeTransfer, FrameReceiver } from '../../src/core/sync/messageFrames';
 import { WebRTCManager } from '../../src/core/sync/WebRTCManager';
 import type { ChangeMessage, P2PMessage, RemoteChange } from '../../src/core/sync/types/p2p';
@@ -480,6 +481,37 @@ test('SyncManager: master volume changes remain local', () => {
   manager.disconnect();
 });
 
+for (const failure of ['signaling', 'peer']) {
+  const manager = Object.create(CollaborationManager.prototype) as CollaborationManager;
+  const closed: string[] = [];
+  Object.assign(manager, {
+    isHost: false, clientId: 'guest', roomCode: null,
+    p2pMessageCallbacks: [], p2pReconnectTimers: new Map(), p2pReconnectAttempts: new Map(),
+    signalingClient: {
+      getRoom: async () => ({ allowJoin: true, hostId: 'host' }),
+      joinRoom: async () => {
+        assert.ok(isCollaborationSessionActive());
+        if (failure === 'signaling') throw new Error('signaling failed');
+        return { hostId: 'host' };
+      },
+      disconnect: () => closed.push('signaling'),
+    },
+    webRTCManager: { disconnect: () => closed.push('peer') },
+    createWebRTCManager: () => ({ disconnect: () => closed.push('peer') }),
+    connectToHost: async () => { throw new Error('peer failed'); },
+  });
+  setCollaborationManager(manager);
+  try {
+    await assert.rejects(manager.joinRoom('1234'), new RegExp(failure + ' failed'));
+    test(`CollaborationManager: ${failure} failure releases project replacement guard`, () => {
+      assert.equal(isCollaborationSessionActive(), false);
+      assert.equal((manager as unknown as Record<string, unknown>).syncManager, null);
+      assert.deepEqual(closed.sort(), ['peer', 'peer', 'signaling']);
+    });
+  } finally {
+    setCollaborationManager(null);
+  }
+}
 
 test('CollaborationManager: disconnect disposes the active SyncManager', () => {
   let syncDisconnectCount = 0;

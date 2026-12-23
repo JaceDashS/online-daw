@@ -29,3 +29,9 @@
 - Test — `e2e/collaboration.spec.ts`.
 
 [Browser test coverage](../../20-browser-tests.md)
+## Shared Project Import
+
+- Input — Two connected Chromium profiles with a shared song, a local JSON file and a one-note MIDI file.
+- Steps — Attempt JSON replacement on both peers, import MIDI into a new track, then leave and reopen JSON as the guest.
+- Result — Both peers keep their edits and receive the new track and part. Only the guest loads the local project after leaving.
+- Test — [Collaboration workflow](../../../../e2e/collaboration.spec.ts) · [Load rules](../../../specs/app/30-project-save-load-specification.md#collaboration)

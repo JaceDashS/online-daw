@@ -416,3 +416,12 @@ A native destination belongs to the active document. Replacing the document inva
 
 Desktop Open returns UTF-8 project text or base64 MIDI bytes. After reopening JSON, the first Quick Save asks where to save MIDI. A name from the project can suggest a filename but cannot authorize an overwrite. Cancelling leaves Quick Save in JSON-only mode until a new Save As. Only a successful MIDI save beside the JSON records the actual companion basename. Files in separate directories retain their selected destinations for the current session only.
 
+## Collaboration
+
+방을 열거나 참여한 동안에는 호스트와 참여자 모두 JSON 열기와 MIDI로 새 프로젝트 시작을 사용할 수 없다. 기존 곡에 MIDI를 추가하거나 저장하고 내보내는 작업은 계속 가능하다.
+
+- Input — 두 사용자가 함께 편집하는 곡과 로컬 MIDI 파일
+- Steps — 참여자가 MIDI를 불러와 새 트랙에 추가한다.
+- Result — 양쪽의 기존 곡이 유지되고 추가한 트랙과 파트가 공유된다.
+
+[Design](../../design/app/30-project-save-load-specification.md#collaboration) · [Tests](../../testing/test-cases/app/30-project-save-load-specification.md#collaboration)

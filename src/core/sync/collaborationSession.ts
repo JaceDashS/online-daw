@@ -14,6 +14,11 @@ export function getCollaborationManager(): CollaborationManager | null {
   return currentManager;
 }
 
+/** Whether project replacement must be prevented, including rooms with no connected peers. */
+export function isCollaborationSessionActive(): boolean {
+  return getCollaborationManager()?.getRoomCode() != null;
+}
+
 export function subscribeCollaborationManager(listener: ManagerListener): () => void {
   listeners.add(listener);
   listener(currentManager);

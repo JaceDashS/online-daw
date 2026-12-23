@@ -25,6 +25,7 @@ import { importMidiFileToProject } from '../core/midi/MidiParser';
 import { checkAndUpdatePartyTime } from '../utils/partyTime';
 import { subscribeAudioLoading } from '../utils/audioLoadingStore';
 import { initLongTaskLogger } from '../utils/longTaskLogger';
+import { isCollaborationSessionActive } from '../core/sync/collaborationSession';
 
 // 초기 로드할 MIDI 파일 목록
 const DEFAULT_MIDI_FILES = [
@@ -65,7 +66,7 @@ const DawPage: React.FC = () => {
     const loadRandomMidiFile = async () => {
       // 이미 프로젝트에 MIDI 파트가 있으면 로드하지 않음 (새로고침이 아닌 경우)
       const currentProject = getProject();
-      if (currentProject.midiParts.length > 0) {
+      if (currentProject.midiParts.length > 0 || isCollaborationSessionActive()) {
         stopWatching();
         return;
       }
@@ -94,7 +95,7 @@ const DawPage: React.FC = () => {
         const project = importMidiFileToProject(uint8Array);
 
         // 로드 중에 사용자가 작업을 시작했거나 컴포넌트가 사라졌으면 데모를 버린다.
-        if (cancelled || projectTouched || getProject() !== currentProject) {
+        if (cancelled || projectTouched || getProject() !== currentProject || isCollaborationSessionActive()) {
           return;
         }
         stopWatching();

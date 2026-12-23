@@ -30,7 +30,7 @@ export const test = base.extend({
   },
 });
 
-const qaProject = fileURLToPath(new URL('../../case-tests/fixtures/qa-project.json', import.meta.url));
+export const qaProject = fileURLToPath(new URL('../../case-tests/fixtures/qa-project.json', import.meta.url));
 
 export async function importQaProject(page: Page): Promise<void> {
   await page.goto('/');

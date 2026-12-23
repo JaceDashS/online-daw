@@ -42,3 +42,17 @@ flowchart LR
 
 [Specification](../../specs/app/30-project-save-load-specification.md#project-replacement) · [Architecture](../../architecture/20-data-flow.md) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md)
 
+## Collaboration
+
+[collaborationSession.ts](../../../src/core/sync/collaborationSession.ts)의 `isCollaborationSessionActive`는 연결된 상대가 없어도 방 코드가 있으면 참이다. 전체 교체는 트랙과 파트가 함께 전파되지 않으므로 [SaveLoadButtons](../../../src/components/Toolbar/SaveLoadButtons.tsx)와 [DawPage](../../../src/pages/DawPage.tsx)는 비동기 작업 뒤에도 방 상태를 확인한다. MIDI 추가에는 기존 `planMidiMerge`와 트랙 및 파트 추가 액션을 사용한다.
+
+```mermaid
+flowchart LR
+    A[Local file] --> B{Room active?}
+    B -- No --> C[Standalone load]
+    B -- Yes --> D{Add MIDI?}
+    D -- Yes --> E[Sync track and part additions]
+    D -- No --> F[Keep shared project]
+```
+
+[Specification](../../specs/app/30-project-save-load-specification.md#collaboration) · [Tests](../../testing/test-cases/app/30-project-save-load-specification.md#collaboration)

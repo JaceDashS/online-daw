@@ -2,6 +2,8 @@ import { getDocumentGeneration } from '../../store/projectState';
 import { boundFile, quickSaveNativeProject, saveNativeProjectAs, type ProjectFile } from './projectFiles';
 import { planMidiMerge } from '../../core/midi/importPlan';
 import { generateUUID } from '../../core/sync/utils/uuid';
+import { isCollaborationSessionActive } from '../../core/sync/collaborationSession';
+import { showWarning } from '../../utils/toastStore';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import styles from './SaveLoadButtons.module.css';
 import { getProject, setProject } from '../../store/projectStore';
@@ -83,6 +85,14 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   const projectNameInputRef = useRef<HTMLInputElement>(null);
   
   const isNarrowScreen = windowWidth <= BREAKPOINTS.ICON_ONLY;
+  const collaborationActive = isCollaborationSessionActive();
+  const replaceProjectOnImport = startAsNewProject && !collaborationActive;
+
+  const preventCollaborativeReplacement = () => {
+    if (!isCollaborationSessionActive()) return false;
+    showWarning('Leave the collaboration session before opening a project or starting a new project. You can still import MIDI into the current project.');
+    return true;
+  };
 
   const handleQuickSave = useCallback(async () => {
     const destination = currentFile();
@@ -369,6 +379,10 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   };
 
   const handleLoadProject = async () => {
+    if (preventCollaborativeReplacement()) {
+      setShowFileDropdown(false);
+      return;
+    }
     // Electron 환경: 파일 열기 다이얼로그 사용
     if (!isWeb && window.electronAPI) {
       try {
@@ -393,6 +407,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         
         // 로드된 파일 정보 저장 (파일 핸들 포함)
         const baseFileName = result.fileName?.replace(/\.json$/i, '') || 'project';
+        if (preventCollaborativeReplacement()) return;
         if (onLoad) {
           onLoad(project);
         } else {
@@ -439,10 +454,10 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         
         // 기존 프로젝트에 MIDI 파트가 있으면 확인 모달 표시
         const currentProject = getProject();
-        if (currentProject.midiParts.length > 0 || currentProject.tracks.length > 1) {
+        if (isCollaborationSessionActive() || currentProject.midiParts.length > 0 || currentProject.tracks.length > 1) {
           setPendingProject(project);
           setPendingFileInput(null);
-          setStartAsNewProject(true);
+          setStartAsNewProject(!isCollaborationSessionActive());
           setImportToSingleTrack(false);
           setStartFromTrack(currentProject.tracks.length);
           setShowConfirmModal(true);
@@ -538,10 +553,10 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         
         // 기존 프로젝트에 MIDI 파트가 있으면 확인 모달 표시
         const currentProject = getProject();
-        if (currentProject.midiParts.length > 0 || currentProject.tracks.length > 1) {
+        if (isCollaborationSessionActive() || currentProject.midiParts.length > 0 || currentProject.tracks.length > 1) {
           setPendingProject(project);
           setPendingFileInput(e.target);
-          setStartAsNewProject(true);
+          setStartAsNewProject(!isCollaborationSessionActive());
           setImportToSingleTrack(false);
           setStartFromTrack(currentProject.tracks.length);
           setShowConfirmModal(true);
@@ -569,6 +584,10 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (preventCollaborativeReplacement()) {
+      e.target.value = '';
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = (event) => {
@@ -594,6 +613,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
 
         
         // 프로젝트 로드 (마이그레이션은 setProject 내부에서 자동 처리)
+        if (preventCollaborativeReplacement()) return;
         if (onLoad) {
           onLoad(project);
         } else {
@@ -638,6 +658,11 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
 
   const handleConfirmLoad = () => {
     if (!pendingProject) return;
+    // A room can be joined while the standalone import dialog is still open.
+    if (startAsNewProject && preventCollaborativeReplacement()) {
+      setStartAsNewProject(false);
+      return;
+    }
     
     if (startAsNewProject) {
       // 새 프로젝트로 시작
@@ -949,7 +974,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
             </div>
             <div className={styles.modalBody}>
               <div className={styles.modalCheckboxGroup}>
-                <label className={styles.modalCheckboxLabel}>
+                {!collaborationActive && <label className={styles.modalCheckboxLabel}>
                   <input
                     type="checkbox"
                     checked={startAsNewProject}
@@ -957,9 +982,9 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
                     className={styles.modalCheckbox}
                   />
                   <span>Start as new project</span>
-                </label>
+                </label>}
                 
-                {!startAsNewProject && (
+                {!replaceProjectOnImport && (
                   <>
                     <label className={styles.modalCheckboxLabel}>
                       <input
@@ -1028,7 +1053,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
                 className={styles.modalButtonConfirm}
                 onClick={handleConfirmLoad}
               >
-                {startAsNewProject ? 'Load' : 'Import'}
+                {replaceProjectOnImport ? 'Load' : 'Import'}
               </button>
             </div>
           </div>

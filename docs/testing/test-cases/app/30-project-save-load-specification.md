@@ -65,3 +65,11 @@
 - Result: 기존 형식은 마이그레이션되며 새 문서를 열 때마다 문서 세대가 한 번씩 증가한다.
 - Test: [scripts/store-tests/index.ts](../../../../scripts/store-tests/index.ts) — projectState: valid empty timing maps and legacy timing defaults still load
 
+## Collaboration
+
+- Input — 별도 브라우저의 호스트와 참여자, JSON 프로젝트와 단일 트랙 MIDI
+- Steps — 양쪽에서 JSON을 열고 참여자가 MIDI를 가져온 다음 방을 나가 같은 JSON을 다시 연다.
+- Result — 방 안에서는 양쪽 모두 교체 경고가 표시된다. 새 MIDI 파트만 공유되고 퇴장 후에는 참여자만 로컬 곡으로 교체된다.
+- Test — [Collaboration workflow](../../../../e2e/collaboration.spec.ts)
+
+[Specification](../../../specs/app/30-project-save-load-specification.md#collaboration) · [Design](../../../design/app/30-project-save-load-specification.md#collaboration)
