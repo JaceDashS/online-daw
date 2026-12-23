@@ -326,6 +326,63 @@ test('master pan feeds both meters and destination, retaining its setting across
   }
 });
 
+test('ensureReady during dispose waits for the close and prepares a new context', async () => {
+  const closes: Deferred<void>[] = [];
+  const contexts: Context[] = [];
+  class Context {
+    state = 'running';
+    destination = fakeNode();
+    currentTime = 0;
+    createGain = fakeNode;
+    createStereoPanner = fakeNode;
+    createChannelSplitter = fakeNode;
+    createAnalyser = fakeNode;
+    constructor() { contexts.push(this); }
+    close() {
+      this.state = 'closed';
+      const pending = deferred<void>();
+      closes.push(pending);
+      return pending.promise;
+    }
+  }
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { AudioContext: Context } });
+  try {
+    const engine = new AudioEngine();
+    Object.assign(engine, { loadDrumSampleMap: async () => new Map(), loadPianoKeyMap: async () => new Map() });
+    await engine.ensureReady();
+    const disposal = engine.dispose();
+    let ready = false;
+    const next = engine.ensureReady().then(() => { ready = true; });
+    await flush();
+    assert.equal(ready, false, 'not ready while the old context is closing');
+    closes[0].resolve();
+    await disposal;
+    await next;
+    assert.equal(contexts.length, 2);
+    assert.equal(engine.getContext(), contexts[1] as unknown as AudioContext);
+  } finally {
+    if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+});
+
+test('repeated preview of one pitch leaves a single voice that key-up releases', async () => {
+  const { engine, sources, setTime } = createHarness();
+  (engine as unknown as { ensureSampleLoaded(): Promise<unknown> }).ensureSampleLoaded = async () => BUFFER;
+  for (let i = 0; i < 50; i += 1) {
+    setTime(i * 0.002);
+    await engine.previewNote(60);
+  }
+  // Late endings of the replaced voices must not drop the newest voice.
+  for (const source of sources.slice(0, -1)) source.onended?.();
+  setTime(0.2);
+  engine.stopPreview(60);
+  assert.equal(sources.length, 50);
+  assert.ok(sources.slice(0, -1).every(source => source.stopTime <= 0.2), 'every replaced voice stops at once');
+  assert.ok(sources.at(-1)!.stopTime <= 0.3, 'key-up releases the newest voice');
+});
+
 test('cold preview released before decode never starts a voice', async () => {
   const { engine, sources, nextDecode } = createHarness();
   const preview = engine.previewNote(60);

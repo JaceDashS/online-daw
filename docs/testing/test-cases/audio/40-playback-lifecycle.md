@@ -118,3 +118,15 @@ See [Sample Decoding Test Cases](10-sample-decoding.md) for bundled decoder fail
 - Steps: Request a beat that was just scheduled.
 - Result: It is not scheduled twice, and tick sounds are generated once per audio context.
 - Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — Metronome keeps recent tick keys when the audio clock is far ahead of the timeline
+
+## Play While The Context Is Being Recreated
+
+- Input: A latency change or cleanup whose `AudioContext.close()` has not finished.
+- Steps: Call `ensureReady()` (play or preview) before the close resolves.
+- Result: The call waits for disposal and then prepares a new context.
+- Test: [audio-engine-lifecycle-tests.ts](../../../../scripts/unit-tests/audio-engine-lifecycle-tests.ts) — ensureReady during dispose waits for the close and prepares a new context
+
+- Input: 50 previews of the same pitch 2 ms apart.
+- Steps: Deliver the endings of the replaced voices, then release the key.
+- Result: Only the newest voice remains and the release stops it.
+- Test: [audio-engine-lifecycle-tests.ts](../../../../scripts/unit-tests/audio-engine-lifecycle-tests.ts) — repeated preview of one pitch leaves a single voice that key-up releases

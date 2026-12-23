@@ -164,6 +164,7 @@ export class AudioEngine {
   private pianoKeyMap: Map<number, PianoKeySample> | null = null;
   private drumSampleMap: Map<number, DrumSample> | null = null;
   private readyPromise: Promise<void> | null = null;
+  private disposePromise: Promise<void> | null = null;
   private activeVoices = new Set<AudioVoice>();
   private stopGeneration = 0; // stopAll() 호출마다 증가 (샘플 로드 후 지연 예약 무효화)
   private previewVoices = new Map<number, PreviewVoice>();
@@ -306,6 +307,10 @@ export class AudioEngine {
   }
 
   async ensureReady(): Promise<void> {
+    // 닫히는 중인 컨텍스트의 readyPromise를 돌려주지 않도록 dispose가 끝난 뒤 다시 준비한다.
+    if (this.disposePromise) {
+      return this.disposePromise.then(() => this.ensureReady());
+    }
     if (this.readyPromise) {
       return this.readyPromise;
     }
@@ -1261,7 +1266,15 @@ export class AudioEngine {
    * - 상태 초기화
    * - 컴포넌트 언마운트 또는 페이지 전환 시 호출해야 합니다
    */
-  async dispose(): Promise<void> {
+  dispose(): Promise<void> {
+    const disposal = this.disposePromise ?? this.releaseResources().finally(() => {
+      this.disposePromise = null;
+    });
+    this.disposePromise = disposal;
+    return disposal;
+  }
+
+  private async releaseResources(): Promise<void> {
     // 1. 모든 활성 오디오 소스 중지
     this.invalidatePendingSampleRetries();
     const now = this.getCurrentTime();
