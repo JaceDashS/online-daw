@@ -500,6 +500,18 @@ test('projectActions: updateBpm updates timing and emits a bpm event', () => {
   unsubscribe();
 });
 
+test('projectActions: updateBpm sends one event however many clips exist', () => {
+  resetProject();
+  for (let i = 0; i < 200; i++) {
+    addMidiPart({ id: `bpm-part-${i}`, trackId: getProject().tracks[0].id, startTick: i * 1920, durationTicks: 1920, notes: [] });
+  }
+  const events: string[] = [];
+  const unsubscribe = subscribeToProjectChanges((event) => events.push(event.type));
+  updateBpm(90);
+  unsubscribe();
+  assert.deepEqual(events, ['bpm']);
+});
+
 test('projectActions: updateTimeSignature updates timing', () => {
   resetProject();
 

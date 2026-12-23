@@ -43,6 +43,15 @@
 
 이전 비용의 대부분은 호출마다 템포맵 전체를 문자열 키로 만드는 데 들었습니다.
 
+## Tempo Change Events
+
+`updateBpm`은 파트 수와 관계없이 `bpm` 이벤트 하나만 발행한다. tick 데이터는 바뀌지 않으며 구독자는 이 이벤트로 초 단위 값을 다시 계산한다.
+
+- Input: 클립 200개가 있는 프로젝트
+- Steps: BPM을 90으로 바꾼다.
+- Result: 프로젝트 이벤트는 201개가 아니라 `bpm` 하나다.
+- Test: [Store tests](../../../scripts/store-tests/index.ts) — projectActions: updateBpm sends one event however many clips exist
+
 ## Related Documents
 
 - [`데이터 인덱싱`](40-indexing.md)

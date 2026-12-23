@@ -22,7 +22,7 @@ import { clearTimingCache } from '../domain/timing/timingCache';
  * 
  * @remarks
  * timing.tempoMap[0]을 업데이트합니다.
- * 모든 MIDI 파트에 변경 이벤트가 발행됩니다.
+ * 파트 수와 관계없이 bpm 이벤트 하나를 발행합니다.
  */
 export const updateBpm = (bpm: number): void => {
   const project = getProject();
@@ -43,11 +43,8 @@ export const updateBpm = (bpm: number): void => {
   // BPM 변경 시 시간 변환 캐시 클리어 (템포맵 변경됨)
   clearTimingCache();
   
+  // tick 데이터는 그대로이므로 구독자는 bpm 이벤트 하나로 초 단위 값을 다시 계산한다.
   notifyProjectChange({ type: 'bpm' as const, bpm });
-  // 미디파트 위치가 변경되었으므로 변경 이벤트 발행
-  project.midiParts.forEach(part => {
-    notifyProjectChange({ type: 'midiPart' as const, partId: part.id });
-  });
 };
 
 /**
