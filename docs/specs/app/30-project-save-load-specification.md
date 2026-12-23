@@ -450,3 +450,13 @@ MIDI 불러오기 방식을 묻는 대화상자가 열리면 File 메뉴는 닫�
 - Result: 대화상자가 열리고 메뉴는 닫힌다.
 
 [Design](../../design/app/30-project-save-load-specification.md#file-menu-during-midi-import) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#file-menu-during-midi-import)
+
+## Latest File Wins
+
+파일을 읽는 동안 다른 파일을 고르면 나중에 고른 파일만 적용한다.
+
+- Input: 읽기가 느린 파일과 그 뒤에 고른 파일
+- Steps: 두 파일을 차례로 연다.
+- Result: 나중 파일의 내용이 남는다.
+
+[Design](../../design/app/30-project-save-load-specification.md#latest-file-wins) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#latest-file-wins)

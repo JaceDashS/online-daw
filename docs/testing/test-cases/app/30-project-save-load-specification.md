@@ -98,3 +98,12 @@
 - Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — the File menu closes when a native MIDI load asks how to import
 
 [Specification](../../../specs/app/30-project-save-load-specification.md#file-menu-during-midi-import) · [Design](../../../design/app/30-project-save-load-specification.md#file-menu-during-midi-import)
+
+## Latest File Wins
+
+- Input — 읽기가 느린 파일과 그 뒤에 고른 파일
+- Steps — 두 파일을 차례로 연다.
+- Result — 나중 파일의 내용이 남는다.
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — a slow project read does not replace a file opened after it
+
+[Specification](../../../specs/app/30-project-save-load-specification.md#latest-file-wins) · [Design](../../../design/app/30-project-save-load-specification.md#latest-file-wins)

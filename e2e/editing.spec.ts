@@ -121,3 +121,24 @@ test('the File menu closes when a native MIDI load asks how to import', async ({
   await expect(page.getByRole('button', { name: 'Load', exact: true })).toBeVisible();
   await expect(file).toHaveAttribute('aria-expanded', 'false');
 });
+
+test('a slow project read does not replace a file opened after it', async ({ page }) => {
+  await page.addInitScript(() => {
+    const read = FileReader.prototype.readAsText;
+    FileReader.prototype.readAsText = function (blob, encoding) {
+      if (blob instanceof File && blob.name === 'slow.json') {
+        setTimeout(() => { read.call(this, blob, encoding); Object.assign(window, { slowRead: true }); }, 1500);
+      } else read.call(this, blob, encoding);
+    };
+  });
+  await importQaProject(page);
+  const slow = JSON.parse(readFileSync(qaProject, 'utf8'));
+  slow.tracks[0].name = 'Stale file';
+  await page.locator(jsonInput).setInputFiles({ name: 'slow.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(slow)) });
+  await page.locator(jsonInput).setInputFiles(qaProject);
+  await page.waitForFunction(() => 'slowRead' in window);
+  await page.waitForTimeout(300);
+  await expect(trackHeader(page, 'QA Piano')).toBeVisible();
+  await expect(trackHeader(page, 'Stale file')).toHaveCount(0);
+});

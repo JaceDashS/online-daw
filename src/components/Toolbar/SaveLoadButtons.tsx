@@ -72,6 +72,8 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   const [projectName, setProjectName] = useState('project');
   const [loadedProjectFile, setLoadedProjectFile] = useState<ProjectFile | null>(null);
   const saveAttempt = useRef(0);
+  // 뒤에 시작한 불러오기가 있으면 늦게 끝난 파일 읽기는 버린다.
+  const loadAttempt = useRef(0);
   const currentFile = useCallback(() =>
     boundFile(loadedProjectFile, getDocumentGeneration()),
   [loadedProjectFile]);
@@ -542,7 +544,9 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     if (!file) return;
 
     const reader = new FileReader();
+    const attempt = ++loadAttempt.current;
     reader.onload = (event) => {
+      if (attempt !== loadAttempt.current) return;
       try {
         if (!event.target || !(event.target.result instanceof ArrayBuffer)) {
           throw new Error('Invalid file format: expected MIDI file');
@@ -591,7 +595,9 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     }
 
     const reader = new FileReader();
+    const attempt = ++loadAttempt.current;
     reader.onload = (event) => {
+      if (attempt !== loadAttempt.current) return;
       try {
         // FileReader result 타입 가드
         if (!event.target || typeof event.target.result !== 'string') {

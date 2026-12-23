@@ -78,3 +78,12 @@ flowchart LR
 - Output — 대화상자가 열리고 메뉴는 닫힌다.
 
 [Specification](../../specs/app/30-project-save-load-specification.md#file-menu-during-midi-import) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#file-menu-during-midi-import) · [Architecture](../../architecture/20-data-flow.md)
+
+## Latest File Wins
+
+[SaveLoadButtons.tsx](../../../src/components/Toolbar/SaveLoadButtons.tsx)는 읽기마다 번호를 매기고 가장 최근 번호의 결과만 적용한다.
+
+- Input — 읽기가 느린 파일과 그 뒤에 고른 파일
+- Output — 나중 파일의 내용이 남는다.
+
+[Specification](../../specs/app/30-project-save-load-specification.md#latest-file-wins) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#latest-file-wins) · [Architecture](../../architecture/20-data-flow.md)
