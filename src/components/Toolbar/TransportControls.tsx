@@ -415,20 +415,20 @@ const TransportControls: React.FC = () => {
       <div className={styles.transportDisplay}>
         <div className={styles.controlsWrapper}>
           {isPlaying ? (
-            <button className={styles.pauseButton} onClick={togglePlayPause}>
+            <button className={styles.pauseButton} aria-label="Pause" onClick={togglePlayPause}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect x="6" y="4" width="4" height="16" fill="currentColor"/>
                 <rect x="14" y="4" width="4" height="16" fill="currentColor"/>
               </svg>
             </button>
           ) : (
-            <button className={styles.playButton} onClick={togglePlayPause}>
+            <button className={styles.playButton} aria-label="Play" onClick={togglePlayPause}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <path d="M8 5V19L19 12L8 5Z" fill="currentColor"/>
               </svg>
             </button>
           )}
-          <button className={styles.stopButton} onClick={handleStop}>
+          <button className={styles.stopButton} aria-label="Stop" onClick={handleStop}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
               <rect x="6" y="6" width="12" height="12" fill="currentColor"/>
             </svg>

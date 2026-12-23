@@ -74,3 +74,72 @@ test('keeps manual mute independent of automatic solo gates', async ({ page }) =
   await expect(muteLongPart).toHaveAttribute('title', 'Mute');
   await expect(muteLongPart).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('releases the original piano preview on key, outside, blur and editor close', async ({ page }) => {
+  const audioEvents: Array<{ kind: string; id: number; delay?: number }> = [];
+  await page.exposeBinding('observePreviewAudio', (_source, event: typeof audioEvents[number]) => {
+    audioEvents.push(event);
+  });
+  await page.addInitScript(() => {
+    const observe = (event: { kind: string; id: number; delay?: number }) => {
+      void (window as unknown as {
+        observePreviewAudio: (payload: typeof event) => Promise<void>;
+      }).observePreviewAudio(event);
+    };
+    const ids = new WeakMap<AudioBufferSourceNode, number>();
+    let nextId = 0;
+    const originalStart = AudioBufferSourceNode.prototype.start;
+    const originalStop = AudioBufferSourceNode.prototype.stop;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const id = ++nextId;
+      ids.set(this, id);
+      originalStart.apply(this, args);
+      observe({ kind: 'start', id });
+    };
+    AudioBufferSourceNode.prototype.stop = function (when = 0) {
+      originalStop.call(this, when);
+      observe({ kind: 'stop', id: ids.get(this) ?? -1, delay: when - this.context.currentTime });
+    };
+  });
+  await importQaProject(page);
+  for (const pitch of [60, 61]) {
+    await page.locator('[data-part-id="qa-short-1"]').dblclick();
+    const key = page.locator(`[data-piano-key="${pitch}"]`);
+    for (const release of ['same key', 'different key', 'outside', 'blur', 'unmount']) {
+      const before = audioEvents.length;
+      const position = await key.evaluate(element => ({
+        x: element.clientWidth - 4,
+        y: element.clientHeight / 2,
+      }));
+      await key.hover({ position });
+      await page.mouse.down();
+      await expect.poll(() => audioEvents.slice(before).filter(event => event.kind === 'start').length).toBe(1);
+      const voice = audioEvents.slice(before).find(event => event.kind === 'start')!;
+      if (release === 'different key') {
+        const other = await page.locator('[data-piano-key="62"]').boundingBox();
+        if (!other) throw new Error('Expected visible destination key');
+        await page.mouse.move(other.x + other.width - 4, other.y + other.height / 2);
+      } else if (release === 'outside') {
+        // A target that stops propagation must still reach the window capture listener.
+        const target = await page.getByRole('heading', { name: 'MIDI Editor', exact: true }).boundingBox();
+        if (!target) throw new Error('Expected visible off-key target');
+        const point = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
+        await page.mouse.move(point.x, point.y);
+        await page.evaluate(({ x, y }) => {
+          const element = document.elementFromPoint(x, y);
+          if (!element || element.closest('[data-piano-key]')) throw new Error('Expected an off-key target');
+          element.addEventListener('mouseup', event => event.stopPropagation(), { once: true });
+        }, point);
+      } else if (release === 'blur') {
+        await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      } else if (release === 'unmount') {
+        await page.keyboard.press('Escape');
+        await expect(key).toHaveCount(0);
+      }
+      await page.mouse.up();
+      await expect.poll(() => audioEvents.filter(event =>
+        event.kind === 'stop' && event.id === voice.id && (event.delay ?? 1) < 0.05,
+      ).length, { message: `${pitch}: release on ${release} stops the original audio source once` }).toBe(1);
+    }
+  }
+});

@@ -1,5 +1,13 @@
 # MIDI 에디터 케이스 테스트
 
+## Piano Preview Release
+
+- Input: MIDI 에디터에서 누른 흰 건반 또는 검은 건반
+- Steps: 같은 건반, 다른 건반 또는 건반 밖에서 마우스를 놓는다. 별도 시도에서는 누른 상태로 창의 포커스를 잃거나 에디터를 닫는다.
+- Result: 처음 누른 음의 미리듣기를 한 번만 종료한다. [샘플 디코딩이 늦어져도](../audio/40-playback-lifecycle.md#preview-released-before-its-sample-is-decoded) 새로 소리가 나지 않는다.
+- Design: [Piano preview](../../../design/editor/30-midieditor.md)
+- Test: [e2e/sequencer.spec.ts](../../../../e2e/sequencer.spec.ts) — releases the original piano preview on key, outside, blur and editor close
+
 **Document Version**: 1.0  
 **Software Version**: 0.1.0  
 **Last Updated**: 2026-08-29

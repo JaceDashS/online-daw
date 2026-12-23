@@ -7,6 +7,13 @@
 - Result — The demo has clips and Record is disabled. The note advances 480 ticks and undo restores it, with pitch, duration and count preserved.
 - Test — `e2e/sequencer.spec.ts`.
 
+## Piano Preview
+
+- Input: MIDI 60 and 61 on the editor keyboard.
+- Steps: Follow the [piano release scenarios](../editor/30-midieditor.md#piano-preview-release) while monitoring Web Audio source starts and stops.
+- Result: Each active source receives one prompt stop for its own press.
+- Test: [e2e/sequencer.spec.ts](../../../../e2e/sequencer.spec.ts) — releases the original piano preview on key, outside, blur and editor close
+
 ## Mixer Gates
 
 - Input — Piano and long-part channels in the QA project.
@@ -29,6 +36,7 @@
 - Test — `e2e/collaboration.spec.ts`.
 
 [Browser test coverage](../../20-browser-tests.md)
+
 ## Shared Project Import
 
 - Input — Two connected Chromium profiles with a shared song, a local JSON file and a one-note MIDI file.

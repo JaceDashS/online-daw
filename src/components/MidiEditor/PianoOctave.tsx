@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import styles from './MidiEditor.module.css';
 
 interface PianoOctaveProps {
@@ -22,15 +22,30 @@ interface PianoOctaveProps {
 const PianoOctave: React.FC<PianoOctaveProps> = ({ octave = 4, minMidiNote = 0, maxMidiNote = 127, blackKeyHeightRatio = 1 / 1.5, onKeyClick, onKeyRelease, hoveredMidiNote = null, pressedMidiNotes = null }) => {
   // 눌려진 건반 추적 (노트 이름) - 마우스를 누르고 있는 동안만
   const [pressedKey, setPressedKey] = useState<string | null>(null);
+  const releasePressedKey = useRef<(() => void) | null>(null);
+
+  const pressKey = (note: string) => {
+    releasePressedKey.current?.();
+    releasePressedKey.current = () => {
+      releasePressedKey.current = null;
+      onKeyRelease?.(note, octave);
+    };
+    setPressedKey(note);
+    onKeyClick?.(note, octave);
+  };
 
   // 전역 mouseup 이벤트 처리 (건반 밖에서 마우스를 놓았을 때)
   useEffect(() => {
     const handleMouseUp = () => {
+      releasePressedKey.current?.();
       setPressedKey(null);
     };
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('mouseup', handleMouseUp, true);
+    window.addEventListener('blur', handleMouseUp);
     return () => {
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('mouseup', handleMouseUp, true);
+      window.removeEventListener('blur', handleMouseUp);
+      releasePressedKey.current?.();
     };
   }, []);
 
@@ -84,6 +99,7 @@ const PianoOctave: React.FC<PianoOctaveProps> = ({ octave = 4, minMidiNote = 0, 
           return (
             <div
               key={`white-${note}-${octave}`}
+              data-piano-key={midiNote}
               className={`${styles.pianoKey} ${styles.pianoKeyWhite} ${pressedKey === note || isPressedFromNotes ? styles.pianoKeyPressed : ''} ${isHovered ? styles.pianoKeyHovered : ''}`}
               style={{
                 top: `${topPercent}%`,
@@ -91,16 +107,7 @@ const PianoOctave: React.FC<PianoOctaveProps> = ({ octave = 4, minMidiNote = 0, 
                 visibility: isInRange ? 'visible' : 'hidden',
                 pointerEvents: isInRange ? 'auto' : 'none',
               }}
-              onMouseDown={() => {
-                setPressedKey(note);
-                onKeyClick?.(note, octave);
-              }}
-              onMouseUp={() => {
-                if (pressedKey === note) {
-                  onKeyRelease?.(note, octave);
-                }
-                setPressedKey(null);
-              }}
+              onMouseDown={() => pressKey(note)}
             >
               <span className={styles.pianoKeyLabel}>
                 {isInRange ? (note === 'C' ? `C${octave}` : note) : ''}
@@ -129,22 +136,14 @@ const PianoOctave: React.FC<PianoOctaveProps> = ({ octave = 4, minMidiNote = 0, 
           return (
             <div
               key={`black-${blackKey.name}-${octave}`}
+              data-piano-key={midiNote}
               className={`${styles.pianoKey} ${styles.pianoKeyBlack} ${pressedKey === blackKey.name || isPressedFromNotes ? styles.pianoKeyPressed : ''} ${isHovered ? styles.pianoKeyHovered : ''}`}
               style={{
                 top: `${topPercent}%`,
                 height: `${blackKeyHeight}%`,
                 left: '0',
               }}
-              onMouseDown={() => {
-                setPressedKey(blackKey.name);
-                onKeyClick?.(blackKey.name, octave);
-              }}
-              onMouseUp={() => {
-                if (pressedKey === blackKey.name) {
-                  onKeyRelease?.(blackKey.name, octave);
-                }
-                setPressedKey(null);
-              }}
+              onMouseDown={() => pressKey(blackKey.name)}
             >
               <span className={styles.pianoKeyLabel}>{blackKey.name}</span>
             </div>
