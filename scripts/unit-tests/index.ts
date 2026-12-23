@@ -990,6 +990,35 @@ test('tempo export rounds mpqn and clamps it to 24 bits', () => {
   assert.deepEqual(importMidiFileToProject(bytes).timing?.tempoMap.map(t => t.mpqn), [857143, 0xffffff]);
 });
 
+test('range export keeps the pedal state that the selected notes hear', () => {
+  const project: Project = {
+    version: 2, tracks: [boundsTrack],
+    timing: { ppqn: 480, tempoMap: [{ tick: 0, mpqn: 500000 }], timeSigMap: [{ tick: 0, num: 4, den: 4 }] },
+    midiParts: [
+      { id: 'pedal', trackId: boundsTrack.id, startTick: 0, durationTicks: 480, notes: [],
+        controlChanges: [{ tick: 0, controller: 64, value: 127 }] },
+      { id: 'music', trackId: boundsTrack.id, startTick: 480, durationTicks: 4800,
+        notes: [
+          { note: 60, velocity: 100, startTick: 0, durationTicks: 480 },
+          { note: 64, velocity: 100, startTick: 600, durationTicks: 960 },
+          { note: 67, velocity: 100, startTick: 4000, durationTicks: 120 },
+        ],
+        // Released and pressed again after the range end while the second note still sounds.
+        controlChanges: [
+          { tick: 800, controller: 64, value: 0 },
+          { tick: 1200, controller: 64, value: 127 },
+          { tick: 1920, controller: 64, value: 0 },
+          { tick: 4200, controller: 64, value: 127 },
+        ] },
+    ],
+  };
+  const heard = (source: Project) => buildPlaybackEvents(source)
+    .filter(event => event.note.note !== 67)
+    .map(event => [event.note.note, event.startTime, event.duration]);
+  const ranged = importMidiFileToProject(exportProjectToMidiFile(project, 720, 1140));
+  assert.deepEqual(heard(ranged), heard(project));
+});
+
 test('running-status ProgramChange stops at the track chunk boundary', () => {
   for (const [tail, programs] of [
     [[7, 35], [33, 35]], // Last byte in the chunk is the program payload.

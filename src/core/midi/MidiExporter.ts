@@ -253,6 +253,36 @@ function convertToDeltaTime(eventsWithTicks: EventWithTick[]): MidiEvent[] {
 }
 
 /**
+ * 범위 내보내기에 필요한 한 채널의 CC64 이벤트를 고릅니다.
+ *
+ * - 범위 시작에서 페달이 눌려 있으면 그 상태를 범위 시작 tick에 다시 넣습니다.
+ * - 내보낸 음이 범위 뒤까지 이어지면 그 음이 끝날 때까지의 페달 변화를 유지합니다.
+ * - 마지막에 페달이 눌려 있으면 원래의 해제 이벤트를 함께 내보내 계속 눌린 채 남지 않게 합니다.
+ */
+function selectRangePedalEvents(
+  pedal: EventWithTick[],
+  rangeStartTick: number,
+  rangeEndTick: number,
+  lastNoteOffTick: number | undefined
+): EventWithTick[] {
+  const sorted = [...pedal].sort((a, b) => a.absoluteTick - b.absoluteTick);
+  const inRange = (item: EventWithTick) => item.absoluteTick >= rangeStartTick && item.absoluteTick < rangeEndTick;
+  // 내보낸 음이 없는 채널은 범위 안의 이벤트만 그대로 둔다.
+  if (lastNoteOffTick === undefined) return sorted.filter(inRange);
+
+  const horizon = Math.max(rangeEndTick - 1, lastNoteOffTick);
+  const isDown = (item: EventWithTick | undefined) => (item?.event.value ?? 0) >= 64;
+  const before = sorted.filter(item => item.absoluteTick < rangeStartTick).at(-1);
+  const selected = sorted.filter(item => item.absoluteTick >= rangeStartTick && item.absoluteTick <= horizon);
+  if (before && isDown(before)) selected.unshift({ event: before.event, absoluteTick: rangeStartTick });
+  if (isDown(selected.at(-1))) {
+    const release = sorted.find(item => item.absoluteTick > horizon && !isDown(item));
+    if (release) selected.push(release);
+  }
+  return selected;
+}
+
+/**
  * 여러 MidiPart를 flatten하여 하나의 SMF 트랙을 생성합니다
  * 
  * @param parts - 병합할 MidiPart 배열
@@ -279,6 +309,10 @@ function createTrackFromParts(
   rangeEndTick?: number
 ): SmfTrack {
   const eventsWithTicks: EventWithTick[] = [];
+  const isRanged = rangeStartTick !== undefined && rangeEndTick !== undefined;
+  // 범위 내보내기용: 채널별 서스테인 페달 이벤트 전체와 내보낸 음의 마지막 Note Off
+  const pedalByChannel = new Map<number, EventWithTick[]>();
+  const lastNoteOffByChannel = new Map<number, number>();
   
   // 모든 파트의 노트를 하나로 병합
   for (const part of parts) {
@@ -302,6 +336,8 @@ function createTrackFromParts(
       
       // Note On/Note Off 이벤트 생성
       const [noteOn, noteOff] = convertNoteToMidiEvents(note, durationTicks);
+      const channel = noteOn.channel ?? 0;
+      lastNoteOffByChannel.set(channel, Math.max(noteOffTick, lastNoteOffByChannel.get(channel) ?? 0));
       
       eventsWithTicks.push(
         { event: noteOn, absoluteTick: noteOnTick },
@@ -313,6 +349,16 @@ function createTrackFromParts(
       for (const cc of part.controlChanges) {
         const ccTick = normalizeTick(part.startTick + cc.tick);
         
+        const ccEvent = convertControlChangeToMidiEvent(cc);
+        // 페달은 범위 밖의 상태도 음의 길이를 바꾸므로 모아서 따로 고른다.
+        if (isRanged && ccEvent.controller === 64) {
+          const channel = ccEvent.channel ?? 0;
+          const events = pedalByChannel.get(channel) ?? [];
+          events.push({ event: ccEvent, absoluteTick: ccTick });
+          pedalByChannel.set(channel, events);
+          continue;
+        }
+        
         // 범위 필터링: 범위가 지정되고 CC 이벤트가 범위 밖이면 건너뛰기
         if (rangeStartTick !== undefined && rangeEndTick !== undefined) {
           if (ccTick < rangeStartTick || ccTick >= rangeEndTick) {
@@ -320,9 +366,15 @@ function createTrackFromParts(
           }
         }
         
-        const ccEvent = convertControlChangeToMidiEvent(cc);
         eventsWithTicks.push({ event: ccEvent, absoluteTick: ccTick });
       }
+    }
+  }
+  
+  if (rangeStartTick !== undefined && rangeEndTick !== undefined) {
+    for (const [channel, pedal] of pedalByChannel) {
+      eventsWithTicks.push(...selectRangePedalEvents(
+        pedal, rangeStartTick, rangeEndTick, lastNoteOffByChannel.get(channel)));
     }
   }
   

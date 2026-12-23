@@ -49,3 +49,10 @@
 - Steps: Export and import the MIDI bytes.
 - Result: MPQN is 857143 (rounded) and 16777215 (the 24 bit limit).
 - Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — tempo export rounds mpqn and clamps it to 24 bits
+
+## Range Export Pedal State
+
+- Input: A pedal pressed before the range, then released and pressed again after the range end while a selected note still sounds.
+- Steps: Export a locator range and import the bytes.
+- Result: The selected notes have the same start and sustained length as in playback.
+- Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — range export keeps the pedal state that the selected notes hear
