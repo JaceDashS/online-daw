@@ -9,6 +9,41 @@
 - Result: 교체는 실패하고 알림은 발생하지 않는다. A의 객체와 인덱스, 문서 세대가 유지되고 A의 편집을 취소할 수 있다.
 - Test: [scripts/store-tests/index.ts](../../../../scripts/store-tests/index.ts) — projectState: malformed loads preserve document, indexes, histories and notifications
 
+## Atomic Desktop Saves
+
+- Input: 기존 파일과 한글이 포함된 JSON 또는 바이너리 MIDI 데이터
+- Steps: 정상 저장한 후 부분 쓰기 오류와 이름 변경 오류를 각각 주입한다.
+- Result: 성공 시 새 바이트가 모두 기록된다. 실패 시 원본 바이트가 유지되며 임시 파일은 남지 않는다.
+- Test: [project-file-tests.ts](../../../../scripts/unit-tests/project-file-tests.ts) — desktop atomic saves replace complete Unicode JSON and binary MIDI without leftover temporary files · desktop atomic saves preserve original bytes and clean temporary files after partial write or rename failure
+
+## Destination Permissions
+
+- Input: 읽기 전용 파일, 기존 파일을 가리키는 심볼릭 링크, 일시적으로 잠긴 Windows 파일
+- Steps: 각 경로에 새 내용을 저장한다.
+- Result: 읽기 전용 파일은 거부하고 기존 링크는 유지하며 대상 파일의 모드를 보존한다. 일시적인 잠금이 해제되면 교체가 성공한다.
+- Test: [project-file-tests.ts](../../../../scripts/unit-tests/project-file-tests.ts) — desktop atomic saves preserve permissions and reject read-only destinations · desktop atomic saves retry transient Windows rename failures · desktop atomic saves follow existing symlinks without replacing the link
+
+## Concurrent Saves
+
+- Input: 같은 경로에 연속 저장한 서로 다른 두 버전
+- Steps: 첫 쓰기를 지연시킨 뒤 두 번째 쓰기를 요청한다. 첫 요청을 실패시키는 경우도 확인한다.
+- Result: 두 번째 버전이 최종 파일에 남고 실패한 요청은 뒤의 저장 요청을 막지 않는다.
+- Test: [project-file-tests.ts](../../../../scripts/unit-tests/project-file-tests.ts) — desktop overlapping saves commit in invocation order and a failed save releases the destination queue
+
+## File Formats
+
+- Input: MIDI를 저장할 때 선택한 JSON 파일과 JSON을 가리키는 MIDI 심볼릭 링크
+- Steps: 두 대상에 각각 저장한 뒤 같은 형식의 링크로 다시 시도한다.
+- Result: 형식이 다른 대상에는 쓰지 않고 같은 형식의 링크는 보존한다.
+- Test: [project-file-tests.ts](../../../../scripts/unit-tests/project-file-tests.ts) — native saves reject mismatched selected and resolved extensions while retaining same-format symlinks
+
+## Companion Destination
+
+- Input: A.json, 기존 A.mid, 별도로 선택할 B.mid
+- Steps: B.mid를 같은 폴더 또는 다른 폴더에 저장하거나 MIDI 대화상자를 취소한다. JSON을 다시 열어 빠른 저장을 시도한다.
+- Result: 직접 선택하기 전에는 A.mid를 덮어쓰지 않는다. 같은 폴더에 저장한 경우에만 B.mid가 기록된다. 취소하면 JSON만 저장하고 문서 교체 전 대화상자의 결과는 무시한다.
+- Test: [project-file-tests.ts](../../../../scripts/unit-tests/project-file-tests.ts) — native Save As records actual sibling MIDI basename only after both saves succeed · first native quick save after reopen requests a safe sibling location and cancel retains JSON-only saving · native save follow-ups discard stale dialog bindings and metadata rewrites
+
 ## Legacy And Trimmed Parts
 
 - Input: 구형 마디 기반 파트, 960 PPQN 프로젝트, 음수 상대 위치의 음표와 컨트롤, 길이 0인 컨트롤 전용 파트

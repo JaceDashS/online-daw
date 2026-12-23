@@ -1,7 +1,8 @@
 import { decodeSelectedFile } from './loadedFile.js';
+import { atomicWriteFile } from './atomicWrite.js';
 import { app, BrowserWindow, ipcMain, dialog, Menu } from 'electron';
 import { existsSync } from 'fs';
-import { readFile, writeFile } from 'fs/promises';
+import { readFile } from 'fs/promises';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocket } from 'ws';
@@ -144,23 +145,21 @@ app.on('window-all-closed', () => {
 ipcMain.handle('save-file', async (event, { fileName, content, isBinary = false }) => {
   const { filePath, canceled } = await dialog.showSaveDialog(mainWindow!, {
     defaultPath: fileName,
-    filters: [
-      { name: 'JSON Files', extensions: ['json'] },
-      { name: 'MIDI Files', extensions: ['mid', 'midi'] },
-      { name: 'All Files', extensions: ['*'] },
-    ],
+    filters: isBinary
+      ? [{ name: 'MIDI Files', extensions: ['mid', 'midi'] }]
+      : [{ name: 'JSON Files', extensions: ['json'] }],
   });
 
-  if (canceled) {
+  if (canceled || !filePath) {
     return { canceled: true };
   }
 
   if (isBinary) {
     // ArrayBuffer를 Buffer로 변환
     const buffer = Buffer.from(content);
-    await writeFile(filePath, buffer);
+    await atomicWriteFile(filePath, buffer, { format: 'midi' });
   } else {
-    await writeFile(filePath, content, 'utf-8');
+    await atomicWriteFile(filePath, content, { format: 'json' });
   }
   return { canceled: false, filePath };
 });
@@ -185,9 +184,9 @@ ipcMain.handle('load-file', async (event, { filters }) => {
 ipcMain.handle('save-file-handle', async (event, { filePath, content, isBinary = false }) => {
   if (isBinary) {
     const buffer = Buffer.from(content);
-    await writeFile(filePath, buffer);
+    await atomicWriteFile(filePath, buffer, { format: 'midi' });
   } else {
-    await writeFile(filePath, content, 'utf-8');
+    await atomicWriteFile(filePath, content, { format: 'json' });
   }
   return { success: true };
 });

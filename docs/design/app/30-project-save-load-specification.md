@@ -13,6 +13,27 @@ flowchart LR
   B -->|Yes| D[Apply project and notify]
 ```
 
+## Desktop Save
+
+[main.ts](../../../electron/main.ts)의 `save-file`과 `save-file-handle`은 선택한 파일 경로와 UTF-8 텍스트 또는 MIDI 바이트를 [atomicWriteFile](../../../electron/atomicWrite.ts)에 전달한다. 기존 심볼릭 링크는 대상 경로로 해석하고 쓰기 권한과 모드를 확인한다. 같은 폴더에 배타적으로 생성한 임시 파일을 쓰고 동기화한 뒤 닫아서 원본 경로로 이름을 바꾼다. Windows에서 일시적으로 대상이 잠기면 제한된 횟수만 다시 시도한다. 실패하면 이번 호출이 만든 임시 파일만 정리하고 오류를 전달한다.
+
+```mermaid
+flowchart LR
+    A[Write temporary file] --> B[Sync and close]
+    B --> C[Rename over destination]
+    A -->|Failure| D[Keep original]
+    B -->|Failure| D
+    C -->|Failure| D
+```
+
+파일 하나의 쓰기가 성공하면 해당 저장 요청이 완료된다. JSON과 MIDI 파일을 하나의 트랜잭션으로 묶지 않는다.
+
+동일한 실제 대상에 대한 쓰기는 요청 순서대로 실행하며 실패 뒤에도 다음 저장을 진행한다. 선택한 경로와 심볼릭 링크를 해석한 실제 경로 모두 형식에 맞는 확장자여야 한다. JSON은 `.json`, MIDI는 `.mid` 또는 `.midi`를 사용한다.
+
+[projectFiles.ts](../../../src/components/Toolbar/projectFiles.ts)의 `saveNativeProjectAs`는 MIDI 경로가 확정되기 전 JSON에 추정 파일명을 기록하지 않는다. [decodeSelectedFile](../../../electron/loadedFile.ts)이 돌려주는 MIDI 파일명은 제안용이다. 다시 연 파일의 첫 `quickSaveNativeProject`는 MIDI 대상을 선택받는다. 같은 폴더에 저장하면 실제 파일명만 JSON에 반영한다. `boundFile`은 문서 세대가 일치하는 저장 대상만 반환하고, 저장 시도 번호와 문서 세대로 이전 대화상자의 결과를 걸러낸다.
+
+[Specification](../../specs/app/30-project-save-load-specification.md#desktop-save-destination) · [Tests](../../testing/test-cases/app/30-project-save-load-specification.md#atomic-desktop-saves)
+
 ## Invalid Timing
 
 - Input: 편집 기록이 있는 프로젝트와 템포 맵이 없는 타이밍 객체

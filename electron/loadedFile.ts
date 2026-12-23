@@ -9,5 +9,5 @@ export function decodeSelectedFile(filePath: string, bytes: Buffer, paths = path
   const declared = JSON.parse(content)?.midiFileName;
   const midiFileName = typeof declared === 'string' && /^[^/\\:]+\.midi?$/i.test(declared)
     ? declared : paths.parse(fileName).name + '.mid';
-  return { ...common, kind: 'text', content, midiFileName, midiPath: paths.join(paths.dirname(filePath), midiFileName) };
+  return { ...common, kind: 'text', content, midiFileName };
 }

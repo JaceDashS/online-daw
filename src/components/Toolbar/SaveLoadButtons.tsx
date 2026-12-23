@@ -1,5 +1,5 @@
 import { getDocumentGeneration } from '../../store/projectState';
-import { boundFile, saveNativeProjectAs, type ProjectFile } from './projectFiles';
+import { boundFile, quickSaveNativeProject, saveNativeProjectAs, type ProjectFile } from './projectFiles';
 import { planMidiMerge } from '../../core/midi/importPlan';
 import { generateUUID } from '../../core/sync/utils/uuid';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
@@ -138,21 +138,14 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     // Electron 환경: 파일 핸들로 덮어쓰기
     if (!isWeb && window.electronAPI && destination.jsonHandle) {
       try {
-        const midiData = destination.midiHandle ? exportProjectToMidiFile(project, rangeStartTick, rangeEndTick) : null;
-        // JSON 파일 저장
-        await window.electronAPI.saveFileHandle({
-          filePath: destination.jsonHandle,
-          content: json,
-          isBinary: false,
-        });
-        
-        // MIDI 파일 저장
-        if (!destination.midiHandle || !midiData) return;
-        await window.electronAPI.saveFileHandle({
-          filePath: destination.midiHandle,
-          content: midiData.buffer as ArrayBuffer,
-          isBinary: true,
-        });
+        const generation = getDocumentGeneration();
+        const attempt = ++saveAttempt.current;
+        const isCurrent = () => attempt === saveAttempt.current && generation === getDocumentGeneration();
+        const midi = destination.midiHandle || destination.requestMidiDestination
+          ? exportProjectToMidiFile(project, rangeStartTick, rangeEndTick) : new Uint8Array();
+        await quickSaveNativeProject(window.electronAPI, destination, json, midi, file => {
+          if (isCurrent()) setLoadedProjectFile(file);
+        }, isCurrent);
       } catch (error) {
         console.error('Failed to save file:', error);
         alert('Failed to save file');
@@ -305,9 +298,10 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         const generation = getDocumentGeneration();
         const attempt = ++saveAttempt.current;
         const midi = exportProjectToMidiFile(project, rangeStartTick, rangeEndTick);
+        const isCurrent = () => attempt === saveAttempt.current && generation === getDocumentGeneration();
         await saveNativeProjectAs(window.electronAPI, baseFileName, json, midi, generation, file => {
-          if (attempt === saveAttempt.current && generation === getDocumentGeneration()) setLoadedProjectFile(file);
-        });
+          if (isCurrent()) setLoadedProjectFile(file);
+        }, isCurrent);
       } catch (error) {
         console.error('Failed to save file:', error);
         alert('Failed to save file');
@@ -409,7 +403,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
           name: baseFileName,
           midiFileName: result.midiFileName,
           jsonHandle: result.filePath,
-          midiHandle: result.midiPath,
+          requestMidiDestination: true,
         });
       } catch (error) {
         console.error('Failed to load project:', error);

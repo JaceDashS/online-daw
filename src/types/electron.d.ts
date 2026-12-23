@@ -4,7 +4,7 @@
  */
 export type LoadedFile =
   | { canceled: true }
-  | { canceled: false; kind: 'text'; filePath: string; fileName: string; content: string; midiFileName: string; midiPath: string }
+  | { canceled: false; kind: 'text'; filePath: string; fileName: string; content: string; midiFileName: string }
   | { canceled: false; kind: 'binary'; filePath: string; fileName: string; content: string };
 
 export interface ElectronAPI {

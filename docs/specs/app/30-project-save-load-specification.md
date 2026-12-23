@@ -404,6 +404,15 @@ SMF export allocates channels across the project, not per track. Piano/bass/lead
 
 ## Desktop save destination
 
+기존 파일을 덮어쓸 때 새 데이터의 쓰기와 동기화가 완료되기 전까지 원본을 유지한다. 교체에 실패하면 오류를 알린다. JSON과 MIDI는 각자 저장되므로 MIDI 저장 실패나 취소가 먼저 저장된 JSON을 되돌리지는 않는다.
+
+- Input: 기존 프로젝트 파일 A와 저장 도중 디스크 쓰기 오류
+- Steps: Electron에서 A를 덮어쓰고 실패 후 다시 연다.
+- Result: A에는 이전에 저장한 내용이 그대로 남는다.
+
+[Desktop save design](../../design/app/30-project-save-load-specification.md#desktop-save) · [Failure tests](../../testing/test-cases/app/30-project-save-load-specification.md#atomic-desktop-saves)
+
 A native destination belongs to the active document. Replacing the document invalidates its destination immediately, including pending dialog results. A MIDI merge retains it. Save As binds the JSON path after the write succeeds and binds an optional MIDI path after its own write succeeds.
 
-Desktop Open returns UTF-8 project text or base64 MIDI bytes, identified by a typed result. The companion MIDI filename resolves beside the selected JSON using the desktop platform’s path rules.
+Desktop Open returns UTF-8 project text or base64 MIDI bytes. After reopening JSON, the first Quick Save asks where to save MIDI. A name from the project can suggest a filename but cannot authorize an overwrite. Cancelling leaves Quick Save in JSON-only mode until a new Save As. Only a successful MIDI save beside the JSON records the actual companion basename. Files in separate directories retain their selected destinations for the current session only.
+
