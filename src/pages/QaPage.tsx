@@ -194,7 +194,8 @@ function QaPage() {
           continue;
         }
 
-        if (!existing || existing.status === 'not-run' || existing.source === 'preflight') {
+        // 사용자가 메모를 남긴 항목은 덮어쓰지 않는다.
+        if (!existing || existing.source === 'preflight' || (existing.status === 'not-run' && !existing.note)) {
           next[scenario.id] = {
             status: 'blocked',
             note: reason,
@@ -269,6 +270,7 @@ function QaPage() {
       [selectedScenario.id]: {
         ...(previous[selectedScenario.id] ?? emptyResult()),
         note,
+        source: 'manual',
       },
     }));
   };

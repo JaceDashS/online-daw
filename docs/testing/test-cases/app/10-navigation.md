@@ -34,3 +34,10 @@
 - Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — wheel over the BPM field changes the tempo without scrolling the toolbar
 
 [Specification](../../../specs/app/10-navigation.md#bpm-wheel) · [Design](../../../design/app/10-navigation.md#bpm-wheel)
+
+## QA Note Preservation
+
+- Input — 서버 사전 점검으로 BLOCKED가 된 QA 시나리오에 적은 메모
+- Steps — `/qa`에서 서버가 없는 상태와 있는 상태로 각각 다시 확인한다.
+- Result — 사용자가 적은 메모가 그대로 남는다.
+- Test — [Panels E2E](../../../../e2e/panels.spec.ts)
