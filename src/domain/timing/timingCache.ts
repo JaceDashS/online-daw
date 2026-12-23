@@ -9,12 +9,6 @@
 import type { TempoEvent } from '../../types/project';
 import * as timingConversions from './timingConversions';
 
-/**
- * 캐시 하나에 보관할 최대 항목 수.
- * 변환 결과는 더 이상 보관하지 않으므로 캐시 통계는 항상 이 상한 안에 있다.
- */
-export const MAX_CACHE_ENTRIES = 5000;
-
 let compiledEntry: {
   ppqn: number;
   events: number[];
@@ -130,17 +124,4 @@ export function getCachedSecondsToTicks(
  */
 export function clearTimingCache(): void {
   compiledEntry = undefined;
-}
-
-/**
- * 캐시 통계 정보 (디버깅용). 변환 결과는 보관하지 않는다.
- */
-export function getCacheStats(): {
-  measureToTicks: number;
-  ticksToMeasure: number;
-  ticksToSeconds: number;
-  secondsToTicks: number;
-  total: number;
-} {
-  return { measureToTicks: 0, ticksToMeasure: 0, ticksToSeconds: 0, secondsToTicks: 0, total: 0 };
 }

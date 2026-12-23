@@ -15,7 +15,7 @@ import { calculateMarqueeSelectedPartIds, calculatePartDropPosition, calculatePa
 import { countActiveBars, TOTAL_BARS } from '../../src/components/Mixer/levelMeterBars';
 import { getHoveredPartId, setHoveredPartId, subscribeHoveredPartId } from '../../src/store/partHoverStore';
 import { findComponentColorViolations, findRawColors } from './color-token-tests';
-import { clearTimingCache, getCachedTicksToSeconds, getCacheStats, MAX_CACHE_ENTRIES } from '../../src/domain/timing/timingCache';
+import { clearTimingCache, getCachedTicksToSeconds } from '../../src/domain/timing/timingCache';
 import { audioLevelStore } from '../../src/utils/audioLevelStore';
 import { playbackController } from '../../src/core/audio/PlaybackController';
 import { getMeasureNumberAtTime } from '../../src/components/Toolbar/TimelinePosition.utils';
@@ -600,16 +600,6 @@ test('timing cache follows in-place tempo map edits', () => {
   // updateBpm mutates the same tempo event object; the cache must not return the old result.
   tempoMap[0].mpqn = bpmToMpqn(60);
   assert.equal(getCachedTicksToSeconds(0, 480, tempoMap, [4, 4], 480).duration, 1);
-});
-
-test('timing cache size stays bounded', () => {
-  clearTimingCache();
-  const tempoMap = [{ tick: 0, mpqn: bpmToMpqn(120) }];
-  for (let i = 0; i < MAX_CACHE_ENTRIES + 10; i += 1) {
-    getCachedTicksToSeconds(i, 1, tempoMap, [4, 4], 480);
-  }
-  assert.ok(getCacheStats().ticksToSeconds <= MAX_CACHE_ENTRIES);
-  clearTimingCache();
 });
 
 test('level metering stops reading analysers while nothing sounds and resumes with a source', () => {
