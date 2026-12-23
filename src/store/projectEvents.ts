@@ -47,7 +47,9 @@ export type ProjectChangeEvent =
   | { type: 'timeSignature'; timeSignature: [number, number] }
   | { type: 'master'; changes: { volume?: number; pan?: number; effects?: Effect[] } }
   | { type: 'track'; trackId?: string }
-  | { type: 'midiPart'; partId?: string };
+  | { type: 'midiPart'; partId?: string }
+  /** 프로젝트 전체가 바뀌었다. 파트에 의존하는 구독자는 모두 다시 읽는다. */
+  | { type: 'replace' };
 
 type TrackSubscriber = (event: TrackChangeEvent) => void;
 type ProjectSubscriber = (event: ProjectChangeEvent) => void;

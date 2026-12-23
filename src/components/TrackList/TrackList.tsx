@@ -32,7 +32,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
   // 프로젝트 변경 구독 (트랙 추가/삭제 감지)
   useEffect(() => {
     const unsubscribeProject = subscribeToProjectChanges((event) => {
-      if (event.type === 'track') {
+      if (event.type === 'track' || event.type === 'replace') {
         // 트랙 추가/삭제 시 최신 트랙 목록으로 업데이트
         setTracks([...getProject().tracks]);
       }

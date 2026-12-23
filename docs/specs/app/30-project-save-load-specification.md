@@ -470,3 +470,13 @@ MIDI 불러오기 방식을 묻는 대화상자가 열리면 File 메뉴는 닫�
 - Result: 합친 클립이 모두 사라진다.
 
 [Design](../../design/app/30-project-save-load-specification.md#undo-a-merged-import) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#undo-a-merged-import)
+
+## Project Replacement Event
+
+프로젝트를 교체하면 파트 수와 관계없이 열린 화면이 새 내용을 다시 읽는다. 열린 MIDI 에디터는 같은 ID의 파트가 있으면 새 노트를 보여 주고 이전 선택을 비우며, 파트가 없으면 닫힌다.
+
+- Input: 노트 두 개를 선택한 채 열린 MIDI 에디터
+- Steps: 같은 파트 ID를 가진 다른 파일을 연 뒤 Delete를 누르고, 그 파트가 없는 파일을 연다.
+- Result: 새 노트는 지워지지 않고, 두 번째 파일에서는 에디터가 닫힌다.
+
+[Design](../../design/app/30-project-save-load-specification.md#project-replacement-event) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#project-replacement-event)

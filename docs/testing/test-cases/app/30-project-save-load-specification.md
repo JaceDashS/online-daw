@@ -116,3 +116,13 @@
 - Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — one undo removes every clip of a merged MIDI import
 
 [Specification](../../../specs/app/30-project-save-load-specification.md#undo-a-merged-import) · [Design](../../../design/app/30-project-save-load-specification.md#undo-a-merged-import)
+
+## Project Replacement Event
+
+- Input — 파트 200개인 프로젝트, 그리고 노트를 선택한 채 열린 에디터
+- Steps — 프로젝트를 교체한다.
+- Result — 이벤트는 세 개이고 에디터는 새 노트를 보이거나 닫힌다.
+- Test — [Store tests](../../../../scripts/store-tests/index.ts) — setProject announces a replacement with one event however many parts it has
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — an open editor follows a project replacement and closes when its clip is gone
+
+[Specification](../../../specs/app/30-project-save-load-specification.md#project-replacement-event) · [Design](../../../design/app/30-project-save-load-specification.md#project-replacement-event)

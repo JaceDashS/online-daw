@@ -239,3 +239,20 @@ test('quantize keeps a note that would snap past the clip end inside the clip', 
   await page.keyboard.press('Control+q');
   await expectStarts(page, 0, 930);
 });
+
+test('an open editor follows a project replacement and closes when its clip is gone', async ({ page }) => {
+  await openClipWithBothNotes(page);
+  const project = JSON.parse(readFileSync(qaProject, 'utf8'));
+  const load = () => page.locator(jsonInput).setInputFiles({ name: 'next.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(project)) });
+  const part = project.midiParts.find((item: { id: string }) => item.id === 'qa-short-1');
+  part.notes[0].startTick = 240;
+  await load();
+  await expect(note(page, 60)).toHaveAttribute('data-note-start', '240');
+  // 이전 프로젝트에서 고른 인덱스로 새 노트를 지우지 않는다.
+  await page.keyboard.press('Delete');
+  await expect(page.locator('[data-note-pitch]')).toHaveCount(2);
+  project.midiParts = project.midiParts.filter((item: { id: string }) => item !== part && item.id !== 'qa-short-1');
+  await load();
+  await expect(page.getByRole('heading', { name: 'MIDI Editor', exact: true })).toBeHidden();
+});

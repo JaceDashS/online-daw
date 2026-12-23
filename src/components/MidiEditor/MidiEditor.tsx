@@ -393,9 +393,17 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
   // trackId 변경 감지는 추가 로직이 필요하므로 별도로 처리
   useEffect(() => {
     const unsubscribe = subscribeToProjectChanges((event) => {
-      if (event.type === 'midiPart' && event.partId === partId) {
+      if (event.type === 'replace' || (event.type === 'midiPart' && event.partId === partId)) {
         // 파트의 trackId가 변경되었는지 확인 (기존 로직 유지)
         const updatedPart = findMidiPartById(partId);
+        if (event.type === 'replace') {
+          if (!updatedPart) {
+            onCloseRef.current();
+            return;
+          }
+          // 이전 프로젝트의 선택 인덱스는 새 노트를 가리키지 않는다.
+          setSelectedNotes(new Set());
+        }
         if (updatedPart && partTrackIdRef.current !== null && updatedPart.trackId !== partTrackIdRef.current) {
           // 트랙이 변경되었으면 에디터 닫기
           onCloseRef.current();
@@ -408,7 +416,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
       }
     });
     return unsubscribe;
-  }, [partId, refreshDataNotes]);
+  }, [partId, refreshDataNotes, setSelectedNotes]);
 
   // Step 7.9.4: 서스테인 페달 관련 useEffect는 useSustainPedal 훅 내부로 이동됨
 

@@ -512,6 +512,19 @@ test('projectActions: updateBpm sends one event however many clips exist', () =>
   assert.deepEqual(events, ['bpm']);
 });
 
+test('setProject announces a replacement with one event however many parts it has', () => {
+  resetProject();
+  const project = structuredClone(getProject());
+  project.midiParts = Array.from({ length: 200 }, (_, i) => ({
+    id: `loaded-${i}`, trackId: project.tracks[0].id, startTick: i * 1920, durationTicks: 1920, notes: [],
+  }));
+  const events: string[] = [];
+  const unsubscribe = subscribeToProjectChanges((event) => events.push(event.type));
+  setProject(project);
+  unsubscribe();
+  assert.deepEqual(events, ['bpm', 'timeSignature', 'replace']);
+});
+
 test('projectActions: updateTimeSignature updates timing', () => {
   resetProject();
 

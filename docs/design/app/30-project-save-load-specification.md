@@ -96,3 +96,12 @@ flowchart LR
 - Output — 합친 클립이 모두 사라진다.
 
 [Specification](../../specs/app/30-project-save-load-specification.md#undo-a-merged-import) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#undo-a-merged-import) · [Architecture](../../architecture/20-data-flow.md)
+
+## Project Replacement Event
+
+[projectState.ts](../../../src/store/projectState.ts)의 `setProject`는 `bpm`, `timeSignature`, `replace` 이벤트를 하나씩 발행한다. 파트에 의존하는 구독자는 `replace`에서 전체를 다시 읽는다. 파트 200개에서 프로젝트 이벤트는 202개에서 3개로 줄었다. 화면 갱신까지의 시간은 렌더링이 대부분이라 약 112ms로 같았다.
+
+- Input — 새 프로젝트
+- Output — `replace` 이벤트 하나
+
+[Specification](../../specs/app/30-project-save-load-specification.md#project-replacement-event) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#project-replacement-event) · [Architecture](../../architecture/20-data-flow.md)

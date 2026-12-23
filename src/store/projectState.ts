@@ -143,9 +143,7 @@ export const setProject = (project: Project, skipMigration = false): void => {
   // 모든 구독자에게 변경 이벤트 발행
   notifyProjectChange({ type: 'bpm' as const, bpm: getBpmFromTiming(currentProject) });
   notifyProjectChange({ type: 'timeSignature' as const, timeSignature: getTimeSignatureFromTiming(currentProject) });
-  currentProject.midiParts.forEach(part => {
-    notifyProjectChange({ type: 'midiPart' as const, partId: part.id });
-  });
+  notifyProjectChange({ type: 'replace' as const });
   currentProject.tracks.forEach(track => {
     notifyTrackChange(track.id, {}, 'update');
   });

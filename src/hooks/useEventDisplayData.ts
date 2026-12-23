@@ -40,7 +40,7 @@ export const useEventDisplayData = ({ freeze = false, subscribeProjectChanges = 
     }
     const unsubscribe = subscribeToProjectChanges((event) => {
       // track, midiPart, timeSignature ?? ? ???
-      if (event.type === 'track' || event.type === 'midiPart' || event.type === 'timeSignature' || event.type === 'bpm') {
+      if (event.type === 'track' || event.type === 'midiPart' || event.type === 'timeSignature' || event.type === 'bpm' || event.type === 'replace') {
         setUpdateCounter(prev => prev + 1);
       }
     });

@@ -194,7 +194,7 @@ export class PlaybackController {
         this.metronome.clearScheduledTicks();
         this.queueEventRefresh();
       }
-      if (event.type === 'midiPart' || event.type === 'track') this.queueEventRefresh();
+      if (event.type === 'midiPart' || event.type === 'track' || event.type === 'replace') this.queueEventRefresh();
       if (event.type === 'bpm' || event.type === 'timeSignature') {
         const key = getClickTimingKey(project);
         if (key !== this.clickTimingKey) this.clickTimingDirty = true;

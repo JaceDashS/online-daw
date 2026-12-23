@@ -70,7 +70,7 @@ export const useMidiEditorData = (
   // 프로젝트 변경 구독
   useEffect(() => {
     const unsubscribe = subscribeToProjectChanges((event) => {
-      if (event.type === 'midiPart' && event.partId === partId) {
+      if (event.type === 'replace' || (event.type === 'midiPart' && event.partId === partId)) {
         // 파트가 변경되었을 때 노트 데이터 업데이트
         const newNotes = getMidiPartNotes(partId);
         setPartNotes(newNotes);
@@ -78,7 +78,7 @@ export const useMidiEditorData = (
         setProjectUpdateCounter(prev => prev + 1);
         return;
       }
-      // 템포/박자표 변경이나 프로젝트 전체 교체(partId 없는 midiPart)는 노트 배열은 그대로지만
+      // 템포/박자표 변경이나 partId 없는 midiPart 이벤트는 노트 배열은 그대로지만
       // 초 단위 타이밍과 파트 길이를 바꾸므로 다시 계산하게 한다.
       if (
         event.type === 'bpm' ||
