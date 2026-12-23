@@ -5,6 +5,7 @@ import { isSplitMode, useUIState } from '../store/uiStore';
 import { ticksToMeasurePure, getPpqn, getTimeSignature } from '../utils/midiTickUtils';
 import type { MidiNote } from '../types/project';
 import type { AudioEngine } from '../core/audio/AudioEngine';
+import { findLaneByPitch } from '../components/MidiEditor/MidiEditorCalculations';
 
 type UIStateType = ReturnType<typeof useUIState>;
 
@@ -188,9 +189,7 @@ export const useMidiEditorMouseDown = ({
         const { startTime: noteStartTime, duration: noteDuration } = mapper.rangeToLocal(noteStartTickRelative, noteDurationTicks);
         const noteX = noteStartTime * currentPixelsPerSecond;
         const noteWidth = noteDuration * currentPixelsPerSecond;
-        // 레인은 높은 음부터 담겨 있어 음높이로 바로 찾는다.
-        const laneIndex = note.note;
-        const lane = lanes[lanes.length - 1 - laneIndex];
+        const lane = findLaneByPitch(lanes, note.note);
         
         if (!lane) continue;
         
@@ -240,9 +239,7 @@ export const useMidiEditorMouseDown = ({
         const { startTime: noteStartTime, duration: noteDuration } = mapper.rangeToLocal(noteStartTickRelative, noteDurationTicks);
         const noteX = noteStartTime * currentPixelsPerSecond;
         const noteWidth = noteDuration * currentPixelsPerSecond;
-        // 레인은 높은 음부터 담겨 있어 음높이로 바로 찾는다.
-        const laneIndex = note.note;
-        const lane = lanes[lanes.length - 1 - laneIndex];
+        const lane = findLaneByPitch(lanes, note.note);
         
         if (!lane) continue;
         
@@ -318,9 +315,7 @@ export const useMidiEditorMouseDown = ({
       const { startTime: noteStartTime, duration: noteDuration } = mapper.rangeToLocal(noteStartTickRelative, noteDurationTicks);
       const noteX = noteStartTime * currentPixelsPerSecond;
       const noteWidth = noteDuration * currentPixelsPerSecond;
-      // 레인은 높은 음부터 담겨 있어 음높이로 바로 찾는다.
-      const laneIndex = note.note;
-      const lane = lanes[lanes.length - 1 - laneIndex];
+      const lane = findLaneByPitch(lanes, note.note);
       
       if (!lane) continue;
       

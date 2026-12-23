@@ -5,6 +5,7 @@ import { useUIState } from '../store/uiStore';
 import type { MidiNote } from '../types/project';
 import type { AudioEngine } from '../core/audio/AudioEngine';
 import type { SustainRange } from './useSustainPedal';
+import { findLaneByPitch } from '../components/MidiEditor/MidiEditorCalculations';
 
 type UIStateType = ReturnType<typeof useUIState>;
 
@@ -446,9 +447,7 @@ export const useMidiEditorMouseUp = ({
           const noteX = noteStartTime * currentPixelsPerSecond;
           const noteWidth = noteDuration * currentPixelsPerSecond;
           
-          // MIDI 노트 번호를 lane.index로 변환 (C-1=0 → index=0, G9=127 → index=127)
-          const laneIndex = note.note;
-          const lane = lanes.find(l => l.index === laneIndex);
+          const lane = findLaneByPitch(lanes, note.note);
           
           if (lane) {
             const noteY = (lane.top / 100) * containerRect.height;

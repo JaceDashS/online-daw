@@ -3,6 +3,7 @@ import React from 'react';
 import type { MidiNote } from '../../types/project';
 import { selectProject } from '../../store/selectors';
 import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
+import { findLaneByPitch } from './MidiEditorCalculations';
 import styles from './MidiEditor.module.css';
 
 /**
@@ -157,11 +158,7 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
         const noteX = displayStartTimeForResize * pixelsPerSecond;
         const noteWidth = displayDuration * pixelsPerSecond;
         
-        // MIDI 노트 번호를 lane.index로 변환
-        const laneIndex = displayPitch;
-        
-        // 레인 위치에서 해당 반음의 위치 찾기
-        const lane = lanes.find(l => l.index === laneIndex);
+        const lane = findLaneByPitch(lanes, displayPitch);
         
         if (!lane) return null;
         
@@ -241,8 +238,7 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
         const noteInfo = visibleNotes.find(n => n.index === splitPreviewNoteIndex);
         if (!noteInfo) return null;
         
-        const laneIndex = noteInfo.note.note;
-        const lane = lanes.find(l => l.index === laneIndex);
+        const lane = findLaneByPitch(lanes, noteInfo.note.note);
         
         if (!lane) return null;
         
@@ -277,11 +273,7 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
         const duration = Math.max(gridSize, endTime - drawingNote.startTime);
         const noteWidth = duration * pixelsPerSecond;
         
-        // MIDI 노트 번호를 lane.index로 변환
-        const laneIndex = drawingNote.note;
-        
-        // 레인 위치에서 해당 반음의 위치 찾기
-        const lane = lanes.find(l => l.index === laneIndex);
+        const lane = findLaneByPitch(lanes, drawingNote.note);
         
         if (!lane) return null;
         
@@ -323,9 +315,7 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
           const noteX = newStartTime * pixelsPerSecond;
           const noteWidth = newDuration * pixelsPerSecond;
           
-          // 레인 위치 찾기
-          const laneIndex = newPitch;
-          const lane = lanes.find(l => l.index === laneIndex);
+          const lane = findLaneByPitch(lanes, newPitch);
           
           if (!lane) return null;
           

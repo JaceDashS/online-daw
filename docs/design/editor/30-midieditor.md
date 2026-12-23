@@ -76,3 +76,12 @@ flowchart LR
 - Result: 새 위치가 유지된다.
 
 [Specification](../../specs/editor/30-midieditor.md#horizontal-scroll) · [Tests](../../testing/test-cases/editor/30-midieditor.md#horizontal-scroll) · [Architecture](../../architecture/20-data-flow.md)
+
+## Lane Lookup
+
+[MidiEditorCalculations.ts](../../../src/components/MidiEditor/MidiEditorCalculations.ts)의 `findLaneByPitch()`는 높은 음부터 담긴 레인 목록에서 음높이로 바로 레인을 찾는다. 노트 렌더링과 마우스 판정이 함께 쓴다.
+
+- Input: 레인 목록, 음높이
+- Output: 레인 또는 `undefined`
+- Scenario: 음높이 127은 첫 번째 레인이고, 128은 `undefined`다.
+- Tests: [Editor rendering test cases](../../testing/test-cases/editor/15-editor-rendering.md#lane-lookup-by-pitch)

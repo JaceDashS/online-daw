@@ -3,6 +3,7 @@ import { useCallback, useEffect } from 'react';
 import { getProject } from '../store/projectStore';
 import { isSplitMode, useUIState } from '../store/uiStore';
 import type { MidiNote } from '../types/project';
+import { findLaneByPitch } from '../components/MidiEditor/MidiEditorCalculations';
 
 type UIStateType = ReturnType<typeof useUIState>;
 
@@ -138,8 +139,7 @@ export const useMidiEditorMouseMove = ({
           const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
           const noteX = noteStartTime * currentPixelsPerSecond;
           const noteWidth = noteDuration * currentPixelsPerSecond;
-          const laneIndex = note.note;
-          const lane = lanes[lanes.length - 1 - laneIndex];
+          const lane = findLaneByPitch(lanes, note.note);
           
           if (!lane) continue;
           
@@ -201,8 +201,7 @@ export const useMidiEditorMouseMove = ({
           const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
           const noteX = noteStartTime * currentPixelsPerSecond;
           const noteWidth = noteDuration * currentPixelsPerSecond;
-          const laneIndex = note.note;
-          const lane = lanes[lanes.length - 1 - laneIndex];
+          const lane = findLaneByPitch(lanes, note.note);
           
           if (!lane) continue;
           

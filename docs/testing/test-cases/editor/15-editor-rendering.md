@@ -108,3 +108,10 @@
 - Steps: Inspect Record, press R or Shift+R, then press Space outside a text field.
 - Result: Record is disabled with an accessible explanation. R is available for typing and Space still toggles playback.
 - Test: `scripts/unit-tests/transport-control-tests.ts`
+
+## Lane Lookup By Pitch
+
+- Input — 128개 레인 목록과 음높이 (범위 밖의 -1, 128 포함)
+- Steps — `findLaneByPitch()`로 레인을 찾는다.
+- Result — 같은 음높이의 레인을 돌려주고, 범위 밖이면 `undefined`다.
+- Test — [Timeline UI unit tests](../../../../scripts/unit-tests/timeline-ui-tests.ts)

@@ -9,6 +9,7 @@ import {
 import { summarizeClipNotes, visibleClipTicks } from '../../src/components/EventDisplay/clipThumbnail';
 import { createPartTimeMapper } from '../../src/domain/timing/partTimeMapper';
 import { createArrangementGrid } from '../../src/components/EventDisplay/arrangementGrid';
+import { calculateLanePositions, findLaneByPitch } from '../../src/components/MidiEditor/MidiEditorCalculations';
 
 function test(name: string, fn: () => void) {
   fn();
@@ -82,4 +83,10 @@ test('clip preview draws only the visible part of a long clip in stable steps', 
   assert.deepEqual(visibleClipTicks(mapper, 480000, 11, 31, 480), { fromTick: 7680, toTick: 30720 });
   assert.deepEqual(visibleClipTicks(mapper, 1920, 0, 30, 480), { fromTick: 0, toTick: 1920 });
   assert.deepEqual(visibleClipTicks(mapper, 1920, 0, 0, 480), { fromTick: 0, toTick: 1920 });
+});
+
+test('lane lookup by pitch matches the lane list and rejects pitches outside it', () => {
+  const lanes = calculateLanePositions();
+  for (const lane of lanes) assert.equal(findLaneByPitch(lanes, lane.index), lane);
+  for (const pitch of [-1, 128, 60.5]) assert.equal(findLaneByPitch(lanes, pitch), undefined);
 });

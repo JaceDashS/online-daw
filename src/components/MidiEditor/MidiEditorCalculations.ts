@@ -138,6 +138,14 @@ export function calculateLanePositions(): Array<{ index: number; top: number; he
 }
 
 /**
+ * 음높이에 해당하는 레인을 반환합니다. 레인 범위를 벗어난 음높이면 undefined입니다.
+ */
+export function findLaneByPitch<T>(lanes: readonly T[], pitch: number): T | undefined {
+  // 레인은 높은 음부터 담겨 있어 음높이로 바로 찾는다.
+  return lanes[lanes.length - 1 - pitch];
+}
+
+/**
  * 시간을 그리드 크기에 맞춰 퀀타이즈합니다.
  * 
  * @param time - 퀀타이즈할 시간 (초)
@@ -179,8 +187,7 @@ export function calculateNotePixelPosition(
   const noteX = noteStartTime * pixelsPerSecond;
   const noteWidth = noteDuration * pixelsPerSecond;
   
-  const laneIndex = note.note;
-  const lane = lanes.find(l => l.index === laneIndex);
+  const lane = findLaneByPitch(lanes, note.note);
   
   if (!lane) return null;
   
