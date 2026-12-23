@@ -15,3 +15,16 @@ flowchart LR
 
 [Specification](../../specs/editor/10-eventdisplay.md) · [Test cases](../../testing/test-cases/editor/10-eventdisplay.md) · [Architecture](../../architecture/20-data-flow.md)
 
+## Part History
+
+[history.ts](../../../src/store/history/history.ts)의 `canReplayPartAction`은 실행 방향에 따라 원본 파트와 대상 트랙의 존재 여부, 복원할 ID의 충돌 여부를 변경 전에 검사한다. 실패한 기록은 반대쪽 스택에 넣지 않는다.
+
+```mermaid
+flowchart LR
+    A[Pop entry] --> B{All targets valid?}
+    B -- Yes --> C[Apply entire edit]
+    B -- No --> D[Skip entry and check remaining history]
+```
+
+[Specification](../../specs/editor/10-eventdisplay.md#part-history) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#part-history)
+

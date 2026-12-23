@@ -1,4 +1,4 @@
-import { findMidiPartById } from '../projectState';
+import { findMidiPartById, findTrackById } from '../projectState';
 /**
  * Phase 5: Shared history facade
  *
@@ -142,6 +142,59 @@ export const redoNoteLevel = (
   return true;
 };
 
+// Check the whole entry before replay so compound actions cannot partially apply.
+function canReplayPartAction(action: MidiPartLevelAction, undo: boolean): boolean {
+  let required: string[] = [];
+  let restored: MidiPart[] = [];
+  const validUpdate = (entry: { partId: string; oldPart: MidiPart; newPart: Partial<MidiPart> }) => {
+    const live = findMidiPartById(entry.partId);
+    const destination = 'trackId' in entry.newPart
+      ? (undo ? entry.oldPart.trackId : entry.newPart.trackId)
+      : live?.trackId;
+    return !!live && !!findTrackById(live.trackId) && !!destination && !!findTrackById(destination);
+  };
+  switch (action.type) {
+    case 'trimStart': required = [action.partId]; break;
+    case 'updatePart': return validUpdate(action);
+    case 'updateMultipleParts': return action.updates.every(validUpdate);
+    case 'addPart':
+      if (undo) required = [action.part.id];
+      else restored = [action.part];
+      break;
+    case 'removePart':
+      if (undo) restored = [action.part];
+      else required = [action.part.id];
+      break;
+    case 'removeMultipleParts':
+      if (undo) restored = action.parts;
+      else required = action.parts.map(part => part.id);
+      break;
+    case 'clonePart':
+      if (undo) required = [action.clonedPart.id];
+      else restored = [action.clonedPart];
+      break;
+    case 'cloneMultipleParts':
+      if (undo) required = action.clones.map(clone => clone.clonedPart.id);
+      else restored = action.clones.map(clone => clone.clonedPart);
+      break;
+    case 'splitPart':
+      required = undo ? [action.firstPart.id, action.secondPart.id] : [action.originalPart.id];
+      restored = undo ? [action.originalPart] : [action.firstPart, action.secondPart];
+      break;
+    case 'mergeParts':
+      required = undo ? [action.mergedPart.id] : action.originalParts.map(part => part.id);
+      restored = undo ? action.originalParts : [action.mergedPart];
+      break;
+  }
+  return new Set(required).size === required.length
+    && required.every(id => {
+      const part = findMidiPartById(id);
+      return !!part && !!findTrackById(part.trackId);
+    })
+    && new Set(restored.map(part => part.id)).size === restored.length
+    && restored.every(part => !!findTrackById(part.trackId) && !findMidiPartById(part.id));
+}
+
 // Save what is about to disappear, not the content from when the action was first recorded.
 function captureRemovedParts(action: MidiPartLevelAction, undo: boolean): MidiPartLevelAction {
   const capture = (part: MidiPart) => {
@@ -184,17 +237,15 @@ export const undoPartLevel = (
   }
   
   const history = getPartLevelHistory();
-  if (history.undoStack.length === 0) {
-    return false;
+  while (history.undoStack.length > 0) {
+    const action = history.undoStack.pop()!;
+    if (!canReplayPartAction(action, true)) continue;
+    const redoAction = captureRemovedParts(action, true);
+    applyAction(action);
+    history.redoStack.push(redoAction);
+    return true;
   }
-
-  const action = history.undoStack.pop()!;
-  
-  const redoAction = captureRemovedParts(action, true);
-  history.redoStack.push(redoAction);
-  
-  applyAction(action);
-  return true;
+  return false;
 };
 
 /**
@@ -208,16 +259,15 @@ export const redoPartLevel = (
   applyAction: (action: MidiPartLevelAction) => void
 ): boolean => {
   const history = getPartLevelHistory();
-  if (history.redoStack.length === 0) {
-    return false;
+  while (history.redoStack.length > 0) {
+    const action = history.redoStack.pop()!;
+    if (!canReplayPartAction(action, false)) continue;
+    const undoAction = captureRemovedParts(action, false);
+    applyAction(action);
+    history.undoStack.push(undoAction);
+    return true;
   }
-
-  const action = history.redoStack.pop()!;
-  const undoAction = captureRemovedParts(action, false);
-  history.undoStack.push(undoAction);
-
-  applyAction(action);
-  return true;
+  return false;
 };
 
 // ---------------------------------------------------------------------------

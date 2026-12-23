@@ -248,3 +248,12 @@
 - MIDI 파트를 클릭하면 해당 파트가 속한 트랙(트랙1)으로 포커스가 이동한다
 - 사용자가 MIDI 파트를 직접 클릭한 경우에만 트랙 포커스가 변경된다
 
+## Part History
+
+- Input — 삭제된 트랙, 중복된 복원 ID 또는 일부 대상이 사라진 묶음 편집과 별개의 유효한 편집 기록
+- Steps — 지연 기록까지 반영한 뒤 실행 취소와 다시 실행을 각각 시도하고 저장한 프로젝트를 다시 연다.
+- Result — 무효한 편집은 일부도 적용되지 않고 반대쪽 기록에 남지 않는다. 유효한 편집은 계속 사용할 수 있으며 프로젝트를 다시 열 수 있다.
+- Test — [History tests](../../../../scripts/history-tests/index.ts)
+
+[Specification](../../../specs/editor/10-eventdisplay.md#part-history) · [Design](../../../design/editor/10-eventdisplay.md#part-history)
+

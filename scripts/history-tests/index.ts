@@ -42,6 +42,9 @@ import {
 
 import { cloneHistory, getMidiPartHistory } from '../../src/store/history/noteHistory';
 import type { MidiPartHistoryAction } from '../../src/store/history/noteHistory';
+import { undoPartLevel, redoPartLevel } from '../../src/store/history/history';
+import type { MidiPartLevelAction } from '../../src/store/history/partHistory';
+import { setFlushPendingHistoryCallback } from '../../src/store/history/partHistory';
 import { resetAllHistoriesForTests } from '../../src/store/history/history';
 import { addPartLevelHistoryEntry, getHistoryGeneration, getPartLevelHistory } from '../../src/store/history/partHistory';
 import { findMidiPartsByTrackId } from '../../src/store/projectState';
@@ -96,6 +99,106 @@ function resetState() {
 
 console.log('History tests (Phase 5)\n');
 console.log('='.repeat(60));
+
+test('deleted track history cannot restore orphan parts and saved projects reload', () => {
+  for (const moved of [false, true]) {
+    resetState();
+    const project = makeBaseProject();
+    project.tracks.push({ ...project.tracks[0], id: 'track-2' });
+    setProject(project, true);
+    addMidiPart({ id: 'p', trackId: 'track-1', startTick: 0, durationTicks: 960, notes: [] }, true);
+    if (moved) updateMidiPart('p', { trackId: 'track-2' });
+    else removeMidiPart('p');
+    removeTrack('track-1');
+    undoMidiPartLevel();
+    assert.equal(findMidiPart('p')?.trackId, moved ? 'track-2' : undefined);
+    assert.equal(getPartLevelHistory().redoStack.length, 0);
+    const saved = JSON.stringify(getProject());
+    assert.doesNotThrow(() => setProject(JSON.parse(saved), true));
+  }
+});
+
+test('stale undo and redo skip to unrelated valid history without moving invalid entries', () => {
+  for (const redo of [false, true]) {
+    resetState();
+    const project = makeBaseProject();
+    project.tracks.push({ ...project.tracks[0], id: 'track-2' });
+    setProject(project, true);
+    addMidiPart({ id: 'valid', trackId: 'track-2', startTick: 0, durationTicks: 960, notes: [] }, true);
+    addMidiPart({ id: 'stale', trackId: 'track-1', startTick: 0, durationTicks: 960, notes: [] }, true);
+    updateMidiPart('valid', { startTick: 100 });
+    updateMidiPart('stale', { startTick: 200 });
+    if (redo) {
+      undoMidiPartLevel();
+      undoMidiPartLevel();
+      // Put the stale redo on top so replay must skip it before the valid edit.
+      getPartLevelHistory().redoStack.reverse();
+    }
+    removeTrack('track-1');
+    if (redo) redoMidiPartLevel();
+    else undoMidiPartLevel();
+    assert.equal(findMidiPart('valid')?.startTick, redo ? 100 : 0);
+    assert.equal(findMidiPart('stale'), undefined);
+    assert.equal((redo ? getPartLevelHistory().undoStack : getPartLevelHistory().redoStack).length, 1);
+  }
+});
+
+test('compound stale history is rejected before any part mutation in either direction', () => {
+  const part = (id: string, trackId = 'track-1'): MidiPart =>
+    ({ id, trackId, startTick: 0, durationTicks: 960, notes: [] });
+  const p = part('p');
+  const q = part('q');
+  const missing = part('missing', 'deleted');
+  const entries: MidiPartLevelAction[] = [
+    { type: 'addPart', part: missing },
+    { type: 'removePart', part: missing },
+    { type: 'removeMultipleParts', parts: [p, missing] },
+    { type: 'clonePart', originalPartId: p.id, clonedPart: missing },
+    { type: 'cloneMultipleParts', clones: [{ originalPartId: p.id, clonedPart: q }, { originalPartId: p.id, clonedPart: missing }] },
+    { type: 'trimStart', partId: missing.id, delta: 10, durationDelta: -10 },
+    { type: 'updatePart', partId: p.id, oldPart: missing, newPart: { trackId: 'deleted' } },
+    { type: 'updateMultipleParts', updates: [
+      { partId: p.id, oldPart: p, newPart: { startTick: 100 } },
+      { partId: missing.id, oldPart: missing, newPart: { startTick: 100 } },
+    ] },
+    { type: 'splitPart', originalPart: missing, firstPart: p, secondPart: q },
+    { type: 'mergeParts', originalParts: [p, missing], mergedPart: q },
+  ];
+  for (const action of entries) {
+    for (const redo of [false, true]) {
+      resetState();
+      addMidiPart(structuredClone(p), true);
+      addMidiPart(structuredClone(q), true);
+      const history = getPartLevelHistory();
+      (redo ? history.redoStack : history.undoStack).push(structuredClone(action));
+      const before = JSON.stringify(getProject());
+      const apply = () => assert.fail(`Invalid ${action.type} reached replay`);
+      assert.equal(redo ? redoPartLevel(apply) : undoPartLevel(apply), false);
+      assert.equal(JSON.stringify(getProject()), before);
+      assert.equal(history.undoStack.length + history.redoStack.length, 0);
+    }
+  }
+});
+
+test('restoration rejects duplicate part IDs and delayed entries for deleted tracks', () => {
+  resetState();
+  const part: MidiPart = { id: 'p', trackId: 'track-1', startTick: 0, durationTicks: 960, notes: [] };
+  addMidiPart(structuredClone(part), true);
+  addPartLevelHistoryEntry({ type: 'removePart', part });
+  undoMidiPartLevel();
+  assert.equal(getProject().midiParts.length, 1);
+  assert.equal(getPartLevelHistory().redoStack.length, 0);
+  removeTrack('track-1');
+  setFlushPendingHistoryCallback(() => {
+    setFlushPendingHistoryCallback(null);
+    addPartLevelHistoryEntry({ type: 'removePart', part });
+  });
+  undoMidiPartLevel();
+  assert.equal(findMidiPart('p'), undefined);
+  assert.equal(getPartLevelHistory().undoStack.length, 0);
+  assert.equal(getPartLevelHistory().redoStack.length, 0);
+  assert.doesNotThrow(() => setProject(JSON.parse(JSON.stringify(getProject())), true));
+});
 
 for (const batch of [false, true]) {
   test(`${batch ? 'batch' : 'single'} part clone preserves complete independent notes through undo/redo`, () => {
