@@ -91,3 +91,18 @@ test('a note drag released outside the piano roll ends', async ({ page }) => {
   await page.mouse.move(first.x + 200, first.y + first.height / 2, { steps: 4 });
   expect(await note(page, 60).boundingBox()).toEqual(released);
 });
+
+test('Enter that confirms composed text does not submit the save dialog', async ({ page }) => {
+  await importQaProject(page);
+  await page.getByTitle('File operations').hover();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const name = page.getByRole('textbox', { name: 'Project Name:' });
+  await name.fill('노래');
+  for (const key of ['Enter', 'Escape']) {
+    await name.evaluate((input, pressed) => input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: pressed, isComposing: true, bubbles: true })), key);
+    await expect(name).toBeVisible();
+  }
+  await name.press('Escape');
+  await expect(name).toBeHidden();
+});

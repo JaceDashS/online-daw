@@ -923,6 +923,8 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
                     value={projectName}
                     onChange={(e) => setProjectName(e.target.value)}
                     onKeyDown={(e) => {
+                      // 한글·일본어 조합을 확정하는 키는 저장이나 취소로 처리하지 않는다.
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       if (e.key === 'Enter') {
                         handleConfirmSave();
                       } else if (e.key === 'Escape') {

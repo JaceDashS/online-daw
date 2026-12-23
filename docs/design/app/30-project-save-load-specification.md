@@ -60,3 +60,12 @@ flowchart LR
 ## Desktop Save Destinations
 
 [main.ts](../../../electron/main.ts)는 `load-file`과 `save-file`이 돌려준 경로를 메모리 집합에 보관하고, `save-file-handle`은 집합에 없는 경로를 거절한다. 렌더러가 보낸 임의의 `.json`·`.mid` 경로는 쓰지 않는다.
+
+## Composition Keys In The Save Dialog
+
+[SaveLoadButtons.tsx](../../../src/components/Toolbar/SaveLoadButtons.tsx)의 이름 입력은 `isComposing` 또는 keyCode 229인 키를 무시한다.
+
+- Input — 조합 중인 파일 이름
+- Output — 대화상자가 열린 채 유지된다.
+
+[Specification](../../specs/app/30-project-save-load-specification.md#composition-keys-in-the-save-dialog) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#composition-keys-in-the-save-dialog) · [Architecture](../../architecture/20-data-flow.md)

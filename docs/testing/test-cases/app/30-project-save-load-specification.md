@@ -80,3 +80,12 @@
 - Steps: `save-file-handle`로 각 경로에 저장한다.
 - Result: 고르지 않은 파일은 그대로이고 고른 파일만 바뀐다.
 - Test: [electron-tests.ts](../../../../scripts/sync-tests/electron-tests.ts) — only paths chosen in a dialog can be overwritten
+
+## Composition Keys In The Save Dialog
+
+- Input — 조합 중인 파일 이름
+- Steps — Enter로 글자를 확정한다.
+- Result — 대화상자가 열린 채 유지된다.
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — Enter that confirms composed text does not submit the save dialog
+
+[Specification](../../../specs/app/30-project-save-load-specification.md#composition-keys-in-the-save-dialog) · [Design](../../../design/app/30-project-save-load-specification.md#composition-keys-in-the-save-dialog)

@@ -430,3 +430,13 @@ Desktop Open returns UTF-8 project text or base64 MIDI bytes. After reopening JS
 ## Desktop Save Destinations
 
 Electron에서 덮어쓰기 저장은 이번 실행에서 사용자가 열기 또는 저장 대화상자로 고른 경로에만 허용한다. 열기와 Save As 뒤의 빠른 저장, 파생 MIDI 대상의 저장은 그대로 동작한다.
+
+## Composition Keys In The Save Dialog
+
+한글이나 일본어 조합을 확정하는 Enter와 Escape는 저장하거나 대화상자를 닫지 않는다.
+
+- Input: 조합 중인 파일 이름
+- Steps: Enter로 글자를 확정한다.
+- Result: 대화상자가 열린 채 유지된다.
+
+[Design](../../design/app/30-project-save-load-specification.md#composition-keys-in-the-save-dialog) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#composition-keys-in-the-save-dialog)
