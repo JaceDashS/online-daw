@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist', 'dist-electron', 'build', 'tmp', '.tmp', 'scripts/debug'] },
+  { ignores: ['dist', 'dist-electron', 'build', 'tmp', '.tmp', 'scripts/debug', 'jace-s'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
