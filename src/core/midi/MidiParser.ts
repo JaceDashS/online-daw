@@ -602,22 +602,16 @@ function convertTrackToParts(
     return [];
   }
 
-  const minTickCandidates: number[] = [];
-  if (notes.length > 0) {
-    minTickCandidates.push(...notes.map(n => n.startTick));
+  let minTick = Infinity;
+  let maxTick = -Infinity;
+  for (const note of notes) {
+    minTick = Math.min(minTick, note.startTick);
+    maxTick = Math.max(maxTick, note.startTick + note.durationTicks);
   }
-  if (controlChanges.length > 0) {
-    minTickCandidates.push(...controlChanges.map(cc => cc.tick));
+  for (const cc of controlChanges) {
+    minTick = Math.min(minTick, cc.tick);
+    maxTick = Math.max(maxTick, cc.tick);
   }
-  const minTick = Math.min(...minTickCandidates);
-
-  const maxNoteTick = notes.length > 0
-    ? Math.max(...notes.map(n => n.startTick + n.durationTicks))
-    : minTick;
-  const maxCcTick = controlChanges.length > 0
-    ? Math.max(...controlChanges.map(cc => cc.tick))
-    : minTick;
-  const maxTick = Math.max(maxNoteTick, maxCcTick);
 
   const relativeNotes = notes.map(note => ({
     ...note,

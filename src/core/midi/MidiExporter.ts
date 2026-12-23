@@ -363,9 +363,10 @@ function createTrackFromParts(
   }
   
   // End of Track 메타 이벤트 추가
-  const maxTick = eventsWithTicks.length > 0
-    ? Math.max(...eventsWithTicks.map(e => e.absoluteTick))
-    : 0;
+  let maxTick = eventsWithTicks[0]?.absoluteTick ?? 0;
+  for (const { absoluteTick } of eventsWithTicks) {
+    maxTick = Math.max(maxTick, absoluteTick);
+  }
 
   eventsWithTicks.push({
     event: {
@@ -440,9 +441,10 @@ function createConductorTrack(
   }
 
   // End of Track 메타 이벤트 추가
-  const maxTick = eventsWithTicks.length > 0
-    ? Math.max(...eventsWithTicks.map(e => e.absoluteTick))
-    : 0;
+  let maxTick = eventsWithTicks[0]?.absoluteTick ?? 0;
+  for (const { absoluteTick } of eventsWithTicks) {
+    maxTick = Math.max(maxTick, absoluteTick);
+  }
 
   eventsWithTicks.push({
     event: {

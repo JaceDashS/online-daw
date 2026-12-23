@@ -626,8 +626,6 @@ test('exportProjectToSmf: same-tick NoteOff comes before NoteOn (same pitch retr
       tempoMap: [{ tick: 0, mpqn: bpmToMpqn(120) }],
       timeSigMap: [{ tick: 0, num: 4, den: 4 }],
     },
-    bpm: 120,
-    timeSignature: [4, 4],
     tracks: [
       {
         id: 'track-1',
@@ -777,6 +775,78 @@ test('MIDI lane numbers count created lanes, including named tracks, but not the
     ['track-1', 'Track 1'], ['track-2', 'Pad'], ['track-3', 'Track 3'],
   ]);
   assert.deepEqual(project.midiParts.map(part => part.trackId), ['track-1', 'track-2', 'track-3']);
+});
+
+const boundsTrack: Project['tracks'][number] = {
+  id: 'bounds', name: 'Bounds', instrument: 'piano', volume: 1, pan: 0,
+  effects: [], solo: false, mute: false, mutedBySolo: false,
+};
+
+test('dense MIDI notes retain every tick and the final EndOfTrack through binary round-trip', () => {
+  const noteCount = 150_000;
+  const endTick = noteCount * 10;
+  const bytes = exportProjectToMidiFile({
+    version: 2, tracks: [boundsTrack],
+    midiParts: [{
+      id: 'dense', trackId: boundsTrack.id, startTick: 0, durationTicks: endTick,
+      notes: Array.from({ length: noteCount }, (_, index) => ({
+        note: 60, velocity: 100, startTick: index * 10, durationTicks: 10,
+      })),
+    }],
+  });
+  const { events } = parseSmfFromBinary(bytes).tracks[1];
+  assert.equal(events.at(-1)?.metaType, 'EndOfTrack');
+  assert.equal(absTicksFromDelta(events).at(-1), endTick);
+  const imported = importMidiFileToProject(bytes);
+  assert.equal(imported.midiParts.length, 1);
+  const part = imported.midiParts[0];
+  assert.equal(part.startTick, 0);
+  assert.equal(part.durationTicks, endTick);
+  assert.equal(part.notes.length, noteCount);
+  for (let index = 0; index < noteCount; index++) {
+    assert.equal(part.notes[index].startTick, index * 10);
+    assert.equal(part.notes[index].durationTicks, 10);
+  }
+});
+
+test('CC-only MIDI bounds use the first and last controller ticks', () => {
+  const bytes = exportProjectToMidiFile({
+    version: 2, tracks: [boundsTrack],
+    midiParts: [{
+      id: 'controllers', trackId: boundsTrack.id, startTick: 480, durationTicks: 960, notes: [],
+      controlChanges: [
+        { tick: 120, controller: 64, value: 127 },
+        { tick: 840, controller: 64, value: 0 },
+      ],
+    }],
+  });
+  const imported = importMidiFileToProject(bytes);
+  assert.equal(imported.midiParts.length, 1);
+  const part = imported.midiParts[0];
+  assert.equal(part.startTick, 600);
+  assert.equal(part.durationTicks, 720);
+  assert.equal(part.notes.length, 0);
+  assert.deepEqual(part.controlChanges?.map(cc => [cc.tick, cc.controller, cc.value]),
+    [[0, 64, 127], [720, 64, 0]]);
+});
+
+test('empty and conductor MIDI tracks end at their last event without creating parts', () => {
+  const bytes = exportProjectToMidiFile({
+    version: 2, tracks: [boundsTrack], midiParts: [],
+    timing: {
+      ppqn: 480,
+      tempoMap: [{ tick: 0, mpqn: 500_000 }, { tick: 1920, mpqn: 600_000 }],
+      timeSigMap: [{ tick: 0, num: 4, den: 4 }],
+    },
+  });
+  const smf = parseSmfFromBinary(bytes);
+  assert.equal(smf.tracks.length, 2);
+  for (const [index, expectedTick] of [1920, 0].entries()) {
+    const { events } = smf.tracks[index];
+    assert.equal(events.at(-1)?.metaType, 'EndOfTrack');
+    assert.equal(absTicksFromDelta(events).at(-1), expectedTick);
+  }
+  assert.equal(importMidiFileToProject(bytes).midiParts.length, 0);
 });
 
 test('running-status ProgramChange stops at the track chunk boundary', () => {
@@ -959,8 +1029,6 @@ test('exportProjectToSmf: time signature denominator is normalized', () => {
       tempoMap: [{ tick: 0, mpqn: bpmToMpqn(120) }],
       timeSigMap: [{ tick: 0, num: 4, den: 3 }],
     },
-    bpm: 120,
-    timeSignature: [4, 3],
     tracks: [
       {
         id: 'track-1',
@@ -996,8 +1064,6 @@ test('exportProjectToSmf: note data is clamped to MIDI ranges', () => {
       tempoMap: [{ tick: 0, mpqn: bpmToMpqn(120) }],
       timeSigMap: [{ tick: 0, num: 4, den: 4 }],
     },
-    bpm: 120,
-    timeSignature: [4, 4],
     tracks: [
       {
         id: 'track-1',
@@ -1079,8 +1145,6 @@ test('buildPlaybackEvents isolates sustain by track and MIDI channel', () => {
       tempoMap: [{ tick: 0, mpqn: bpmToMpqn(120) }],
       timeSigMap: [{ tick: 0, num: 4, den: 4 }],
     },
-    bpm: 120,
-    timeSignature: [4, 4],
     tracks: [track('pedal-track'), track('other-track', 'bass')],
     midiParts: [
       {

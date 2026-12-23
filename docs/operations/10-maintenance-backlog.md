@@ -96,7 +96,8 @@
   - 완료 조건: 시작/seek/resume에 현재 위치와 겹치는 노트를 포함하여 샘플 오프셋을 적용한다. 남은 구간만 한 번 예약하고 끝난 노트와 중복 예약은 제외한다. 순수 타이밍 함수뿐 아니라 PlaybackController 경로를 검증한다.
 
 - [ ] **A-02 · P1 · 대용량 MIDI 내보내기의 함수 인수 한도 제거**
-  - 근거: [MidiExporter.ts](../../src/core/midi/MidiExporter.ts):361,438의 `Math.max(...eventsWithTicks.map(...))`.
+  - 원인: [MidiExporter.ts](../../src/core/midi/MidiExporter.ts)의 트랙 종료 시각 계산과 [MidiParser.ts](../../src/core/midi/MidiParser.ts)의 파트 경계 계산에서 이벤트 전체를 함수 인수로 펼쳤다.
+  - 구현 및 [회귀 검사](../testing/test-cases/app/20-midi-standard-compliance.md) 완료, 커밋 대기. 15만 노트의 왕복 변환과 트랙별 종료 시각을 확인한다.
   - 재현 확인: 단일 트랙 10만 노트 내보내기에서 `RangeError: Maximum call stack size exceeded`. 실패 임계치는 실행 환경에 따라 다르다.
   - 완료 조건: 반복문 등 인수 수에 의존하지 않는 최대 tick 계산으로 변경한다. 10만 노트 내보내기·재파싱에서 이벤트 수·마지막 tick을 보존하고 빈 트랙도 통과한다.
 

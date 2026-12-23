@@ -716,6 +716,15 @@ interface MidiProjectTiming {
 
 ---
 
+## Dense MIDI Tracks
+
+트랙의 이벤트 수가 JavaScript 함수의 인수 개수 한도를 넘어도 MIDI 저장과 불러오기가 가능해야 한다. 각 트랙의 EndOfTrack은 해당 트랙의 마지막 이벤트 시각을 따른다.
+
+- Input: tick 0부터 10 tick 길이의 음표 150,000개가 공백 없이 이어지는 트랙
+- Steps: MIDI 파일로 내보낸 뒤 다시 불러온다.
+- Result: 모든 음표의 시작과 길이가 유지되고 마지막 음표와 트랙은 1,500,000 tick에 끝난다.
+- [Design](../../design/app/20-midi-standard-compliance.md) · [Test cases](../../testing/test-cases/app/20-midi-standard-compliance.md)
+
 ## 10. 검증 (유닛테스트)
 
 - `npm run test:unit`: 템포맵 기반 tick↔seconds 변환, 동일 tick 이벤트 순서 등 "표준 정합 핵심" 검증
