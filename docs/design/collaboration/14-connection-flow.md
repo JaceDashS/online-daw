@@ -41,3 +41,9 @@ flowchart LR
 `WebRTCManager.addGuest`는 같은 게스트의 기존 항목을 `removeGuest`로 먼저 정리한다. `removeGuest`는 이벤트 함수를 해제한 뒤 채널과 연결을 닫는다. 상태 함수와 채널 수신 함수, `await` 뒤의 처리는 현재 항목(`PeerInfo`)이 같은지 확인한다.
 
 [Specification](../../specs/collaboration/14-connection-flow.md#guest-connection-replacement) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#guest-connection-replacement)
+
+## Signaling Message Failures
+
+게스트는 offer의 `sdp`에 선택 필드 `attempt`를 넣고 호스트는 answer에 그대로 돌려준다. 값이 현재 시도와 다르거나 `signalingState`가 `have-local-offer`가 아니면 answer를 무시한다. 필드가 없는 이전 클라이언트의 answer는 받는다. offer 처리에 실패하면 만든 연결을 제거한다.
+
+[Specification](../../specs/collaboration/14-connection-flow.md#signaling-message-failures) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#signaling-message-failures)

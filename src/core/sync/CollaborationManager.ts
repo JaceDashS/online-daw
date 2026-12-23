@@ -79,7 +79,9 @@ export class CollaborationManager {
 
     // SignalingClient로부터 시그널링 메시지 콜백
     this.signalingClient.onSignalingMessage((message) => {
-      this.handleSignalingMessage(message);
+      this.handleSignalingMessage(message).catch((error) => {
+        console.error(`[CollaborationManager] Failed to handle ${message.type}:`, error);
+      });
     });
 
     // 재연결 시 룸 상태 복원 콜백 등록

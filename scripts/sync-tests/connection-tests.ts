@@ -86,6 +86,39 @@ test('a replaced guest connection cannot remove the reconnected one', async () =
   assert.deepEqual(states, [], 'old listeners do not pile up');
 });
 
+test('a failed guest offer leaves no peer behind', async () => {
+  quiet();
+  const host = new WebRTCManager('host', true, { iceServers: [] });
+  FakePeer.failOffer = true;
+  await assert.rejects(host.addGuest('guest', offer), /Invalid SDP/);
+  assert.equal(host.getPeerConnectionState('guest'), null);
+  assert.equal(FakePeer.all[0].closed, true);
+});
+
+test('an answer for an abandoned offer is not applied to the next connection', async () => {
+  const host = new WebRTCManager('host', true, { iceServers: [] });
+  const guest = new WebRTCManager('guest', false, { iceServers: [] });
+  const firstOffer = await guest.connectToHost('host');
+  const stale = await host.addGuest('guest', firstOffer);
+  guest.disconnect(true);
+  const nextOffer = await guest.connectToHost('host');
+  const peer = FakePeer.all.at(-1)!;
+  await guest.setHostAnswer(stale);
+  assert.equal(peer.remoteDescription, null);
+  const current = await host.addGuest('guest', nextOffer);
+  await guest.setHostAnswer(current);
+  assert.ok(peer.remoteDescription);
+  // A duplicate answer is ignored instead of rejecting.
+  await guest.setHostAnswer(current);
+});
+
+test('an answer from an older peer without an attempt tag is still accepted', async () => {
+  const guest = new WebRTCManager('guest', false, { iceServers: [] });
+  await guest.connectToHost('host');
+  await guest.setHostAnswer({ type: 'answer', sdp: 'answer' });
+  assert.ok(FakePeer.all[0].remoteDescription);
+});
+
 function guestManager() {
   const manager = new CollaborationManager();
   const sent: Array<{ type: string }> = [];
@@ -104,6 +137,23 @@ function guestManager() {
 async function advance(ms: number) {
   for (let elapsed = 0; elapsed < ms; elapsed += 500) { mock.timers.tick(500); await flush(); }
 }
+
+test('a rejected signaling handler does not leak an unhandled rejection', async () => {
+  quiet();
+  const manager = new CollaborationManager();
+  const rejections: unknown[] = [];
+  const record = (error: unknown) => rejections.push(error);
+  process.on('unhandledRejection', record);
+  try {
+    FakePeer.failOffer = true;
+    Object.assign(manager, { roomCode: '1234', isHost: true });
+    (manager as unknown as { webRTCManager: WebRTCManager }).webRTCManager = new WebRTCManager('host', true, { iceServers: [] });
+    const client = (manager as unknown as { signalingClient: { signalingCallbacks: Array<(m: object) => void> } }).signalingClient;
+    client.signalingCallbacks[0]({ type: 'offer', from: 'guest', to: manager.getClientId(), data: { sdp: offer } });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.deepEqual(rejections, []);
+  } finally { process.off('unhandledRejection', record); }
+});
 
 const ok = (body: object): IHttpResponse => ({ ok: true, status: 200, json: async () => body, text: async () => '' });
 

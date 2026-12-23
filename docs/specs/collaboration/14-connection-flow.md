@@ -139,3 +139,9 @@ sequenceDiagram
 같은 게스트가 새 offer를 보내면 호스트는 이전 피어 연결을 닫고 새 연결로 바꾼다. 이전 연결에서 늦게 발생한 실패·종료는 새 연결에 영향을 주지 않는다.
 
 [Design](../../design/collaboration/14-connection-flow.md#guest-connection-replacement) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#guest-connection-replacement)
+
+## Signaling Message Failures
+
+처리할 수 없는 offer·answer는 기록하고 무시한다. 이전 시도의 answer는 새 연결에 적용하지 않는다.
+
+[Design](../../design/collaboration/14-connection-flow.md#signaling-message-failures) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#signaling-message-failures)

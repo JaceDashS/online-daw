@@ -38,3 +38,12 @@
 - Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a replaced guest connection cannot remove the reconnected one
 
 [Specification](../../../specs/collaboration/14-connection-flow.md#guest-connection-replacement) · [Design](../../../design/collaboration/14-connection-flow.md#guest-connection-replacement)
+
+## Signaling Message Failures
+
+- Input — 잘못된 SDP의 offer, 이전 시도의 answer
+- Steps — offer를 처리하고, 연결을 다시 만든 뒤 이전 answer를 전달한다.
+- Result — 처리되지 않은 거절과 남은 연결이 없고, 새 연결은 자기 answer만 적용한다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a failed guest offer leaves no peer behind · an answer for an abandoned offer is not applied to the next connection · an answer from an older peer without an attempt tag is still accepted · a rejected signaling handler does not leak an unhandled rejection
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#signaling-message-failures) · [Design](../../../design/collaboration/14-connection-flow.md#signaling-message-failures)

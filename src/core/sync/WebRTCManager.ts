@@ -13,6 +13,8 @@ import type { SignalingMessage } from './SignalingClient';
 import type { P2PMessage, PeerInfo, ConnectionState } from './types/p2p';
 
 type OutboundSignalingMessage = Omit<SignalingMessage, 'roomCode' | 'timestamp'>;
+/** `attempt`는 이전 시도의 answer를 가려내는 선택 필드입니다. 이전 클라이언트는 무시합니다. */
+type TaggedDescription = RTCSessionDescriptionInit & { attempt?: string };
 
 /**
  * WebRTCManager
@@ -32,6 +34,7 @@ export class WebRTCManager {
   // コールバック
   private messageCallbacks: Array<(message: P2PMessage) => void> = [];
   private connectionGeneration = 0;
+  private offerAttempt = '';
   private connectionStateCallbacks: Map<string, Array<(state: ConnectionState) => void>> = new Map();
   private dataChannelOpenCallbacks: Map<string, Array<() => void>> = new Map();
   private pendingIceCandidates: Map<string, RTCIceCandidateInit[]> = new Map();
@@ -123,18 +126,24 @@ export class WebRTCManager {
     };
 
     // Offer를 설정하고 answer를 생성합니다.
-    await peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
-    await this.flushQueuedIceCandidates(guestId, peerConnection);
-    const answer = await peerConnection.createAnswer();
-    await peerConnection.setLocalDescription(answer);
-    await this.waitForIceGatheringComplete(peerConnection);
+    let answer: RTCSessionDescriptionInit;
+    try {
+      await peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
+      await this.flushQueuedIceCandidates(guestId, peerConnection);
+      answer = await peerConnection.createAnswer();
+      await peerConnection.setLocalDescription(answer);
+      await this.waitForIceGatheringComplete(peerConnection);
+    } catch (error) {
+      if (this.guestConnections.get(guestId) === peerInfo) this.removeGuest(guestId);
+      throw error;
+    }
     if (this.guestConnections.get(guestId) !== peerInfo) {
       throw new Error('Guest connection was replaced');
     }
 
-    return peerConnection.localDescription
-      ? { type: peerConnection.localDescription.type, sdp: peerConnection.localDescription.sdp }
-      : answer;
+    const local = peerConnection.localDescription ?? answer;
+    const { attempt } = offer as TaggedDescription;
+    return { type: local.type, sdp: local.sdp, ...(attempt && { attempt }) } as TaggedDescription;
   }
 
   /**
@@ -201,10 +210,9 @@ export class WebRTCManager {
     await peerConnection.setLocalDescription(offer);
     await this.waitForIceGatheringComplete(peerConnection);
 
-
-    return peerConnection.localDescription
-      ? { type: peerConnection.localDescription.type, sdp: peerConnection.localDescription.sdp }
-      : offer;
+    this.offerAttempt = generateUUID();
+    const local = peerConnection.localDescription ?? offer;
+    return { type: local.type, sdp: local.sdp, attempt: this.offerAttempt } as TaggedDescription;
   }
 
   /**
@@ -219,6 +227,12 @@ export class WebRTCManager {
       throw new Error('Not connected to host');
     }
 
+    const { attempt } = answer as TaggedDescription;
+    if ((attempt && attempt !== this.offerAttempt) ||
+        this.hostConnection.connection.signalingState !== 'have-local-offer') {
+      console.warn('[WebRTCManager] Ignoring a stale answer');
+      return;
+    }
     await this.hostConnection.connection.setRemoteDescription(new RTCSessionDescription(answer));
     await this.flushQueuedIceCandidates(this.hostConnection.id, this.hostConnection.connection);
   }

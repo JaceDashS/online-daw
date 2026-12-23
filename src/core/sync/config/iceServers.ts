@@ -14,10 +14,11 @@ export const getIceServers = (): RTCConfiguration => {
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
       // TURN 서버 (필요시, 환경 변수에서 가져오기)
-      ...(import.meta.env.VITE_TURN_SERVER_URL ? [{
-        urls: import.meta.env.VITE_TURN_SERVER_URL,
-        username: import.meta.env.VITE_TURN_USERNAME || '',
-        credential: import.meta.env.VITE_TURN_CREDENTIAL || ''
+      // Node 테스트에는 import.meta.env가 없습니다.
+      ...(import.meta.env?.VITE_TURN_SERVER_URL ? [{
+        urls: import.meta.env?.VITE_TURN_SERVER_URL,
+        username: import.meta.env?.VITE_TURN_USERNAME || '',
+        credential: import.meta.env?.VITE_TURN_CREDENTIAL || ''
       }] : [])
     ],
     iceCandidatePoolSize: 10
