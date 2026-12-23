@@ -101,3 +101,9 @@ flowchart LR
 `WebRTCManager`는 브로드캐스트 메시지를 한 번만 복사해 모든 게스트 대기열이 공유하고, 채널 크기와 프로토콜 조건이 같으면 분할 결과도 한 번만 만든다. 20,000개 노트 파트를 게스트 5명에게 보내는 측정에서 중앙값이 311 ms에서 53 ms로 줄었다.
 
 [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#shared-broadcast-frames)
+
+## Recovered Participant
+
+`CollaborationButtons`는 호스트에서 `connected`가 된 피어가 목록에 없으면 다시 추가한다.
+
+[Specification](../../specs/collaboration/14-connection-flow.md#recovered-participant) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#recovered-participant)

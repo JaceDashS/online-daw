@@ -193,3 +193,9 @@ Electron에서 렌더러를 새로고침하거나 창을 닫으면 그 화면이
 연결 직후 수신 함수를 등록하기 전에 도착한 메시지와 종료를 잃지 않는다. 전송 실패는 연결 오류로 알린다.
 
 [Design](../../design/collaboration/14-connection-flow.md#desktop-socket-events) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#desktop-socket-events)
+
+## Recovered Participant
+
+일시적으로 끊겼다가 복구된 게스트는 호스트의 참가자 목록에 다시 표시한다.
+
+[Design](../../design/collaboration/14-connection-flow.md#recovered-participant) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#recovered-participant)

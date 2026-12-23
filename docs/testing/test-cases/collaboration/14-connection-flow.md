@@ -128,3 +128,12 @@
 - Test: [index.ts](../../../../scripts/sync-tests/index.ts) — WebRTCManager: a broadcast is encoded once and shared by every guest
 
 [Design](../../../design/collaboration/14-connection-flow.md#shared-broadcast-frames)
+
+## Recovered Participant
+
+- Input — P2P로 연결된 게스트 한 명
+- Steps — 호스트 연결에 `disconnected` 뒤 `connected`를 발생시킨다.
+- Result — 참가자 수가 2로 유지된다.
+- Test: [collaboration.spec.ts](../../../../e2e/collaboration.spec.ts) — keeps the toolbars consistent after a link drop and after the host ends the room
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#recovered-participant) · [Design](../../../design/collaboration/14-connection-flow.md#recovered-participant)

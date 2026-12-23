@@ -163,9 +163,13 @@ const CollaborationButtons: React.FC = () => {
         }
       } else {
         // 연결 상태 업데이트
-        setParticipants(prev => prev.map(p => 
-          p.id === peerId ? { ...p, connectionState: state } : p
-        ));
+        setParticipants(prev => {
+          // 一時切断で外したゲストは、接続が戻れば一覧に復帰させます。
+          if (isHost && state === 'connected' && !prev.some(p => p.id === peerId)) {
+            return [...prev, { id: peerId, name: `Participant ${peerId.slice(0, 8)}`, connectionState: state }];
+          }
+          return prev.map(p => (p.id === peerId ? { ...p, connectionState: state } : p));
+        });
       }
     };
 

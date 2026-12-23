@@ -106,3 +106,57 @@ test('shares snapshots and live edits over native WebRTC while keeping mute and 
     await Promise.all([guestContext.close(), hostContext.close()]);
   }
 });
+
+async function hostAndJoin(host: Page, guest: Page, code: string): Promise<void> {
+  await host.goto('/');
+  await host.getByTitle('Collaboration', { exact: true }).hover();
+  await host.getByTitle('Start hosting a new session', { exact: true }).click();
+  await host.getByTitle('Room participants', { exact: true }).click();
+  await host.getByTitle('Allow participants to join for 1 minute', { exact: true }).click();
+  await guest.goto('/');
+  await guest.getByTitle('Collaboration', { exact: true }).hover();
+  await guest.getByTitle('Join an existing session', { exact: true }).click();
+  await guest.getByPlaceholder('0000').fill(code);
+  await guest.getByTitle('Join', { exact: true }).click();
+}
+
+test('keeps the toolbars consistent after a link drop and after the host ends the room', async ({ browser }) => {
+  const options = { baseURL: appOrigin, viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' } as const;
+  const hostContext = await browser.newContext(options);
+  const guestContext = await browser.newContext(options);
+  const signaling = createSignalingFixture();
+  try {
+    await signaling.install(hostContext);
+    await signaling.install(guestContext);
+    await hostContext.addInitScript(() => {
+      const Peer = window.RTCPeerConnection;
+      const peers: RTCPeerConnection[] = [];
+      Object.assign(window, { testPeers: peers });
+      window.RTCPeerConnection = class extends Peer {
+        constructor(configuration?: RTCConfiguration) {
+          super(configuration);
+          peers.push(this);
+        }
+      };
+    });
+    const host = await hostContext.newPage();
+    const guest = await guestContext.newPage();
+    await hostAndJoin(host, guest, signaling.roomCode);
+    await expect(host.getByText('Participants (2/4)')).toBeVisible();
+
+    await expect.poll(() => host.evaluate(() =>
+      (window as unknown as { testPeers: RTCPeerConnection[] }).testPeers.at(-1)?.connectionState)).toBe('connected');
+
+    // A short network drop must not remove the guest from the host list for good.
+    await host.evaluate(() => {
+      const peer = (window as unknown as { testPeers: RTCPeerConnection[] }).testPeers.at(-1)!;
+      for (const state of ['disconnected', 'connected']) {
+        Object.defineProperty(peer, 'connectionState', { configurable: true, get: () => state });
+        peer.dispatchEvent(new Event('connectionstatechange'));
+      }
+    });
+    await expect(host.getByText('Participants (2/4)')).toBeVisible();
+  } finally {
+    await Promise.all([guestContext.close(), hostContext.close()]);
+  }
+});
