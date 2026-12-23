@@ -15,6 +15,7 @@ import { subscribeToMidiPartChanges, subscribeToMidiNoteChanges } from '../store
 import { addEffectToMaster } from '../store/projectActions';
 import type { Effect } from '../types/project';
 import { useUIState } from '../store/uiStore';
+import { setTimelineScrollTop } from '../store/timelineScrollStore';
 import { useResize } from '../hooks/useResize';
 import { usePruneStaleSelection } from '../hooks/usePruneStaleSelection';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
@@ -310,7 +311,6 @@ const DawPage: React.FC = () => {
               <TrackList 
                 ref={trackListRef}
                 onTrackHeightsChange={ui.setTrackHeights}
-                scrollTop={ui.timelineScrollTop}
                 selectedTrackId={ui.selectedTrackId}
                 onTrackSelect={ui.setSelectedTrackId}
                 defaultTrackHeight={ui.trackHeightSliderValue}
@@ -338,7 +338,7 @@ const DawPage: React.FC = () => {
               timeSignature={timeSignature}
               pixelsPerSecond={ui.pixelsPerSecond}
               trackHeights={ui.trackHeights}
-              onScrollSync={ui.setTimelineScrollTop}
+              onScrollSync={setTimelineScrollTop}
               selectedTrackId={ui.selectedTrackId}
               onTrackSelect={ui.setSelectedTrackId}
             />

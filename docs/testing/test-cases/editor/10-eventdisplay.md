@@ -328,3 +328,12 @@
 - Test — [Timeline unit tests](../../../../scripts/unit-tests/timeline-ui-tests.ts)
 
 [Design](../../../design/editor/10-eventdisplay.md#clip-preview)
+
+## Vertical Scroll
+
+- Input — 화면보다 긴 트랙 목록
+- Steps — 어레인지에서 아래로 스크롤한다.
+- Result — 트랙 헤더와 클립이 같은 거리만큼 움직인다.
+- Test — [Sequencer E2E](../../../../e2e/sequencer.spec.ts)
+
+[Design](../../../design/editor/10-eventdisplay.md#vertical-scroll)

@@ -270,3 +270,21 @@ test('drops the selection of a track and clip that were removed elsewhere', asyn
   await expect(duplicate).toHaveClass(/disabled/);
   await expect(page.getByText('No track selected')).toBeVisible();
 });
+
+test('keeps the track list aligned with the vertically scrolled arrangement', async ({ page }) => {
+  await importQaProject(page);
+  const hideMixer = page.getByTitle('Hide Mixer', { exact: true });
+  if (await hideMixer.isVisible()) await hideMixer.click();
+  await page.setViewportSize({ width: 1280, height: 260 });
+  const header = trackHeader(page, 'QA Piano');
+  const clip = page.locator('[data-part-id="qa-short-1"]');
+  const top = async () => [(await header.boundingBox())?.y ?? 0, (await clip.boundingBox())?.y ?? 0];
+  const before = await top();
+  await clip.hover();
+  await page.mouse.wheel(0, 60);
+  await expect.poll(async () => (await top())[1]).toBeLessThan(before[1]);
+  await expect.poll(async () => {
+    const after = await top();
+    return Math.round((after[0] - before[0]) - (after[1] - before[1]));
+  }).toBe(0);
+});

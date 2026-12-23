@@ -4,10 +4,10 @@ import type { Track } from '../../types/project';
 import { INSTRUMENTS } from '../../core/audio/instruments';
 import styles from './TrackList.module.css';
 import { UI_CONSTANTS, AUDIO_CONSTANTS } from '../../constants/ui';
+import { useTimelineScrollTop } from '../../store/timelineScrollStore';
 
 interface TrackListProps {
   onTrackHeightsChange?: (heights: Map<string, number>) => void;
-  scrollTop?: number;
   selectedTrackId?: string | null;
   onTrackSelect?: (trackId: string | null) => void;
   defaultTrackHeight?: number;
@@ -17,7 +17,8 @@ export interface TrackListRef {
   setAllTrackHeights: (newHeight: number) => void;
 }
 
-const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChange, scrollTop = 0, selectedTrackId, onTrackSelect, defaultTrackHeight = UI_CONSTANTS.TRACK_DEFAULT_HEIGHT }, ref) => {
+const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChange, selectedTrackId, onTrackSelect, defaultTrackHeight = UI_CONSTANTS.TRACK_DEFAULT_HEIGHT }, ref) => {
+  const scrollTop = useTimelineScrollTop();
   const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState<string>('');
   const trackRefs = React.useRef<Map<string, HTMLDivElement>>(new Map());

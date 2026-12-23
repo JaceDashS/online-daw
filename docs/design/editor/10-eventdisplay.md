@@ -125,3 +125,16 @@ flowchart LR
 - Result: 범위가 바뀐 클립만 다시 그린다.
 
 [Specification](../../specs/editor/10-eventdisplay.md#arrangement-grid) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#clip-preview)
+
+## Vertical Scroll
+
+[timelineScrollStore](../../../src/store/timelineScrollStore.ts)는 어레인지의 세로 스크롤 위치를 전역 UI reducer 밖에 둔다. 트랙 목록만 구독하므로 스크롤이 앱 전체를 다시 렌더링하지 않는다.
+
+- Input: EventDisplay의 세로 스크롤 위치
+- Output: 같은 위치로 이동한 트랙 목록
+
+- Input: 아래로 60px 스크롤
+- Steps: store에 위치를 기록하고 트랙 목록이 읽는다.
+- Result: 트랙 헤더와 클립이 함께 움직인다.
+
+[Specification](../../specs/editor/10-eventdisplay.md) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#vertical-scroll)

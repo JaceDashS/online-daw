@@ -23,7 +23,6 @@ export interface UIState {
   
   // 줌 및 스크롤
   pixelsPerSecond: number;
-  timelineScrollTop: number;
   
   // 트랙 높이 관련
   trackHeights: Map<string, number>;
@@ -101,7 +100,6 @@ export interface UIActions {
   setMixerHeight: (height: number) => void;
   
   setPixelsPerSecond: (value: number) => void;
-  setTimelineScrollTop: (scrollTop: number) => void;
   
   setTrackHeights: (heights: Map<string, number>) => void;
   setTrackHeightSliderValue: (value: number) => void;
@@ -175,7 +173,6 @@ export type UIAction =
   
   // 줌 및 스크롤
   | { type: 'SET_PIXELS_PER_SECOND'; payload: number }
-  | { type: 'SET_TIMELINE_SCROLL_TOP'; payload: number }
   
   // 트랙 높이
   | { type: 'SET_TRACK_HEIGHTS'; payload: Map<string, number> }
@@ -315,7 +312,6 @@ const initialState: UIState = {
   inspectorWidth: 250, 
   mixerHeight: 400,
   pixelsPerSecond: 50,
-  timelineScrollTop: 0,
   trackHeights: new Map(),
   trackHeightSliderValue: 70,
   selectedTrackId: 'master', // 초기 상태에서 마스터 채널에 포커스
@@ -418,8 +414,6 @@ const uiReducer = (state: UIState, action: UIAction): UIState => {
     // 줌 및 스크롤
     case 'SET_PIXELS_PER_SECOND':
       return { ...state, pixelsPerSecond: action.payload };
-    case 'SET_TIMELINE_SCROLL_TOP':
-      return { ...state, timelineScrollTop: action.payload };
     
     // 트랙 높이
     case 'SET_TRACK_HEIGHTS':
@@ -632,9 +626,6 @@ export const UIProvider: React.FC<UIProviderProps> = ({ children }) => {
     // 줌 및 스크롤
     setPixelsPerSecond: useCallback((value: number) => {
       dispatch({ type: 'SET_PIXELS_PER_SECOND', payload: value });
-    }, []),
-    setTimelineScrollTop: useCallback((scrollTop: number) => {
-      dispatch({ type: 'SET_TIMELINE_SCROLL_TOP', payload: scrollTop });
     }, []),
     
     // 트랙 높이
