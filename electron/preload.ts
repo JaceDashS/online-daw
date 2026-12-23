@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   
   // HTTP 요청
   httpRequest: async (options: {
+    requestId: string;
     url: string;
     method?: string;
     headers?: Record<string, string>;
@@ -73,6 +74,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   
   // WebSocket 연결
+  httpRequestCancel: (requestId: string) => ipcRenderer.send('http-request-cancel', requestId),
+
   wsConnect: async (url: string): Promise<string> => {
     const connectionId = `ws-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     await ipcRenderer.invoke('ws-connect', { connectionId, url });

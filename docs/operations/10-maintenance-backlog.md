@@ -158,6 +158,7 @@
 ## Electron 통신
 
 - [ ] **E-01 · P1 · HTTP 취소·타임아웃을 실제 요청까지 전달**
+  - [Electron 요청 취소와 제한 시간](../design/app/50-desktop-http.md) 구현 및 로컬 서버 검증 완료, 커밋 대기.
   - 근거: [SignalingClient.ts](../../src/core/sync/SignalingClient.ts):357의 10초 AbortController, [ElectronTransport.ts](../../src/transport/ElectronTransport.ts):35의 signal 누락, [main.ts](../../electron/main.ts):204의 요청 종료/타임아웃 경로 부재.
   - 판정: WebTransport와 ElectronTransport의 취소 계약이 다르다. Electron은 응답 없는 서버에서 계속 대기할 수 있다. 코드 확인.
   - 완료 조건: IPC 요청 ID·취소 또는 메인 요청 타임아웃을 구현하고 원 요청도 파기한다. 응답하지 않는 로컬 서버·중간 단절·사용자 취소에서 정해진 시간 안에 종료되고 타이머/리스너가 남지 않는다.

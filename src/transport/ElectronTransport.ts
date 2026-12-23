@@ -31,11 +31,37 @@ export class ElectronTransport implements ITransport {
     this.checkElectronAPI();
 
     const api = window.electronAPI!;
-    const response = await api.httpRequest({
-      url: options.url,
-      method: options.method,
-      headers: options.headers,
-      body: options.body,
+    const signal = options.signal;
+    const abortError = () => new DOMException('The operation was aborted.', 'AbortError');
+    if (signal?.aborted) throw abortError();
+    const requestId = crypto.randomUUID();
+    const response = await new Promise<Awaited<ReturnType<typeof api.httpRequest>>>((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => signal?.removeEventListener('abort', abort);
+      const abort = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(abortError());
+        api.httpRequestCancel(requestId);
+      };
+      signal?.addEventListener('abort', abort, { once: true });
+      try {
+        const pending = api.httpRequest({
+          requestId, url: options.url, method: options.method,
+          headers: options.headers, body: options.body,
+        });
+        pending.then(value => {
+          if (settled) return;
+          settled = true; cleanup(); resolve(value);
+        }, error => {
+          if (settled) return;
+          settled = true; cleanup(); reject(error);
+        });
+        if (signal?.aborted) abort();
+      } catch (error) {
+        if (!settled) { settled = true; cleanup(); reject(error); }
+      }
     });
 
     return {

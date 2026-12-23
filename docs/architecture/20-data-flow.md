@@ -9,4 +9,6 @@ flowchart LR
     A[Editor] --> D[Local playback engine]
 ```
 
+The browser uses fetch for platform HTTP requests. In Electron, [desktop HTTP](../design/app/50-desktop-http.md) carries requests and cancellation messages through the preload bridge to the main process.
+
 See [Architecture Overview](10-overview.md).

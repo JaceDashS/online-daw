@@ -6,9 +6,7 @@ import { readFile } from 'fs/promises';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocket } from 'ws';
-import { request as httpRequest } from 'https';
-import { request as httpRequestHttp } from 'http';
-import { URL } from 'url';
+import { HttpRequestRegistry, type HttpRequestOptions } from './httpRequest.js';
 import dotenv from 'dotenv';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -192,55 +190,9 @@ ipcMain.handle('save-file-handle', async (event, { filePath, content, isBinary =
 });
 
 // HTTP 요청 IPC 핸들러
-ipcMain.handle('http-request', async (event, options: {
-  url: string;
-  method?: string;
-  headers?: Record<string, string>;
-  body?: string;
-}) => {
-  return new Promise((resolve, reject) => {
-    try {
-      const urlObj = new URL(options.url);
-      const isHttps = urlObj.protocol === 'https:';
-      const requestModule = isHttps ? httpRequest : httpRequestHttp;
-
-      const req = requestModule({
-        hostname: urlObj.hostname,
-        port: urlObj.port || (isHttps ? 443 : 80),
-        path: urlObj.pathname + urlObj.search,
-        method: options.method || 'GET',
-        headers: options.headers || {},
-      }, (res) => {
-        let data = '';
-        
-        res.on('data', (chunk: Buffer) => {
-          data += chunk.toString();
-        });
-        
-        res.on('end', () => {
-          const ok = (res.statusCode || 0) >= 200 && (res.statusCode || 0) < 300;
-          resolve({
-            ok,
-            status: res.statusCode || 0,
-            body: data,
-          });
-        });
-      });
-
-      req.on('error', (error) => {
-        reject(error);
-      });
-
-      if (options.body) {
-        req.write(options.body);
-      }
-
-      req.end();
-    } catch (error) {
-      reject(error);
-    }
-  });
-});
+const httpRequests = new HttpRequestRegistry();
+ipcMain.handle('http-request', (event, options: HttpRequestOptions) => httpRequests.request(event.sender, options));
+ipcMain.on('http-request-cancel', (event, requestId: string) => { httpRequests.cancel(event.sender, requestId); });
 
 // WebSocket 연결 IPC 핸들러
 ipcMain.handle('ws-connect', async (event, { connectionId, url }: { connectionId: string; url: string }) => {

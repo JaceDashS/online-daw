@@ -44,6 +44,7 @@ export interface ElectronAPI {
    * @returns HTTP 응답
    */
   httpRequest: (options: {
+    requestId: string;
     url: string;
     method?: string;
     headers?: Record<string, string>;
@@ -60,6 +61,8 @@ export interface ElectronAPI {
    * @param url WebSocket 서버 URL
    * @returns 연결 ID (connectionId)
    */
+  httpRequestCancel: (requestId: string) => void;
+
   wsConnect: (url: string) => Promise<string>;
   
   /**
