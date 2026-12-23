@@ -156,6 +156,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
   const {
     isDragging,
     dragStartPos,
+    potentialDragStartPos,
     dragStartItems: dragStartNotes,
     isCtrlPressedDuringDrag,
     handleMouseDown: handleDragMouseDown,
@@ -870,6 +871,28 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     };
   }, [isSelecting, selectionRect, velocityGraphAreaRef, handlePianoRollMouseUp]);
 
+  // 피아노 롤 밖에서 버튼을 놓거나 창이 포커스를 잃어도 그리기와 드래그를 끝낸다.
+  const isPointerActionActive = isDrawing || isDragging || potentialDragStartPos !== null;
+  useEffect(() => {
+    if (!isPointerActionActive) return;
+
+    const handleOutsideMouseUp = (e: MouseEvent) => {
+      // 롤 안에서 놓은 경우는 onMouseUp이 이미 처리한다.
+      if (e.target instanceof Node && pianoRollRef.current?.contains(e.target)) return;
+      handlePianoRollMouseUp();
+    };
+
+    window.addEventListener('mouseup', handleOutsideMouseUp);
+    window.addEventListener('blur', handlePianoRollMouseUp);
+    return () => {
+      window.removeEventListener('mouseup', handleOutsideMouseUp);
+      window.removeEventListener('blur', handlePianoRollMouseUp);
+    };
+  }, [isPointerActionActive, handlePianoRollMouseUp]);
+
+  // 안에서 누르고 밖에서 놓아도 오버레이 click이 발생하므로, 누른 위치를 기억한다.
+  const pressStartedOnOverlayRef = useRef(false);
+
   // 렌더링 전 필수 연산 완료 확인
   // zoom값, zoom상태, 노트, 벨로시티가 모두 준비되어야 함
   // 컨테이너가 렌더링되고 실제 너비에 맞게 zoom이 계산되면 바로 표시
@@ -1030,10 +1053,13 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
   return (
     <div 
       className={styles.midiEditorOverlay} 
+      onMouseDown={(e) => {
+        pressStartedOnOverlayRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
         // 마키 선택 중이거나 마키 선택이 윈도우 안에서 시작되었다면 에디터를 닫지 않음
         const isMarqueeSelectionActive = isSelecting || marqueeSelectionSourceRef.current !== null;
-        if (e.target === e.currentTarget && isReadyToRender && !isMarqueeSelectionActive) {
+        if (e.target === e.currentTarget && pressStartedOnOverlayRef.current && isReadyToRender && !isMarqueeSelectionActive) {
           onClose();
         }
       }}

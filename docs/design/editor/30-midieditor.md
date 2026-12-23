@@ -26,14 +26,6 @@ flowchart LR
 
 [Specification](../../specs/editor/30-midieditor.md#group-note-edit) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#group-note-edit) · [Architecture](../../architecture/20-data-flow.md)
 
-## Release Outside Piano Roll
-
-- Input — 오른쪽으로 끌기 시작한 노트
-- Steps — [useMidiEditorMouseUp.ts](../../../src/hooks/useMidiEditorMouseUp.ts)는 드래그나 그리기 중에만 window `mouseup`을 구독한다. 대상이 피아노 롤 밖이면 마우스 업 처리를 실행하고, 안쪽은 기존 `onMouseUp`이 처리하므로 두 번 적용되지 않는다.
-- Output — 확정된 노트와 초기화된 드래그 상태
-
-[Specification](../../specs/editor/30-midieditor.md#release-outside-piano-roll) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#release-outside-piano-roll) · [Architecture](../../architecture/20-data-flow.md)
-
 ## Sustain Range Drag Limit
 
 [useSustainPedal.ts](../../../src/hooks/useSustainPedal.ts)의 `moveSustainRange`가 미리보기와 결과에 같은 제한을 적용한다.
@@ -51,3 +43,23 @@ flowchart LR
 - Output — 값이 달라진 경우에만 히스토리 하나
 
 [Specification](../../specs/editor/30-midieditor.md#unchanged-resize) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#unchanged-resize) · [Architecture](../../architecture/20-data-flow.md)
+
+## Pointer Release
+
+[MidiEditor](../../../src/components/MidiEditor/MidiEditor.tsx)는 그리기나 드래그 중에만 window의 mouseup과 blur를 구독한다. 피아노 롤 안의 mouseup은 기존 핸들러가 처리한다. 오버레이는 누르기와 놓기가 모두 오버레이에서 일어난 클릭에만 닫힌다. 어레인지의 파트와 로케이터 드래그도 blur를 놓기로 처리한다.
+
+- Input: 진행 중인 그리기 또는 드래그, window mouseup 또는 blur
+- Output: 확정된 음표
+
+```mermaid
+flowchart LR
+    A[Drawing or dragging] --> B{Released inside roll?}
+    B -- Yes --> C[Roll handler]
+    B -- "No or blur" --> D[Window listener]
+```
+
+- Input: 음표 드래그
+- Steps: 롤 밖에서 버튼을 놓는다.
+- Result: 마지막 위치에 확정된다.
+
+[Specification](../../specs/editor/30-midieditor.md#pointer-release) · [Tests](../../testing/test-cases/editor/30-midieditor.md#pointer-release) · [Architecture](../../architecture/20-data-flow.md)

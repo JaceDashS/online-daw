@@ -238,10 +238,12 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
 
     document.addEventListener('mousemove', handleGlobalMouseMove);
     document.addEventListener('mouseup', handleGlobalMouseUp);
+    window.addEventListener('blur', handleGlobalMouseUp);
 
     return () => {
       document.removeEventListener('mousemove', handleGlobalMouseMove);
       document.removeEventListener('mouseup', handleGlobalMouseUp);
+      window.removeEventListener('blur', handleGlobalMouseUp);
     };
   }, [isDraggingPlayhead, pixelsPerSecond, startTime, ui, disableInteraction]);
 
@@ -322,10 +324,12 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
 
     document.addEventListener('mousemove', handleGlobalMouseMove);
     document.addEventListener('mouseup', handleGlobalMouseUp);
+    window.addEventListener('blur', handleGlobalMouseUp);
 
     return () => {
       document.removeEventListener('mousemove', handleGlobalMouseMove);
       document.removeEventListener('mouseup', handleGlobalMouseUp);
+      window.removeEventListener('blur', handleGlobalMouseUp);
     };
   }, [isDraggingRange, rangeDragStart, pixelsPerSecond, startTime, ui, bpm, timeSignature, saveExportRangeToMeasure, disableInteraction]);
 
@@ -395,10 +399,12 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
 
     document.addEventListener('mousemove', handleGlobalMouseMove);
     document.addEventListener('mouseup', handleGlobalMouseUp);
+    window.addEventListener('blur', handleGlobalMouseUp);
 
     return () => {
       document.removeEventListener('mousemove', handleGlobalMouseMove);
       document.removeEventListener('mouseup', handleGlobalMouseUp);
+      window.removeEventListener('blur', handleGlobalMouseUp);
     };
   }, [isDraggingLeftLocator, pixelsPerSecond, startTime, ui, bpm, timeSignature, saveExportRangeToMeasure, disableInteraction]);
 
@@ -468,10 +474,12 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
 
     document.addEventListener('mousemove', handleGlobalMouseMove);
     document.addEventListener('mouseup', handleGlobalMouseUp);
+    window.addEventListener('blur', handleGlobalMouseUp);
 
     return () => {
       document.removeEventListener('mousemove', handleGlobalMouseMove);
       document.removeEventListener('mouseup', handleGlobalMouseUp);
+      window.removeEventListener('blur', handleGlobalMouseUp);
     };
   }, [isDraggingRightLocator, pixelsPerSecond, startTime, ui, bpm, timeSignature, saveExportRangeToMeasure, disableInteraction]);
 

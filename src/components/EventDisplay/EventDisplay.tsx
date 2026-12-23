@@ -1323,11 +1323,14 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
     if (isDragging || isDraggingPart || isSelectingClips || isResizingPart) {
       document.addEventListener('mousemove', handleGlobalMouseMove);
       document.addEventListener('mouseup', handleGlobalMouseUp);
+      // 창이 포커스를 잃으면 mouseup이 오지 않을 수 있으므로 놓은 것으로 처리한다.
+      window.addEventListener('blur', handleGlobalMouseUp);
     }
 
     return () => {
       document.removeEventListener('mousemove', handleGlobalMouseMove);
       document.removeEventListener('mouseup', handleGlobalMouseUp);
+      window.removeEventListener('blur', handleGlobalMouseUp);
     };
   }, [isDragging, dragStart, dragCurrent, pixelsPerSecond, isDraggingPart, partDragStart, draggedPartId, isTrackMovingMode, handleMouseUp, handlePartMouseUp, ui.isQuantizeEnabled, bpm, timeSignature, ppqn, isSelectingClips, selectionStart, selectionEnd, trackHeights, ui, startTime, isResizingPart, resizePartId, resizeStart, resizeSide, resizePreview, editingPartId, resetPartResizeState, finishMarqueeSelection, grid]);
 

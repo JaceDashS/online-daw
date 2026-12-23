@@ -197,3 +197,58 @@ test('keeps the ruler and the grid aligned with clips across tempo changes and l
   const far = page.locator('[data-part-id="far"]');
   await expect(far).toBeInViewport();
 });
+
+test('finishes a note drag when the pointer is released outside the piano roll', async ({ page }) => {
+  await importQaProject(page);
+  await page.getByRole('button', { name: 'Quantize', exact: true }).click();
+  await page.locator('[data-part-id="qa-short-1"]').dblclick();
+  const middleC = page.locator('[data-note-pitch="60"]');
+  const other = page.locator('[data-note-pitch="64"]');
+  await middleC.scrollIntoViewIfNeeded();
+  const start = await middleC.boundingBox();
+  const nextBeat = await other.boundingBox();
+  if (!start || !nextBeat) throw new Error('Expected visible QA notes');
+  const x = start.x + start.width / 2;
+  const y = start.y + start.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + nextBeat.x - start.x, y, { steps: 8 });
+  await page.mouse.move(x + nextBeat.x - start.x, 2);
+  await page.mouse.up();
+  await expect(middleC).toHaveAttribute('data-note-start', '480');
+  // The released note must no longer follow the pointer.
+  await page.mouse.move(x, y, { steps: 4 });
+  await expect(middleC).toHaveAttribute('data-note-start', '480');
+  await expect(page.locator('[data-note-pitch]')).toHaveCount(2);
+
+  // Losing window focus also finishes the drag.
+  const moved = await middleC.boundingBox();
+  if (!moved) throw new Error('Expected the moved note');
+  await page.mouse.move(moved.x + moved.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y, { steps: 8 });
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(middleC).toHaveAttribute('data-note-start', '0');
+  await page.mouse.up();
+});
+
+test('finishes a clip drag when the window loses focus', async ({ page }) => {
+  await importQaProject(page);
+  const clip = page.locator('[data-part-id="qa-short-1"]');
+  const left = () => clip.evaluate((node) => parseFloat((node as HTMLElement).style.left));
+  const before = await left();
+  const box = await clip.boundingBox();
+  if (!box) throw new Error('Expected the QA clip');
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 200, y, { steps: 8 });
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  const dropped = await left();
+  expect(dropped).toBeGreaterThan(before);
+  // The clip must stay where it was when focus was lost.
+  await page.mouse.move(x + 400, y, { steps: 8 });
+  await page.mouse.up();
+  expect(await left()).toBe(dropped);
+});

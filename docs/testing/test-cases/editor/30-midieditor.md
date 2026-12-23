@@ -241,15 +241,6 @@
 
 [Specification](../../../specs/editor/30-midieditor.md#group-note-edit) · [Design](../../../design/editor/30-midieditor.md#group-note-edit)
 
-## Release Outside Piano Roll
-
-- Input — 드래그 중인 노트
-- Steps — 에디터 제목 위에서 버튼을 놓고 마우스를 다시 움직인다.
-- Result — 노트는 놓은 뒤로 움직이지 않는다.
-- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — a note drag released outside the piano roll ends
-
-[Specification](../../../specs/editor/30-midieditor.md#release-outside-piano-roll) · [Design](../../../design/editor/30-midieditor.md#release-outside-piano-roll)
-
 ## Sustain Range Drag Limit
 
 - Input — 1920틱 파트의 480~960틱 페달
@@ -267,3 +258,13 @@
 - Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — a note resize that ends where it started keeps redo
 
 [Specification](../../../specs/editor/30-midieditor.md#unchanged-resize) · [Design](../../../design/editor/30-midieditor.md#unchanged-resize)
+
+## Pointer Release
+
+- Input — 에디터의 음표 드래그와 어레인지의 파트 드래그
+- Steps — 음표는 에디터 밖에서 놓거나 창 blur를 발생시킨다. 파트는 드래그 중 blur를 발생시킨 뒤 포인터를 더 움직인다.
+- Result — 음표와 파트는 그 시점의 위치에 확정되고 포인터를 따라가지 않으며 에디터는 닫히지 않는다.
+- Test — [Sequencer E2E](../../../../e2e/sequencer.spec.ts)
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — a note drag released outside the piano roll ends
+
+[Specification](../../../specs/editor/30-midieditor.md#pointer-release) · [Design](../../../design/editor/30-midieditor.md#pointer-release)

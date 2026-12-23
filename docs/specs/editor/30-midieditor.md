@@ -18,16 +18,6 @@
 
 [Design](../../design/editor/30-midieditor.md#group-note-edit) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#group-note-edit)
 
-## Release Outside Piano Roll
-
-노트를 드래그하거나 그리는 중에 피아노 롤 밖에서 마우스 버튼을 놓아도 그 작업은 끝난다. 이후 마우스를 움직여도 노트가 따라오지 않는다.
-
-- Input: 드래그 중인 노트
-- Steps: 에디터 제목 위에서 버튼을 놓고 마우스를 다시 피아노 롤로 옮긴다.
-- Result: 놓은 시점의 위치로 확정되며 더 움직이지 않는다.
-
-[Design](../../design/editor/30-midieditor.md#release-outside-piano-roll) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#release-outside-piano-roll)
-
 ## Sustain Range Drag Limit
 
 서스테인 범위를 끌면 길이를 유지한 채 파트 시작과 끝 안에서만 움직인다. 퀀타이즈한 뒤에도 같다.
@@ -47,3 +37,13 @@
 - Result: 노트 이동이 다시 적용된다.
 
 [Design](../../design/editor/30-midieditor.md#unchanged-resize) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#unchanged-resize)
+
+## Pointer Release
+
+음표 그리기와 드래그는 피아노 롤 밖에서 버튼을 놓거나 창이 포커스를 잃어도 끝나야 한다. 에디터 안에서 누른 뒤 바깥에서 놓아도 에디터는 닫히지 않는다.
+
+- Input — 음표를 한 박 옮기는 드래그
+- Steps — 에디터 위쪽 바깥에서 버튼을 놓는다.
+- Result — 음표는 옮긴 위치에 확정되고 에디터는 열려 있다.
+
+[Design](../../design/editor/30-midieditor.md#pointer-release) · [Tests](../../testing/test-cases/editor/30-midieditor.md#pointer-release)
