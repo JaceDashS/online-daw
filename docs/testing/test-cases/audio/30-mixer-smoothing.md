@@ -25,3 +25,10 @@
 - Steps: Wait more than 10 seconds of silence, then start a voice or playback.
 - Result: Analysers are not read while idle and metering resumes at 30 Hz. A tail or an echo gap of up to 10 seconds keeps metering.
 - Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — level metering stops reading analysers while nothing sounds and resumes with a source
+
+## Master fader follows a replaced project
+
+- Input: The mixer is open and the project is replaced with one whose master volume differs.
+- Steps: Load the new project.
+- Result: The master fader, pan and labels show the new project's values.
+- Test: [e2e/mixer-project-replacement.spec.ts](../../../../e2e/mixer-project-replacement.spec.ts) — master fader shows the value of a replaced project

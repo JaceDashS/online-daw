@@ -12,26 +12,21 @@ interface MasterChannelProps {
 const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) => {
   const sliderContainerRef = useRef<HTMLDivElement>(null);
   const [sliderWidth, setSliderWidth] = useState(200);
-  const [updateCounter, setUpdateCounter] = useState(0);
+  const [, setUpdateCounter] = useState(0);
 
   // 마스터 채널을 위한 가상 트랙 ID
   const masterTrackId = 'master';
   
   // 프로젝트 변경 감지 (pub-sub 패턴)
   useEffect(() => {
-    const unsubscribe = subscribeToProjectChanges((event) => {
-      if (event.type === 'master') {
-        setUpdateCounter(prev => prev + 1);
-      }
+    // 프로젝트 교체는 master 이벤트 없이 bpm 등만 알리므로 모든 이벤트에서 다시 읽는다.
+    const unsubscribe = subscribeToProjectChanges(() => {
+      setUpdateCounter(prev => prev + 1);
     });
     return unsubscribe;
   }, []);
 
-  // 최신 프로젝트 데이터 가져오기 (메모이제이션)
-  const project = useMemo(() => {
-    void updateCounter;
-    return getProject();
-  }, [updateCounter]);
+  const project = getProject();
   
   // 마스터 볼륨/패닝 기본값
   const masterVolume = project.masterVolume ?? AUDIO_CONSTANTS.VOLUME_DEFAULT / AUDIO_CONSTANTS.VOLUME_MAX_DISPLAY;
