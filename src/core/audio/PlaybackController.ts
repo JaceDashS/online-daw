@@ -329,6 +329,11 @@ export class PlaybackController {
     for (const track of project.tracks) this.engine.setTrackGate(track.id, isTrackAudible(track, hasSolo));
   }
 
+  /** 재생 중이거나 아직 울리는(예약된) 음이 있으면 true. */
+  hasAudibleSource(): boolean {
+    return this.isPlaying || this.engine.hasActiveVoices();
+  }
+
   /**
    * 트랙의 오디오 레벨을 가져옵니다
    * 

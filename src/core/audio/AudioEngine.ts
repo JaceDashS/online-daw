@@ -273,6 +273,10 @@ export class AudioEngine {
     this.pitchOffsetMaxMs = Math.max(0, Math.min(20, Math.floor(maxMs)));
   }
 
+  hasActiveVoices(): boolean {
+    return this.activeVoices.size > 0;
+  }
+
   /**
    * Get audio level for a track (returns left and right channel levels in dB)
    */

@@ -62,7 +62,7 @@ Web Worker는 시간 숫자를 생성하지만, 메시지 수신·`requestAnimat
 | P0 | 확정 | `playbackTimeStore`의 캐시된 표시 시간이 오디오 스케줄러 입력으로 사용되어, 메인 스레드 정지 후 오래된 UI 시간이 예약 기준에 유입됐다. | UI 표시 시계와 오디오 예약 시계를 분리했다. |
 | P0 | 확정 | 같은 pitch class의 겹친 보이스 수만큼 기본 3ms를 누적해 10보이스에서 최대 27ms까지 onset이 벌어질 수 있었다. | [`AudioEngine`](../../src/core/audio/AudioEngine.ts)의 기본값을 0ms로 바꾸고 활성화 시에도 설정 상한을 넘지 않도록 제한했다. |
 | P1 | 확정 | UI Worker 클록이 먼저 시작되고 샘플 prefetch 완료를 기다리지 않아, 콜드 스타트에서 화면이 소리보다 먼저 진행할 수 있었다. | [`TransportControls`](../../src/components/Toolbar/TransportControls.tsx)가 오디오 준비 및 앵커 생성을 기다린 뒤 같은 lead로 Worker 클록을 시작한다. |
-| P1 | 가능성 높음 | 트랙·마스터 레벨 조회마다 2048 길이 배열을 좌우로 새로 만들고 각 미터가 별도 rAF와 React 상태 갱신을 수행했다. | 배열을 재사용하고 [`audioLevelStore`](../../src/utils/audioLevelStore.ts)의 중앙 30Hz 갱신으로 통합했다. |
+| P1 | 가능성 높음 | 트랙·마스터 레벨 조회마다 2048 길이 배열을 좌우로 새로 만들고 각 미터가 별도 rAF와 React 상태 갱신을 수행했다. | 배열을 재사용하고 [`audioLevelStore`](../../src/utils/audioLevelStore.ts)의 중앙 30Hz 갱신으로 통합했다. 2026-12-24부터 재생·발음이 없고 10초 넘게 무음이면 분석기를 읽지 않는다(채널 11개 기준 유휴 상태 초당 660회 → 0회). |
 | P1 | 확정 | lookahead 0.5초와 메인 스레드 `setInterval` 100ms 조합은 약 0.5초를 넘는 정지에 취약했다. | 기본값을 0.75초/50ms로 조정하고, 늦은 노트가 다음 이벤트 기준 시각을 밀지 않도록 했다. |
 | P2 | 확정 | BUF 설정이 Worker 틱과 `latencyHint`를 함께 바꿨지만 오디오 스케줄러 간격에는 직접 작용하지 않았다. | 이번 변경 범위에서는 유지했다. 사용자 프리셋과 진단 정보 분리는 후속 과제다. |
 

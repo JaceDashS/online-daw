@@ -16,6 +16,8 @@ type AudioLevel = {
 type AudioLevelCallback = (level: AudioLevel | null) => void;
 
 const METER_UPDATE_INTERVAL_MS = 1000 / 30;
+// 最長ディレイ(8秒)のエコー間隔より長くとり、残響の途中で止まらないようにする。
+const METER_IDLE_AFTER_MS = 10_000;
 
 /**
  * 오디오 레벨 스토어
@@ -27,6 +29,8 @@ class AudioLevelStore {
   private levels = new Map<string, AudioLevel | null>();
   private enabled = true;
   private lastUpdateAt = 0;
+  /** 음원이나 신호가 마지막으로 확인된 시각. null이면 다음 갱신에서 다시 잰다. */
+  private lastActiveAt: number | null = null;
 
   setEnabled(enabled: boolean): void {
     if (this.enabled === enabled) return;
@@ -62,6 +66,7 @@ class AudioLevelStore {
       this.subscribers.set(trackId, new Set());
     }
     this.subscribers.get(trackId)!.add(callback);
+    this.lastActiveAt = null;
 
     // Start animation loop if not already running
     if (this.enabled && this.animationFrameId === null) {
@@ -99,29 +104,40 @@ class AudioLevelStore {
 
       if (now - this.lastUpdateAt >= METER_UPDATE_INTERVAL_MS) {
         this.lastUpdateAt = now;
-        // 구독 중인 모든 트랙의 레벨을 한 번에 업데이트합니다.
-        for (const trackId of this.subscribers.keys()) {
-          let level: AudioLevel | null = null;
-
-          if (trackId === 'master') {
-            level = playbackController.getMasterLevel();
-          } else {
-            level = playbackController.getTrackLevel(trackId);
-          }
-
-          this.levels.set(trackId, level);
-
-          const callbacks = this.subscribers.get(trackId);
-          if (callbacks) {
-            callbacks.forEach(callback => callback(level));
-          }
-        }
+        this.readLevels(now);
       }
 
       this.animationFrameId = requestAnimationFrame(update);
     };
 
     this.animationFrameId = requestAnimationFrame(update);
+  }
+
+  private readLevels(now: number): void {
+    // 재생도 울리는 음도 없고 한동안 무음이면 분석기를 읽지 않는다.
+    if (this.lastActiveAt === null || playbackController.hasAudibleSource()) {
+      this.lastActiveAt = now;
+    } else if (now - this.lastActiveAt > METER_IDLE_AFTER_MS) {
+      return;
+    }
+    // 구독 중인 모든 트랙의 레벨을 한 번에 업데이트합니다.
+    for (const trackId of this.subscribers.keys()) {
+      let level: AudioLevel | null = null;
+
+      if (trackId === 'master') {
+        level = playbackController.getMasterLevel();
+      } else {
+        level = playbackController.getTrackLevel(trackId);
+      }
+
+      this.levels.set(trackId, level);
+      if (level && Math.max(level.left, level.right) > -Infinity) this.lastActiveAt = now;
+
+      const callbacks = this.subscribers.get(trackId);
+      if (callbacks) {
+        callbacks.forEach(callback => callback(level));
+      }
+    }
   }
 
   /**

@@ -18,3 +18,10 @@
 - Steps: Apply the effect parameters.
 - Result: The delay time is 8 s. Slower imported timing is limited to the same 8 s.
 - Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — Delay keeps the longest division at the slowest tempo
+
+## Idle level meters stop reading
+
+- Input: Level meters are mounted, nothing is playing and no voice is active.
+- Steps: Wait more than 10 seconds of silence, then start a voice or playback.
+- Result: Analysers are not read while idle and metering resumes at 30 Hz. A tail or an echo gap of up to 10 seconds keeps metering.
+- Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — level metering stops reading analysers while nothing sounds and resumes with a source

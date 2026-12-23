@@ -16,6 +16,8 @@ import { countActiveBars, TOTAL_BARS } from '../../src/components/Mixer/levelMet
 import { getHoveredPartId, setHoveredPartId, subscribeHoveredPartId } from '../../src/store/partHoverStore';
 import { findComponentColorViolations, findRawColors } from './color-token-tests';
 import { clearTimingCache, getCachedTicksToSeconds, getCacheStats, MAX_CACHE_ENTRIES } from '../../src/domain/timing/timingCache';
+import { audioLevelStore } from '../../src/utils/audioLevelStore';
+import { playbackController } from '../../src/core/audio/PlaybackController';
 import type { MidiNote, MidiPart, Project } from '../../src/types/project';
 
 type TestFn = () => void | Promise<void>;
@@ -607,6 +609,49 @@ test('timing cache size stays bounded', () => {
   }
   assert.ok(getCacheStats().ticksToSeconds <= MAX_CACHE_ENTRIES);
   clearTimingCache();
+});
+
+test('level metering stops reading analysers while nothing sounds and resumes with a source', () => {
+  const globals = globalThis as unknown as Record<string, unknown>;
+  const originalRaf = globals.requestAnimationFrame;
+  const originalCancel = globals.cancelAnimationFrame;
+  const originalSource = playbackController.hasAudibleSource;
+  const originalLevel = playbackController.getTrackLevel;
+  let frame: (now: number) => void = () => {};
+  globals.requestAnimationFrame = (callback: (now: number) => void) => { frame = callback; return 1; };
+  globals.cancelAnimationFrame = () => {};
+  let audible = false;
+  let signal = -Infinity;
+  let reads = 0;
+  playbackController.hasAudibleSource = () => audible;
+  playbackController.getTrackLevel = () => { reads += 1; return { left: signal, right: signal }; };
+  try {
+    const unsubscribe = audioLevelStore.subscribe('idle-meter', () => {});
+    let now = 1000;
+    const run = (seconds: number) => {
+      const before = reads;
+      for (const end = now + seconds * 1000; now < end; now += 40) frame(now);
+      return reads - before;
+    };
+    run(11);
+    assert.equal(run(5), 0, 'idle meters must not read');
+    audible = true;
+    assert.equal(run(1), 25, 'a new source resumes metering');
+    audible = false;
+    signal = -20;
+    run(30);
+    assert.equal(run(1), 25, 'an audible tail keeps metering');
+    signal = -Infinity;
+    assert.equal(run(8), 200, 'echo gaps up to the longest delay stay metered');
+    run(3);
+    assert.equal(run(5), 0);
+    unsubscribe();
+  } finally {
+    globals.requestAnimationFrame = originalRaf;
+    globals.cancelAnimationFrame = originalCancel;
+    playbackController.hasAudibleSource = originalSource;
+    playbackController.getTrackLevel = originalLevel;
+  }
 });
 
 test('calculatePartDropPosition quantizes the base part to the nearest beat', () => {
