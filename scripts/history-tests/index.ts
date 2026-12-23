@@ -35,8 +35,13 @@ import {
   updateMidiPart,
   updateMultipleMidiParts,
   trimMidiPartStart,
+  removeTrack,
+  cloneMidiPart,
+  cloneMultipleMidiParts,
 } from '../../src/store/projectStore';
 
+import { cloneHistory, getMidiPartHistory } from '../../src/store/history/noteHistory';
+import type { MidiPartHistoryAction } from '../../src/store/history/noteHistory';
 import { resetAllHistoriesForTests } from '../../src/store/history/history';
 import { addPartLevelHistoryEntry, getHistoryGeneration, getPartLevelHistory } from '../../src/store/history/partHistory';
 import { findMidiPartsByTrackId } from '../../src/store/projectState';
@@ -91,6 +96,85 @@ function resetState() {
 
 console.log('History tests (Phase 5)\n');
 console.log('='.repeat(60));
+
+for (const batch of [false, true]) {
+  test(`${batch ? 'batch' : 'single'} part clone preserves complete independent notes through undo/redo`, () => {
+    resetState();
+    const notes: MidiNote[] = [
+      { note: 60, velocity: 100, startTick: 120, durationTicks: 240, channel: 9, releaseVelocity: 37 },
+      { note: 64, velocity: 80, startTick: 480, durationTicks: 120 },
+    ];
+    const sourceIds = batch ? ['source-a', 'source-b'] : ['source-a'];
+    for (const id of sourceIds) {
+      addMidiPart({ id, trackId: 'track-1', startTick: 0, durationTicks: 1920,
+        notes: structuredClone(notes) }, true);
+      updateNoteInMidiPart(id, 0, { velocity: 100 });
+    }
+    const cloneIds = batch
+      ? cloneMultipleMidiParts(sourceIds.map(partId => ({ partId, newMeasureStart: 2 })))
+      : [cloneMidiPart(sourceIds[0], 2)!];
+    assert.equal(cloneIds.length, sourceIds.length);
+    for (let i = 0; i < cloneIds.length; i++) {
+      const source = findMidiPart(sourceIds[i])!;
+      const clone = findMidiPart(cloneIds[i])!;
+      assert.notEqual(clone.id, source.id);
+      assert.notEqual(clone.startTick, source.startTick);
+      assert.deepEqual(clone.notes, notes);
+      assert.notEqual(clone.notes, source.notes);
+      clone.notes.forEach((note, index) => assert.notEqual(note, source.notes[index]));
+      assert.equal(Object.hasOwn(clone.notes[1], 'channel'), false);
+      assert.equal(Object.hasOwn(clone.notes[1], 'releaseVelocity'), false);
+      updateNoteInMidiPart(clone.id, 0, { channel: 3, releaseVelocity: 11 });
+      assert.deepEqual(source.notes, notes);
+      undoMidiPart(clone.id);
+      assert.deepEqual(clone.notes, notes);
+      redoMidiPart(clone.id);
+      assert.equal(clone.notes[0].channel, 3);
+      undoMidiPart(clone.id);
+    }
+    undoMidiPartLevel();
+    cloneIds.forEach(id => assert.equal(findMidiPart(id), undefined));
+    sourceIds.forEach(id => assert.deepEqual(findMidiPart(id)?.notes, notes));
+    redoMidiPartLevel();
+    cloneIds.forEach(id => assert.deepEqual(findMidiPart(id)?.notes, notes));
+  });
+}
+
+test('cloned note history owns nested snapshots in undo and redo stacks', () => {
+  resetState();
+  const note: MidiNote = { note: 60, velocity: 100, startTick: 0, durationTicks: 240,
+    channel: 9, releaseVelocity: 37 };
+  const actions: MidiPartHistoryAction[] = [
+    { type: 'addNote', partId: 'source', note },
+    { type: 'addMultipleNotes', partId: 'source', notes: [note] },
+    { type: 'removeNote', partId: 'source', noteIndex: 0, note },
+    { type: 'removeMultipleNotes', partId: 'source', notes: [{ noteIndex: 0, note }] },
+    { type: 'updateNote', partId: 'source', noteIndex: 0, oldNote: note, newNote: { channel: 2 } },
+    { type: 'updateMultipleNotes', partId: 'source', updates: [{ noteIndex: 0, oldNote: note, newNote: { channel: 2 } }] },
+    { type: 'splitNote', partId: 'source', noteIndex: 0, originalNote: note, firstNote: note, secondNote: note },
+    { type: 'mergeNotes', partId: 'source', noteIndices: [0], originalNotes: [{ index: 0, note }], mergedNote: note },
+  ];
+  const source = getMidiPartHistory('source');
+  source.undoStack = structuredClone(actions);
+  source.redoStack = structuredClone(actions);
+  cloneHistory('source', 'target');
+  const target = getMidiPartHistory('target');
+  function assertIndependent(original: unknown, cloned: unknown): void {
+    if (original === null || typeof original !== 'object') return;
+    assert.notEqual(cloned, original);
+    for (const [key, value] of Object.entries(original)) {
+      if (key !== 'partId') assertIndependent(value, (cloned as Record<string, unknown>)[key]);
+    }
+  }
+  for (const stack of ['undoStack', 'redoStack'] as const) {
+    assert.deepEqual(target[stack], actions.map(action => ({ ...action, partId: 'target' })));
+    assertIndependent(source[stack], target[stack]);
+  }
+  const clonedAdd = target.undoStack[0];
+  assert.equal(clonedAdd.type, 'addNote');
+  if (clonedAdd.type === 'addNote') clonedAdd.note.releaseVelocity = 1;
+  assert.deepEqual(source.undoStack, actions);
+});
 
 test('historyIndex restore: add empty part -> add note -> undo addPart -> redo addPart keeps notes', () => {
   resetState();

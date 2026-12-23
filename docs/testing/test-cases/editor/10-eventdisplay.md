@@ -111,14 +111,20 @@
 - 파트의 시작 위치만 변경된다
 - 파트가 원래 트랙에 유지된다
 
-### ED-010 Ctrl 드래그 복제 이동
-사전조건: 이벤트 디스플레이에서 MIDI 파트를 드래그할 수 있는 상태
-절차:
-1. MIDI 파트를 클릭해 선택한다
-2. Ctrl을 누른 채 다른 위치로 드래그한다
-기대결과:
-- 원본 MIDI 파트는 그대로 유지된다
-- 드롭한 위치에 동일한 MIDI 파트가 복제된다
+### ED 010 Clone Parts
+
+- Input: 채널 9와 릴리스 벨로시티 37이 있는 음표, 선택 필드가 없는 음표를 포함한 파트
+- Steps: 하나 또는 여러 파트를 선택해 Ctrl을 누른 채 다른 위치로 드래그한다. 복제를 취소하고 다시 실행한 뒤 복사본을 편집한다.
+- Result: 새 위치의 복사본에 모든 음표 속성이 유지된다. 없던 속성은 생기지 않으며 복사본의 편집과 실행 취소 기록은 원본에 영향을 주지 않는다.
+- Design: [Part cloning](../../../design/editor/10-eventdisplay.md)
+- Test: [scripts/history-tests/index.ts](../../../../scripts/history-tests/index.ts) — single and batch part clone preserves complete independent notes through undo/redo
+
+### Cloned History
+
+- Input: 노트 추가, 삭제, 변경, 분할, 병합 기록이 들어 있는 실행 취소 및 다시 실행 목록
+- Steps: 편집 기록을 다른 파트로 복제하고 복사본에 저장된 음표 값을 바꾼다.
+- Result: 두 목록의 기록은 각각 새 파트를 가리키며 원본 기록의 음표 값은 유지된다.
+- Test: [scripts/history-tests/index.ts](../../../../scripts/history-tests/index.ts) — cloned note history owns nested snapshots in undo and redo stacks
 
 ### ED-011 드래그 중 복제 모드 전환
 사전조건: 이벤트 디스플레이에서 MIDI 파트를 드래그할 수 있는 상태
@@ -241,3 +247,4 @@
 기대결과:
 - MIDI 파트를 클릭하면 해당 파트가 속한 트랙(트랙1)으로 포커스가 이동한다
 - 사용자가 MIDI 파트를 직접 클릭한 경우에만 트랙 포커스가 변경된다
+

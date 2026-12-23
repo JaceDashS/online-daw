@@ -170,50 +170,15 @@ export function cloneHistory(sourcePartId: string, targetPartId: string): void {
   const sourceHistory = midiPartHistories.get(sourcePartId);
   if (!sourceHistory) return;
 
-  const clonedHistory: MidiPartHistory = {
-    undoStack: sourceHistory.undoStack.map(action => {
-      // 각 액션의 partId를 새 partId로 변경
-      switch (action.type) {
-        case 'addNote':
-          return { ...action, partId: targetPartId };
-        case 'addMultipleNotes':
-          return { ...action, partId: targetPartId };
-        case 'removeNote':
-          return { ...action, partId: targetPartId };
-        case 'removeMultipleNotes':
-          return { ...action, partId: targetPartId };
-        case 'updateNote':
-          return { ...action, partId: targetPartId };
-        case 'updateMultipleNotes':
-          return { ...action, partId: targetPartId };
-        case 'splitNote':
-          return { ...action, partId: targetPartId };
-        case 'mergeNotes':
-          return { ...action, partId: targetPartId };
-      }
-    }),
-    redoStack: sourceHistory.redoStack.map(action => {
-      switch (action.type) {
-        case 'addNote':
-          return { ...action, partId: targetPartId };
-        case 'addMultipleNotes':
-          return { ...action, partId: targetPartId };
-        case 'removeNote':
-          return { ...action, partId: targetPartId };
-        case 'removeMultipleNotes':
-          return { ...action, partId: targetPartId };
-        case 'updateNote':
-          return { ...action, partId: targetPartId };
-        case 'updateMultipleNotes':
-          return { ...action, partId: targetPartId };
-        case 'splitNote':
-          return { ...action, partId: targetPartId };
-        case 'mergeNotes':
-          return { ...action, partId: targetPartId };
-      }
-    }),
-  };
-  midiPartHistories.set(targetPartId, clonedHistory);
+  const snapshot = structuredClone(sourceHistory);
+  const forTargetPart = (action: MidiPartHistoryAction): MidiPartHistoryAction => ({
+    ...action,
+    partId: targetPartId,
+  });
+  midiPartHistories.set(targetPartId, {
+    undoStack: snapshot.undoStack.map(forTargetPart),
+    redoStack: snapshot.redoStack.map(forTargetPart),
+  });
 }
 
 /**

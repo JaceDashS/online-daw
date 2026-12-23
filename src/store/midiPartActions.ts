@@ -725,12 +725,7 @@ export const cloneMidiPart = (partId: string, newMeasureStart?: number, newTrack
     trackId: newTrackId !== undefined ? newTrackId : sourcePart.trackId,
     startTick: newStartTick,
     durationTicks: sourcePart.durationTicks,
-    notes: sourcePart.notes.map(note => ({
-      note: note.note,
-      velocity: note.velocity,
-      startTick: note.startTick,
-      durationTicks: note.durationTicks,
-    })),
+    notes: sourcePart.notes.map(note => ({ ...note })),
     controlChanges: sourcePart.controlChanges
       ? sourcePart.controlChanges.map(cc => ({ ...cc }))
       : undefined,
@@ -798,12 +793,7 @@ export const cloneMultipleMidiParts = (clones: Array<{ partId: string; newMeasur
       trackId: newTrackId !== undefined ? newTrackId : sourcePart.trackId,
       startTick: newStartTick,
       durationTicks: sourcePart.durationTicks,
-      notes: sourcePart.notes.map(note => ({
-        note: note.note,
-        velocity: note.velocity,
-        startTick: note.startTick,
-        durationTicks: note.durationTicks,
-      })),
+      notes: sourcePart.notes.map(note => ({ ...note })),
       controlChanges: sourcePart.controlChanges
         ? sourcePart.controlChanges.map(cc => ({ ...cc }))
         : undefined,
