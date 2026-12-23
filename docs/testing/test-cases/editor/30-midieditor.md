@@ -277,3 +277,10 @@
 - Test — [Editor scroll E2E](../../../../e2e/editor-scroll.spec.ts)
 
 [Specification](../../../specs/editor/30-midieditor.md#horizontal-scroll) · [Design](../../../design/editor/30-midieditor.md#horizontal-scroll)
+
+## Select A Narrow Note
+
+- Input: 32마디 파트를 기본 배율로 연 편집 창(8분음표의 폭 약 5px).
+- Steps: 노트를 클릭하거나 Ctrl+클릭한다.
+- Expected result: 노트가 선택된다.
+- Status: 2026-12-24 현재 실패한다. 양끝 4px의 크기 조절 판정이 선택보다 먼저라 폭 8px 이하의 노트는 선택되지 않는다.

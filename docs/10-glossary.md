@@ -107,3 +107,14 @@ One ordered transport message carrying a byte slice of a logical collaboration m
 - Definition: A named CSS custom property with a dark value and a light value. Components refer to it instead of a raw color.
 - Code: `src/styles/theme.css`.
 - Related documentation: [Color Theme](design/app/60-color-theme.md).
+
+## Scheduling Lateness
+
+- Definition: How far a note's planned start lies before `AudioContext.currentTime` at the moment its source is scheduled. Zero for notes scheduled ahead of time.
+- Code: `summarizeWindow` in `scripts/benchmarks/stats.ts`.
+- Related documentation: [Running Benchmarks](guides/40-running-benchmarks.md).
+
+## Active Source
+
+- Definition: An audio buffer or oscillator source that has been started and has not ended yet, including sources scheduled for the future.
+- Code: `scripts/benchmarks/probe.js`.
