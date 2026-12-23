@@ -12,3 +12,12 @@
 - Input: Online Sequencer.
 - Steps: Open the sequencer and inspect its navigation.
 - Expected result: No About entry is shown and no import references the removed placeholder.
+
+## BPM Field Without Edits
+
+[BpmControl.tsx](../../../src/components/Toolbar/BpmControl.tsx)는 값이 그대로면 `onBpmChange`를 호출하지 않고 현재 프로젝트 값을 다시 표시한다.
+
+- Input — 116.999… BPM처럼 소수 템포가 있는 프로젝트
+- Output — 템포가 그대로다.
+
+[Specification](../../specs/app/10-navigation.md#bpm-field-without-edits) · [Test cases](../../testing/test-cases/app/10-navigation.md#bpm-field-without-edits) · [Architecture](../../architecture/20-data-flow.md)

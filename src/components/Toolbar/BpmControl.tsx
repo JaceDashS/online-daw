@@ -46,6 +46,14 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
   };
 
   const handleInputBlur = () => {
+    // 입력하지 않았으면 가져온 소수 템포나 그 사이의 원격 변경을 덮어쓰지 않는다.
+    if (inputValue === bpm.toString()) {
+      setBpm(initialBpm);
+      setInputValue(initialBpm.toString());
+      setIsInputFocused(false);
+      return;
+    }
+    
     let numValue: number;
     
     if (inputValue === '' || inputValue === '0') {
