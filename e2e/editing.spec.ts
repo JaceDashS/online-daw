@@ -223,3 +223,19 @@ test('a note resize that ends where it started keeps redo', async ({ page }) => 
   await page.keyboard.press('Control+Shift+Z');
   await expectStarts(page, 120, 600);
 });
+
+test('quantize keeps a note that would snap past the clip end inside the clip', async ({ page }) => {
+  await importQaProject(page);
+  const project = JSON.parse(readFileSync(qaProject, 'utf8'));
+  const [first, last] = project.midiParts.find((part: { id: string }) => part.id === 'qa-short-1').notes;
+  first.startTick = 20;
+  Object.assign(last, { startTick: 930, durationTicks: 30 });
+  await page.locator(jsonInput).setInputFiles({ name: 'edge.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(project)) });
+  await clip(page, 'qa-short-1').dblclick();
+  await expectStarts(page, 20, 930);
+  await note(page, 60).click();
+  await note(page, 64).click({ modifiers: ['Control'] });
+  await page.keyboard.press('Control+q');
+  await expectStarts(page, 0, 930);
+});

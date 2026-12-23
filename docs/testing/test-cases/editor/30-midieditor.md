@@ -236,7 +236,7 @@
 - Input — 길이 960틱인 파트의 0틱과 480틱에 있는 길이 360틱 노트 두 개
 - Steps — 함께 선택해 화살표로 옮기거나 마우스로 끝을 넘어 드래그한 뒤 실행 취소한다.
 - Result — 시작 위치는 120틱과 600틱이며 미리보기도 같다. 실행 취소 한 번으로 원래 위치가 된다. 상대에게는 `patch` 이벤트 하나가 전달된다.
-- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — arrow keys move a note group without changing its shape and undo as one edit · mouse drag stops the whole group at the clip end and previews the result
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — arrow keys move a note group without changing its shape and undo as one edit · mouse drag stops the whole group at the clip end and previews the result · quantize keeps a note that would snap past the clip end inside the clip
 - Test — [History tests](../../../../scripts/history-tests/index.ts) — a group note edit is one history entry and one patch that peers can apply · a group offset is limited by the first note to reach an edge
 
 [Specification](../../../specs/editor/30-midieditor.md#group-note-edit) · [Design](../../../design/editor/30-midieditor.md#group-note-edit)
