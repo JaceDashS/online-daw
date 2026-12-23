@@ -6,6 +6,7 @@ import styles from './TrackList.module.css';
 import { UI_CONSTANTS, AUDIO_CONSTANTS } from '../../constants/ui';
 import { useTimelineScrollTop } from '../../store/timelineScrollStore';
 import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
+import { faderPositionToVolume, formatVolumeDb, volumeToFaderPosition } from '../../utils/volumeFader';
 
 interface TrackListProps {
   onTrackHeightsChange?: (heights: Map<string, number>) => void;
@@ -199,21 +200,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
   };
 
   const handleVolumeChange = (trackId: string, value: number) => {
-    // 슬라이더 0 = -무한대 (0), 슬라이더 100 = 0dB (100/120), 슬라이더 120 = +12dB (400/120)
-    let volumeNormalized: number;
-    if (value === 0) {
-      volumeNormalized = 0;
-    } else if (value <= 100) {
-      // 0-100: 선형 매핑 0 -> 100/120
-      volumeNormalized = (value / 100) * (100 / AUDIO_CONSTANTS.VOLUME_MAX_DISPLAY);
-    } else {
-      // 100-120: 선형 매핑 100/120 -> 400/120 (+12dB)
-      const ratio = (value - 100) / 20; // 0-1
-      const minVolume = 100 / AUDIO_CONSTANTS.VOLUME_MAX_DISPLAY;
-      const maxVolume = 400 / AUDIO_CONSTANTS.VOLUME_MAX_DISPLAY; // +12dB = 10^(12/20) ≈ 3.981
-      volumeNormalized = minVolume + ratio * (maxVolume - minVolume);
-    }
-    updateTrack(trackId, { volume: volumeNormalized });
+    updateTrack(trackId, { volume: faderPositionToVolume(value) });
     // pub-sub이 자동으로 업데이트하므로 forceUpdate 불필요
   };
 
@@ -225,8 +212,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
 
   const handleVolumeReset = (trackId: string, e: React.MouseEvent<HTMLInputElement>) => {
     e.preventDefault();
-    // 기본값은 0dB (100/120)
-    updateTrack(trackId, { volume: 100 / AUDIO_CONSTANTS.VOLUME_MAX_DISPLAY });
+    updateTrack(trackId, { volume: faderPositionToVolume(AUDIO_CONSTANTS.VOLUME_UNITY) });
     // pub-sub이 자동으로 업데이트하므로 forceUpdate 불필요
   };
 
@@ -241,24 +227,11 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
     const track = tracks.find(t => t.id === trackId);
     if (!track) return;
     
-    // 현재 슬라이더 값 계산 (volume -> slider)
-    const volumeValue = track.volume * AUDIO_CONSTANTS.VOLUME_MAX_DISPLAY;
-    let currentSliderValue: number;
-    if (volumeValue === 0) {
-      currentSliderValue = 0;
-    } else if (volumeValue <= 100) {
-      // 0-100 범위: 선형 매핑
-      currentSliderValue = Math.round((volumeValue / 100) * 100);
-    } else {
-      // 100-400 범위: 선형 매핑
-      const minVolume = 100;
-      const maxVolume = 400;
-      const ratio = (volumeValue - minVolume) / (maxVolume - minVolume);
-      currentSliderValue = Math.round(100 + ratio * 20);
-    }
+    const position = volumeToFaderPosition(track.volume);
     const delta = e.deltaY > 0 ? -AUDIO_CONSTANTS.WHEEL_DELTA : AUDIO_CONSTANTS.WHEEL_DELTA;
-    const newValue = Math.max(AUDIO_CONSTANTS.VOLUME_MIN, Math.min(AUDIO_CONSTANTS.VOLUME_MAX, currentSliderValue + delta));
-    handleVolumeChange(trackId, newValue);
+    const newValue = Math.max(AUDIO_CONSTANTS.VOLUME_MIN, Math.min(AUDIO_CONSTANTS.VOLUME_MAX, position + delta));
+    // 페이더가 움직이지 않으면 저장값을 바꾸지 않는다.
+    if (newValue !== position) handleVolumeChange(trackId, newValue);
   };
 
   const handlePanWheel = (trackId: string, e: WheelEvent) => {
@@ -284,24 +257,6 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
     updateTrack(trackId, { instrument });
     // pub-sub이 자동으로 업데이트하므로 forceUpdate 불필요
   };
-
-  // 볼륨을 데시벨로 변환 (100 = 0dB)
-  const formatVolumeDb = useCallback((volume: number): string => {
-    if (volume === 0) return '-∞ dB';
-    
-    const volumeValue = volume * AUDIO_CONSTANTS.VOLUME_MAX_DISPLAY;
-    const ratio = volumeValue / 100; // 100을 기준으로 한 비율
-    const db = 20 * Math.log10(ratio);
-    
-    // 소수점 첫째 자리까지 표시
-    if (Math.abs(db) < 0.05) {
-      return '0.0 dB';
-    }
-    if (db > 0) {
-      return `+${db.toFixed(1)} dB`;
-    }
-    return `${db.toFixed(1)} dB`;
-  }, []);
 
   const formatPan = (pan: number): string => {
     const panValue = Math.round(Math.abs(pan) * 100);
@@ -613,19 +568,9 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
                 <input
                   type="range"
                   className={styles.trackSlider}
-                  min="0"
-                  max="120"
-                  value={(() => {
-                    const volumeValue = track.volume * 120;
-                    if (volumeValue === 0) return 0;
-                    if (volumeValue <= 100) {
-                      return Math.round((volumeValue / 100) * 100);
-                    }
-                    const minVolume = 100;
-                    const maxVolume = 400;
-                    const ratio = (volumeValue - minVolume) / (maxVolume - minVolume);
-                    return Math.round(100 + ratio * 20);
-                  })()}
+                  min={AUDIO_CONSTANTS.VOLUME_MIN}
+                  max={AUDIO_CONSTANTS.VOLUME_MAX}
+                  value={volumeToFaderPosition(track.volume)}
                   onChange={(e) => handleVolumeChange(track.id, parseInt(e.target.value))}
                   onDoubleClick={(e) => handleVolumeReset(track.id, e)}
                   ref={volumeWheelRef}

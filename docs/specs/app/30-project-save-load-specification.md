@@ -66,7 +66,7 @@ interface Track {
   id: string;
   name: string;
   instrument: string;
-  volume: number;        // 0.0 ~ 1.0
+  volume: number;        // 0.0 ~ 1.0 (옛 파일은 더 큰 값을 가질 수 있음)
   pan: number;           // -1.0 ~ 1.0
   effects: Effect[];     // 이펙트 체인
   solo: boolean;
@@ -79,7 +79,7 @@ interface Track {
 #### 2. 마스터 채널 설정
 ```typescript
 {
-  masterVolume: number;    // 0.0 ~ 1.0
+  masterVolume: number;    // 0.0 ~ 1.0 (옛 파일은 더 큰 값을 가질 수 있음)
   masterPan: number;       // -1.0 ~ 1.0
   masterEffects: Effect[]; // 마스터 이펙트 체인
 }

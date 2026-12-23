@@ -6,6 +6,8 @@
 import { getProject } from '../store/projectState';
 import { notifyTrackChange } from '../store/projectEvents';
 import { updateMasterVolume, updateMasterPan } from '../store/projectActions';
+import { AUDIO_CONSTANTS } from '../constants/ui';
+import { faderPositionToVolume } from './volumeFader';
 
 const PARTY_TIME_TRACK_NAME = 'Jace is cool.';
 
@@ -166,9 +168,9 @@ function startAnimation(): void {
       const volumeWave = Math.sin(elapsed * Math.PI * 2 * params.volumeFrequency + params.volumePhase);
       const panWave = Math.sin(elapsed * Math.PI * 2 * params.panFrequency + params.panPhase);
       
-      // 볼륨: 0 (맨 아래, -무한대) ~ 400/120 (맨 위, +12dB) 범위로 애니메이션
-      const volumeMin = 0; // 최소값: 볼륨 슬라이더 맨 아래
-      const volumeMax = 400 / 120; // 최대값: 볼륨 슬라이더 맨 위 (+12dB)
+      // 볼륨: 페이더의 맨 아래부터 맨 위까지 애니메이션
+      const volumeMin = 0;
+      const volumeMax = faderPositionToVolume(AUDIO_CONSTANTS.VOLUME_MAX);
       const volume = volumeMin + (volumeWave + 1) / 2 * (volumeMax - volumeMin);
       
       // 패닝: -1 ~ 1 범위로 애니메이션
@@ -185,9 +187,8 @@ function startAnimation(): void {
       const masterVolumeWave = Math.sin(elapsed * Math.PI * 2 * masterParams.volumeFrequency + masterParams.volumePhase);
       const masterPanWave = Math.sin(elapsed * Math.PI * 2 * masterParams.panFrequency + masterParams.panPhase);
       
-      // 마스터 볼륨: 0 (맨 아래, -무한대) ~ 400/120 (맨 위, +12dB) 범위로 애니메이션
       const volumeMin = 0;
-      const volumeMax = 400 / 120;
+      const volumeMax = faderPositionToVolume(AUDIO_CONSTANTS.VOLUME_MAX);
       const masterVolume = volumeMin + (masterVolumeWave + 1) / 2 * (volumeMax - volumeMin);
       
       // 마스터 패닝: -1 ~ 1 범위로 애니메이션

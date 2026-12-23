@@ -39,3 +39,17 @@
 - Steps: Turn the wheel down one notch.
 - Result: The value changes by one step, the panel does not scroll and the console has no passive listener warning.
 - Test: [e2e/wheel-controls.spec.ts](../../../../e2e/wheel-controls.spec.ts) — wheel changes mixer and time signature controls without scrolling or warnings
+
+## Volume Fader Range
+
+- Input: Fader positions 0 to 120 and stored volumes 0, 100/120, 101/120, 1.0 and 400/120.
+- Steps: Convert each position to a volume and back, and format each volume.
+- Result: Every position round trips. Position 120 is volume 1.0, a stored 400/120 shows position 120, and the labels are -∞ dB, 0.0 dB, +0.1 dB and +1.6 dB.
+- Test: [scripts/unit-tests/timeline-ui-tests.ts](../../../../scripts/unit-tests/timeline-ui-tests.ts) — the volume fader maps positions linearly and ends at the loudest playable volume
+
+- Input: A project whose first track and master volume are 400/120.
+- Steps: Load it, wheel up on the track fader, then wheel down one step.
+- Result: Track list, mixer channel and master show +1.6 dB. Wheel up keeps the stored value. Wheel down stores 119/120 and shows +1.5 dB.
+- Test: [e2e/wheel-controls.spec.ts](../../../../e2e/wheel-controls.spec.ts) — a stored volume above 1.0 shows the loudest level and steps down from the top
+
+[Specification](../../../specs/audio/30-mixer-smoothing.md#volume-fader-range) · [Design](../../../design/audio/30-mixer-smoothing.md#volume-fader-range)

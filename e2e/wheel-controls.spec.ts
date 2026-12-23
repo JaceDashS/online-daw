@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
-import { importQaProject, test } from './fixtures/sequencer';
+import { importQaProject, qaProject, test } from './fixtures/sequencer';
 
 /** Makes the panel around a control scrollable, wheels over the control and returns how far the panel moved. */
 async function wheelOver(page: Page, control: Locator, panel: Locator, deltaY: number) {
@@ -46,4 +47,39 @@ test('wheel changes mixer and time signature controls without scrolling or warni
     }
   }
   expect(passiveWarnings).toEqual([]);
+});
+
+test('a stored volume above 1.0 shows the loudest level and steps down from the top', async ({ page }) => {
+  const project = JSON.parse(readFileSync(qaProject, 'utf8'));
+  project.tracks[0].volume = 400 / 120;
+  project.masterVolume = 400 / 120;
+  await importQaProject(page);
+  await page.locator('input[type=file][accept=".json"]').setInputFiles({
+    name: 'loud.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project)),
+  });
+
+  const header = page.locator('[class*="trackItem"]').filter({ has: page.getByText('QA Piano', { exact: true }) });
+  const channel = page.locator('[data-mixer-channel="qa-track-1"]');
+  const master = page.locator('[class*="masterChannel"]').filter({ has: page.locator('input[type="range"]') }).first();
+  const stored = () => page.evaluate(async () => {
+    const state = await import('/src/store/projectState.ts' as string);
+    return [state.getProject().tracks[0].volume, state.getProject().masterVolume];
+  });
+  for (const area of [header, channel, master]) {
+    await expect(area.getByText('+1.6 dB')).toBeVisible();
+    await expect(area.locator('input[type="range"]').first()).toHaveValue('120');
+  }
+
+  // 맨 위에서 더 올려도 저장값은 그대로다.
+  const slider = header.locator('input[type="range"]').first();
+  await slider.hover();
+  await page.mouse.wheel(0, -100);
+  await page.waitForTimeout(300);
+  expect(await stored()).toEqual([400 / 120, 400 / 120]);
+
+  await page.mouse.wheel(0, 100);
+  await expect(slider).toHaveValue('119');
+  await expect(header.getByText('+1.5 dB')).toBeVisible();
+  await expect(channel.getByText('+1.5 dB')).toBeVisible();
+  expect(await stored()).toEqual([119 / 120, 400 / 120]);
 });

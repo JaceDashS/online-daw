@@ -22,3 +22,17 @@ Track creation sets gain and pan directly. Subsequent moves compare against the 
 ## Wheel input
 
 The mixer controls and the toolbar time signature selects attach a non-passive native wheel listener through `src/hooks/useNonPassiveWheel.ts`, because React registers `onWheel` passively and `preventDefault` has no effect there. The listener is added once per element, removed on unmount and always calls the latest handler.
+
+## Volume Fader Range
+
+`src/utils/volumeFader.ts` holds the only conversion between stored volume and fader position, and the dB label. The track list, `MixerChannel` and `MasterChannel` use it, and party time animates up to the top position. `AudioEngine` keeps clamping gain to 0 to 1.
+
+- Input — A stored volume, or a fader position from 0 to 120.
+- Output — `round(volume * 120)` limited to 0 to 120, `position / 120`, and a label computed from the volume limited to 1.0.
+- A wheel step that does not move the fader writes nothing.
+
+- Input — Stored volume 400/120.
+- Steps — Show the fader, wheel up at the top, then wheel down.
+- Result — Position 120 is shown, wheel up keeps 400/120, wheel down stores 119/120.
+
+[Specification](../../specs/audio/30-mixer-smoothing.md#volume-fader-range) · [Architecture](../../architecture/00-index.md) · [Test cases](../../testing/test-cases/audio/30-mixer-smoothing.md#volume-fader-range)

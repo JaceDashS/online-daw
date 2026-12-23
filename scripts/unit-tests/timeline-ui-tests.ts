@@ -10,6 +10,7 @@ import { summarizeClipNotes, visibleClipTicks } from '../../src/components/Event
 import { createPartTimeMapper } from '../../src/domain/timing/partTimeMapper';
 import { createArrangementGrid } from '../../src/components/EventDisplay/arrangementGrid';
 import { calculateLanePositions, findLaneByPitch } from '../../src/components/MidiEditor/MidiEditorCalculations';
+import { faderPositionToVolume, formatVolumeDb, volumeToFaderPosition } from '../../src/utils/volumeFader';
 
 function test(name: string, fn: () => void) {
   fn();
@@ -89,4 +90,22 @@ test('lane lookup by pitch matches the lane list and rejects pitches outside it'
   const lanes = calculateLanePositions();
   for (const lane of lanes) assert.equal(findLaneByPitch(lanes, lane.index), lane);
   for (const pitch of [-1, 128, 60.5]) assert.equal(findLaneByPitch(lanes, pitch), undefined);
+});
+
+test('the volume fader maps positions linearly and ends at the loudest playable volume', () => {
+  assert.equal(faderPositionToVolume(0), 0);
+  assert.equal(faderPositionToVolume(100), 100 / 120);
+  assert.equal(faderPositionToVolume(101), 101 / 120);
+  assert.equal(faderPositionToVolume(120), 1);
+  for (let position = 0; position <= 120; position += 1) {
+    assert.equal(volumeToFaderPosition(faderPositionToVolume(position)), position);
+  }
+  // 옛 파일의 1.0 초과 값은 들리는 그대로 맨 위에 표시한다.
+  assert.equal(volumeToFaderPosition(400 / 120), 120);
+  assert.equal(formatVolumeDb(400 / 120), '+1.6 dB');
+  assert.equal(formatVolumeDb(0), '-∞ dB');
+  assert.equal(formatVolumeDb(100 / 120), '0.0 dB');
+  assert.equal(formatVolumeDb(101 / 120), '+0.1 dB');
+  assert.equal(formatVolumeDb(99 / 120), '-0.1 dB');
+  assert.equal(formatVolumeDb(1), '+1.6 dB');
 });

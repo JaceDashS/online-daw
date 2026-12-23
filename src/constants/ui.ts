@@ -20,11 +20,11 @@ export const UI_CONSTANTS = {
 
 // 볼륨/패닝 관련 상수
 export const AUDIO_CONSTANTS = {
-  // 볼륨: 0-120 표시, 내부적으로 0-1 정규화
-  VOLUME_MAX_DISPLAY: 120,
+  // 볼륨: 페이더 위치 0-120 = 볼륨 0-1. 위치 100이 0 dB다.
   VOLUME_DEFAULT: 0,
   VOLUME_MIN: 0,
   VOLUME_MAX: 120,
+  VOLUME_UNITY: 100,
   
   // 패닝: -100 ~ 100 표시, 내부적으로 -1 ~ 1 정규화
   PAN_MAX_DISPLAY: 100,
