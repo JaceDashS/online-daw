@@ -68,3 +68,10 @@
 2. 다시 드래그해 너비를 줄인다
 기대결과:
 - 최소/최대 범위 내에서 너비가 부드럽게 변경된다
+
+### IN-007 Add effect right after selecting a track
+
+- Input: The master channel is selected and the track list and inspector are visible.
+- Steps: Click a track name and press Add Effect immediately, before the double-click interval ends.
+- Result: The clicked track is selected at once and the effect belongs to that track, not to the master channel.
+- Test: `e2e/sequencer.spec.ts` → "applies an inspector action to the track clicked just before it"

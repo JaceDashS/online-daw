@@ -143,3 +143,15 @@ test('releases the original piano preview on key, outside, blur and editor close
     }
   }
 });
+
+test('applies an inspector action to the track clicked just before it', async ({ page }) => {
+  await importQaProject(page);
+  const showInspector = page.getByTitle('Show Inspector', { exact: true });
+  if (await showInspector.isVisible()) await showInspector.click();
+  await trackHeader(page, 'QA Piano').getByText('QA Piano', { exact: true }).click();
+  await page.getByTitle('Add Effect', { exact: true }).click();
+  // The selection must already point at the clicked track, not at the previously selected master channel.
+  await expect(page.getByRole('button', { name: 'Move eq effect 1' })).toBeVisible();
+  await page.waitForTimeout(400);
+  await expect(page.getByRole('button', { name: 'Move eq effect 1' })).toBeVisible();
+});

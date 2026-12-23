@@ -119,15 +119,12 @@ async function showPanels(page: Page): Promise<void> {
 }
 
 // EQ 카드 하나와 Reverb 카드 하나를 만든다.
-// 트랙을 고른 직후의 첫 추가는 화면에 나타나지 않을 수 있어 카드가 보일 때까지 누른다.
 async function addEffectCards(page: Page): Promise<void> {
   const add = page.getByTitle('Add Effect', { exact: true });
   const types = page.locator('select').filter({ has: page.locator('option[value="reverb"]') });
   for (const count of [1, 2]) {
-    await expect(async () => {
-      if (await types.count() < count) await add.click();
-      await expect(types.nth(count - 1)).toBeVisible({ timeout: 500 });
-    }).toPass();
+    await add.click();
+    await expect(types).toHaveCount(count);
   }
   await types.nth(1).selectOption('reverb');
 }

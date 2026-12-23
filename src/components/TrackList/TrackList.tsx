@@ -50,37 +50,17 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
   }, []);
 
   const handleDoubleClick = (track: Track) => {
-    // 더블클릭 시 타이머 취소
-    if (clickTimeoutRef.current) {
-      clearTimeout(clickTimeoutRef.current);
-      clickTimeoutRef.current = null;
-    }
     setEditingTrackId(track.id);
     setEditValue(track.name);
   };
 
-  const clickTimeoutRef = React.useRef<number | null>(null);
-
   const handleTrackClick = (trackId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    // 더블클릭을 위한 타이머 처리
-    if (clickTimeoutRef.current) {
-      clearTimeout(clickTimeoutRef.current);
-      clickTimeoutRef.current = null;
-      return; // 더블클릭으로 처리
+    // 선택은 첫 클릭에 바로 적용한다. 더블클릭을 기다리면 그 사이의 조작이 이전 채널에 적용된다.
+    // 같은 트랙을 다시 클릭해도 포커스를 유지한다.
+    if (selectedTrackId !== trackId) {
+      onTrackSelect?.(trackId);
     }
-    
-    clickTimeoutRef.current = window.setTimeout(() => {
-      // 단일 클릭으로 처리
-      // 같은 트랙을 다시 클릭해도 포커스 유지 (null로 설정하지 않음)
-      if (onTrackSelect) {
-        if (selectedTrackId !== trackId) {
-          onTrackSelect(trackId);
-        }
-        // selectedTrackId === trackId인 경우는 아무것도 하지 않음 (포커스 유지)
-      }
-      clickTimeoutRef.current = null;
-    }, UI_CONSTANTS.DOUBLE_CLICK_TIMEOUT);
   };
 
   const handleSave = (trackId: string) => {
