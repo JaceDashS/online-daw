@@ -1,5 +1,6 @@
 import React from 'react';
 import styles from './ZoomControl.module.css';
+import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 
 interface ZoomControlProps {
   value: number;
@@ -19,7 +20,7 @@ const ZoomControl: React.FC<ZoomControlProps> = ({
     onChange(newValue);
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+  const handleWheel = (e: WheelEvent) => {
     e.preventDefault();
     e.stopPropagation();
     const delta = e.deltaY > 0 ? -5 : 5;
@@ -27,8 +28,10 @@ const ZoomControl: React.FC<ZoomControlProps> = ({
     onChange(newValue);
   };
 
+  const wheelRef = useNonPassiveWheel<HTMLDivElement>(handleWheel);
+
   return (
-    <div className={styles.zoomControl} onWheel={handleWheel}>
+    <div className={styles.zoomControl} ref={wheelRef}>
       <div className={styles.sliderWrapper}>
         <input
           type="range"

@@ -28,6 +28,7 @@ import { EditorFooter } from './EditorFooter';
 import { PlaybackPlayhead } from './PlaybackPlayhead';
 import { AudioEngine } from '../../core/audio/AudioEngine';
 import type { MidiEditorProps } from './MidiEditorTypes';
+import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 import {
   clampPianoPitch,
   noteNameToMidiNote,
@@ -871,6 +872,22 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     };
   }, [isSelecting, selectionRect, velocityGraphAreaRef, handlePianoRollMouseUp]);
 
+  const attachRulerWheel = useNonPassiveWheel<HTMLDivElement>((e) => {
+    // 룰러 영역에서는 Shift+휠로 인한 횡이동 차단
+    if (e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+  const setMeasureRuler = useCallback((element: HTMLDivElement | null) => {
+    measureRulerRef.current = element;
+    const detach = attachRulerWheel(element);
+    return () => {
+      detach?.();
+      measureRulerRef.current = null;
+    };
+  }, [attachRulerWheel, measureRulerRef]);
+
   // 피아노 롤 밖에서 버튼을 놓거나 창이 포커스를 잃어도 그리기와 드래그를 끝낸다.
   const isPointerActionActive = isDrawing || isDragging || potentialDragStartPos !== null;
   useEffect(() => {
@@ -1218,15 +1235,8 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
               return (
                 <div 
                   key="local-ruler"
-                  ref={measureRulerRef}
-                  className={styles.rulerContainer}
-                  onWheel={(e) => {
-                    // 룰러 영역에서는 Shift+휠로 인한 횡이동 차단
-                    if (e.shiftKey) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }
-                  }}                  onMouseDown={(e) => {
+                  ref={setMeasureRuler}
+                  className={styles.rulerContainer}                  onMouseDown={(e) => {
                     if (e.button !== 0) return;
                     const time = getPlaybackTimeFromRuler(e.clientX);
                     if (time === null) return;

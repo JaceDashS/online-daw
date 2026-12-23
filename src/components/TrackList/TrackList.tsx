@@ -5,6 +5,7 @@ import { INSTRUMENTS } from '../../core/audio/instruments';
 import styles from './TrackList.module.css';
 import { UI_CONSTANTS, AUDIO_CONSTANTS } from '../../constants/ui';
 import { useTimelineScrollTop } from '../../store/timelineScrollStore';
+import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 
 interface TrackListProps {
   onTrackHeightsChange?: (heights: Map<string, number>) => void;
@@ -235,7 +236,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
     // pub-sub이 자동으로 업데이트하므로 forceUpdate 불필요
   };
 
-  const handleVolumeWheel = (trackId: string, e: React.WheelEvent<HTMLInputElement>) => {
+  const handleVolumeWheel = (trackId: string, e: WheelEvent) => {
     e.preventDefault();
     const track = tracks.find(t => t.id === trackId);
     if (!track) return;
@@ -260,7 +261,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
     handleVolumeChange(trackId, newValue);
   };
 
-  const handlePanWheel = (trackId: string, e: React.WheelEvent<HTMLInputElement>) => {
+  const handlePanWheel = (trackId: string, e: WheelEvent) => {
     e.preventDefault();
     const track = tracks.find(t => t.id === trackId);
     if (!track) return;
@@ -270,6 +271,14 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
     const newValue = Math.max(AUDIO_CONSTANTS.PAN_MIN, Math.min(AUDIO_CONSTANTS.PAN_MAX, currentValue + delta));
     handlePanChange(trackId, newValue);
   };
+
+  // 한 번 만든 ref를 모든 트랙의 슬라이더가 함께 쓰고, 대상 트랙은 data 속성에서 읽는다.
+  const volumeWheelRef = useNonPassiveWheel<HTMLInputElement>((e) => {
+    handleVolumeWheel((e.currentTarget as HTMLInputElement).dataset.trackId!, e);
+  });
+  const panWheelRef = useNonPassiveWheel<HTMLInputElement>((e) => {
+    handlePanWheel((e.currentTarget as HTMLInputElement).dataset.trackId!, e);
+  });
 
   const handleInstrumentChange = (trackId: string, instrument: string) => {
     updateTrack(trackId, { instrument });
@@ -619,7 +628,8 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
                   })()}
                   onChange={(e) => handleVolumeChange(track.id, parseInt(e.target.value))}
                   onDoubleClick={(e) => handleVolumeReset(track.id, e)}
-                  onWheel={(e) => handleVolumeWheel(track.id, e)}
+                  ref={volumeWheelRef}
+                  data-track-id={track.id}
                   onClick={(e) => e.stopPropagation()}
                 />
                 <span className={styles.sliderValue}>{formatVolumeDb(track.volume)}</span>
@@ -636,7 +646,8 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
                   value={Math.round(track.pan * AUDIO_CONSTANTS.PAN_MAX_DISPLAY)}
                   onChange={(e) => handlePanChange(track.id, parseInt(e.target.value))}
                   onDoubleClick={(e) => handlePanReset(track.id, e)}
-                  onWheel={(e) => handlePanWheel(track.id, e)}
+                  ref={panWheelRef}
+                  data-track-id={track.id}
                   onClick={(e) => e.stopPropagation()}
                 />
                 <span className={styles.sliderValue}>{formatPan(track.pan)}</span>

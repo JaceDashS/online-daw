@@ -146,3 +146,10 @@
 - Steps: Press Enter or Escape to confirm or cancel the composition, then press Enter again.
 - Result: The first key keeps the editor open and the text unchanged. The second Enter saves the name.
 - Test: `e2e/sequencer.spec.ts` → "keeps the track name editor open while an IME composition is confirmed"
+
+## Wheel Controls
+
+- Input — 트랙 볼륨과 팬 슬라이더, 줌 컨트롤, 룰러, 피아노 롤, 벨로시티 영역 위의 휠
+- Steps — 각 위치에서 휠, Alt+휠 또는 Shift+휠을 굴린다.
+- Result — 값 변경, 줌, 가로 스크롤만 일어나고 주변 패널은 스크롤되지 않으며 passive 리스너 경고가 없다.
+- Test — [Wheel E2E](../../../../e2e/wheel-controls-ui.spec.ts)

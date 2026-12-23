@@ -7,6 +7,7 @@ import { subscribePlaybackTime } from '../../utils/playbackTimeStore';
 import { calculateTotalWidth } from './EventDisplayCalculations';
 import { useArrangementTiming } from '../../hooks/useArrangementTiming';
 import type { EditorBeat } from '../../domain/timing/partTimeMapper';
+import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 
 interface MeasureRulerProps {
   editorBeats?: EditorBeat[];
@@ -839,6 +840,43 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
     e.stopPropagation();
   }, [grid, pixelsPerSecond, startTime, ui, saveExportRangeToMeasure, disableInteraction]);
 
+  const attachWheel = useNonPassiveWheel<HTMLDivElement>((e) => {
+    // disableInteraction이 true이면 모든 휠 상호작용 차단
+    if (disableInteraction) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    // Shift 키를 누르고 있을 때 횡 이동 (가로 스크롤)
+    if (e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      const bottomScrollbar = document.getElementById('timeline-scrollbar');
+      if (bottomScrollbar) {
+        const scrollDelta = e.deltaY > 0 ? 50 : -50;
+        bottomScrollbar.scrollLeft += scrollDelta;
+      }
+    }
+    // Alt 키를 누르고 있을 때 횡 확대/축소 (줌)
+    else if (e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      const min = 10;
+      const max = 200;
+      const delta = e.deltaY > 0 ? -5 : 5;
+      const newValue = Math.max(min, Math.min(max, pixelsPerSecond + delta));
+      ui.setPixelsPerSecond(newValue);
+    }
+  });
+  const setRulerContent = useCallback((element: HTMLDivElement | null) => {
+    rulerContentRef.current = element;
+    const detach = attachWheel(element);
+    return () => {
+      detach?.();
+      rulerContentRef.current = null;
+    };
+  }, [attachWheel]);
+
   const playheadStyle = extendPlayhead
     ? ({ ['--playhead-extend' as string]: `${playheadExtendPx}px` } as React.CSSProperties)
     : undefined;
@@ -849,38 +887,10 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
       ref={containerRef}
     >
       <div 
-        ref={rulerContentRef} 
+        ref={setRulerContent} 
         className={styles.rulerContent} 
         style={{ width: `${totalWidth}px`, minWidth: '100%' }}
         onMouseDown={handleRulerMouseDown}
-        onWheel={(e) => {
-          // disableInteraction이 true이면 모든 휠 상호작용 차단
-          if (disableInteraction) {
-            e.preventDefault();
-            e.stopPropagation();
-            return;
-          }
-          // Shift 키를 누르고 있을 때 횡 이동 (가로 스크롤)
-          if (e.shiftKey && !e.altKey) {
-            e.preventDefault();
-            e.stopPropagation();
-            const bottomScrollbar = document.getElementById('timeline-scrollbar');
-            if (bottomScrollbar) {
-              const scrollDelta = e.deltaY > 0 ? 50 : -50;
-              bottomScrollbar.scrollLeft += scrollDelta;
-            }
-          }
-          // Alt 키를 누르고 있을 때 횡 확대/축소 (줌)
-          else if (e.altKey) {
-            e.preventDefault();
-            e.stopPropagation();
-            const min = 10;
-            const max = 200;
-            const delta = e.deltaY > 0 ? -5 : 5;
-            const newValue = Math.max(min, Math.min(max, pixelsPerSecond + delta));
-            ui.setPixelsPerSecond(newValue);
-          }
-        }}
       >
         {markerElements}
         {/* Export 범위 오버레이 */}

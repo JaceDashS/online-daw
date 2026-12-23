@@ -6,6 +6,7 @@ import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
 import { useUIState } from '../../store/uiStore';
 import type { MidiPart } from '../../types/project';
 import { PlaybackPlayhead } from './PlaybackPlayhead';
+import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 
 /**
  * PianoRoll 컴포넌트 Props
@@ -173,126 +174,135 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
     };
   }, [getPlaybackTimeFromRoll, isDraggingPlayhead, ui]);
 
+  const attachRollWheel = useNonPassiveWheel<HTMLDivElement>((e) => {
+    // 룰러 영역에서 발생한 이벤트인지 확인
+    const target = e.target as HTMLElement;
+    const rulerContainer = measureRulerRef.current;
+    if (rulerContainer && (rulerContainer.contains(target) || rulerContainer === target)) {
+      // 룰러 영역에서 발생한 이벤트는 무시
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+
+    // Alt 키가 눌려있으면 줌 제어
+    if (e.altKey && onPixelsPerSecondChange) {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const currentZoom = pixelsPerSecond ?? initialPixelsPerSecond;
+      const zoomDelta = -e.deltaY * 0.01; // 스크롤 방향에 따라 줌 변경 (위로 스크롤 = 줌 인, 아래로 스크롤 = 줌 아웃)
+      const newZoom = Math.max(
+        minZoom ?? MIDI_EDITOR_CONSTANTS.MIN_ZOOM,
+        Math.min(
+          maxZoom ?? MIDI_EDITOR_CONSTANTS.MAX_ZOOM,
+          currentZoom * (1 + zoomDelta)
+        )
+      );
+
+      if (newZoom !== currentZoom) {
+        onPixelsPerSecondChange(newZoom);
+      }
+      return;
+    }
+
+    // Alt 키가 눌려있지 않으면 기존 스크롤 동작
+    // X축 스크롤(또는 Shift+Y축)만 프로그래밍 방식으로 처리
+    // Y축 스크롤은 브라우저 기본 동작으로 처리 (preventDefault 호출 안 함)
+    const delta = e.deltaX !== 0 ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+    // Y축만 스크롤하는 경우 (deltaX가 0이고 shiftKey가 false) 브라우저 기본 동작 허용
+    if (delta === 0) {
+      // Y축 스크롤을 방해하지 않기 위해 아무것도 하지 않고 return
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+
+    const container = pianoRollContainerRef.current;
+    if (!container) return;
+
+    const scrollLeftBefore = container.scrollLeft;
+    const maxScrollLeft = container.scrollWidth - container.clientWidth;
+    const nextScrollLeft = Math.max(0, Math.min(scrollLeftBefore + delta, maxScrollLeft));
+    // momentum scrolling 완전 차단: scrollLeft 설정 직전에 overflow를 일시적으로 hidden으로 설정
+    const originalOverflow = container.style.overflow;
+    container.style.overflow = 'hidden';
+    container.scrollLeft = nextScrollLeft;
+    if (measureRulerRef.current) {
+      measureRulerRef.current.scrollLeft = nextScrollLeft;
+    }
+    if (velocityGraphAreaRef?.current) {
+      velocityGraphAreaRef.current.scrollLeft = nextScrollLeft;
+    }
+
+    // momentum scrolling 차단을 위해 설정한 값 추적
+    lastProgrammaticScrollLeftRef.current = nextScrollLeft;
+
+    // momentum scrolling 완전 차단을 위해 requestAnimationFrame을 여러 번 실행하고 일정 시간 후 추적 해제
+    if (momentumBlockTimeoutRef.current !== null) {
+      clearTimeout(momentumBlockTimeoutRef.current);
+    }
+    if (momentumBlockRafRef.current !== null) {
+      cancelAnimationFrame(momentumBlockRafRef.current);
+    }
+
+    // requestAnimationFrame을 재귀적으로 실행하여 지속적으로 momentum scrolling 차단
+    // momentum scrolling이 완전히 멈출 때까지 계속 확인
+    let stableCount = 0; // 연속으로 안정된 횟수
+    const checkAndBlockMomentum = () => {
+      const container = pianoRollContainerRef.current;
+      const lastProgrammatic = lastProgrammaticScrollLeftRef.current;
+      if (container && lastProgrammatic !== null) {
+        const diff = Math.abs(container.scrollLeft - lastProgrammatic);
+        if (diff > 0.5) {
+          container.scrollLeft = lastProgrammatic;
+          stableCount = 0; // momentum scrolling 감지 시 안정 카운트 리셋
+          // 계속 확인
+          momentumBlockRafRef.current = requestAnimationFrame(checkAndBlockMomentum);
+        } else {
+          // 값이 정확하면 안정 카운트 증가
+          stableCount++;
+          if (stableCount < 3) {
+            // 연속으로 3프레임 이상 안정되면 overflow 복원 및 추적 해제
+            momentumBlockRafRef.current = requestAnimationFrame(checkAndBlockMomentum);
+          } else {
+            // momentum scrolling이 완전히 멈춤
+            container.style.overflow = originalOverflow || 'auto';
+            // 일정 시간(200ms) 후 추적 해제 (안전하게)
+            momentumBlockTimeoutRef.current = window.setTimeout(() => {
+              lastProgrammaticScrollLeftRef.current = null;
+              momentumBlockTimeoutRef.current = null;
+              momentumBlockRafRef.current = null;
+            }, 200);
+          }
+        }
+      } else {
+        // 추적이 해제되었으면 overflow 복원
+        if (container) {
+          container.style.overflow = originalOverflow || 'auto';
+        }
+      }
+    };
+
+    // 즉시 한 번 확인 (overflow는 아직 hidden 상태)
+    momentumBlockRafRef.current = requestAnimationFrame(checkAndBlockMomentum);
+  });
+  const setPianoRollContainer = useCallback((element: HTMLDivElement | null) => {
+    pianoRollContainerRef.current = element;
+    const detach = attachRollWheel(element);
+    return () => {
+      detach?.();
+      pianoRollContainerRef.current = null;
+    };
+  }, [attachRollWheel, pianoRollContainerRef]);
+
   return (
     <div 
-      ref={pianoRollContainerRef}
+      ref={setPianoRollContainer}
       className={styles.pianoRollContainer}
       style={{
         height: '100%',
         position: 'relative',
-      }}
-      onWheel={(e) => {
-        // 룰러 영역에서 발생한 이벤트인지 확인
-        const target = e.target as HTMLElement;
-        const rulerContainer = measureRulerRef.current;
-        if (rulerContainer && (rulerContainer.contains(target) || rulerContainer === target)) {
-          // 룰러 영역에서 발생한 이벤트는 무시
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
-        
-        // Alt 키가 눌려있으면 줌 제어
-        if (e.altKey && onPixelsPerSecondChange) {
-          e.preventDefault();
-          e.stopPropagation();
-          
-          const currentZoom = pixelsPerSecond ?? initialPixelsPerSecond;
-          const zoomDelta = -e.deltaY * 0.01; // 스크롤 방향에 따라 줌 변경 (위로 스크롤 = 줌 인, 아래로 스크롤 = 줌 아웃)
-          const newZoom = Math.max(
-            minZoom ?? MIDI_EDITOR_CONSTANTS.MIN_ZOOM,
-            Math.min(
-              maxZoom ?? MIDI_EDITOR_CONSTANTS.MAX_ZOOM,
-              currentZoom * (1 + zoomDelta)
-            )
-          );
-          
-          if (newZoom !== currentZoom) {
-            onPixelsPerSecondChange(newZoom);
-          }
-          return;
-        }
-        
-        // Alt 키가 눌려있지 않으면 기존 스크롤 동작
-        // X축 스크롤(또는 Shift+Y축)만 프로그래밍 방식으로 처리
-        // Y축 스크롤은 브라우저 기본 동작으로 처리 (preventDefault 호출 안 함)
-        const delta = e.deltaX !== 0 ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
-        // Y축만 스크롤하는 경우 (deltaX가 0이고 shiftKey가 false) 브라우저 기본 동작 허용
-        if (delta === 0) {
-          // Y축 스크롤을 방해하지 않기 위해 아무것도 하지 않고 return
-          return;
-        }
-        e.preventDefault();
-        e.stopPropagation();
-        
-        const container = pianoRollContainerRef.current;
-        if (!container) return;
-        
-        const scrollLeftBefore = container.scrollLeft;
-        const maxScrollLeft = container.scrollWidth - container.clientWidth;
-        const nextScrollLeft = Math.max(0, Math.min(scrollLeftBefore + delta, maxScrollLeft));
-        // momentum scrolling 완전 차단: scrollLeft 설정 직전에 overflow를 일시적으로 hidden으로 설정
-        const originalOverflow = container.style.overflow;
-        container.style.overflow = 'hidden';
-        container.scrollLeft = nextScrollLeft;
-        if (measureRulerRef.current) {
-          measureRulerRef.current.scrollLeft = nextScrollLeft;
-        }
-        if (velocityGraphAreaRef?.current) {
-          velocityGraphAreaRef.current.scrollLeft = nextScrollLeft;
-        }
-        
-        // momentum scrolling 차단을 위해 설정한 값 추적
-        lastProgrammaticScrollLeftRef.current = nextScrollLeft;
-        
-        // momentum scrolling 완전 차단을 위해 requestAnimationFrame을 여러 번 실행하고 일정 시간 후 추적 해제
-        if (momentumBlockTimeoutRef.current !== null) {
-          clearTimeout(momentumBlockTimeoutRef.current);
-        }
-        if (momentumBlockRafRef.current !== null) {
-          cancelAnimationFrame(momentumBlockRafRef.current);
-        }
-        
-        // requestAnimationFrame을 재귀적으로 실행하여 지속적으로 momentum scrolling 차단
-        // momentum scrolling이 완전히 멈출 때까지 계속 확인
-        let stableCount = 0; // 연속으로 안정된 횟수
-        const checkAndBlockMomentum = () => {
-          const container = pianoRollContainerRef.current;
-          const lastProgrammatic = lastProgrammaticScrollLeftRef.current;
-          if (container && lastProgrammatic !== null) {
-            const diff = Math.abs(container.scrollLeft - lastProgrammatic);
-            if (diff > 0.5) {
-              container.scrollLeft = lastProgrammatic;
-              stableCount = 0; // momentum scrolling 감지 시 안정 카운트 리셋
-              // 계속 확인
-              momentumBlockRafRef.current = requestAnimationFrame(checkAndBlockMomentum);
-            } else {
-              // 값이 정확하면 안정 카운트 증가
-              stableCount++;
-              if (stableCount < 3) {
-                // 연속으로 3프레임 이상 안정되면 overflow 복원 및 추적 해제
-                momentumBlockRafRef.current = requestAnimationFrame(checkAndBlockMomentum);
-              } else {
-                // momentum scrolling이 완전히 멈춤
-                container.style.overflow = originalOverflow || 'auto';
-                // 일정 시간(200ms) 후 추적 해제 (안전하게)
-                momentumBlockTimeoutRef.current = window.setTimeout(() => {
-                  lastProgrammaticScrollLeftRef.current = null;
-                  momentumBlockTimeoutRef.current = null;
-                  momentumBlockRafRef.current = null;
-                }, 200);
-              }
-            }
-          } else {
-            // 추적이 해제되었으면 overflow 복원
-            if (container) {
-              container.style.overflow = originalOverflow || 'auto';
-            }
-          }
-        };
-        
-        // 즉시 한 번 확인 (overflow는 아직 hidden 상태)
-        momentumBlockRafRef.current = requestAnimationFrame(checkAndBlockMomentum);
       }}
     >
       {/* 로케이터 범위 표시 (Export Range) - 전체 레인 높이에 표시 */}

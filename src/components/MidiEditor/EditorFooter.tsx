@@ -1,5 +1,5 @@
 import type { EditorBeat, PartTimeMapper } from '../../domain/timing/partTimeMapper';
-import React from 'react';
+import React, { useCallback } from 'react';
 import styles from './MidiEditor.module.css';
 import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
 import type { MidiPart } from '../../types/project';
@@ -7,6 +7,7 @@ import type { UIState } from '../../store/uiStore';
 import { isSplitMode } from '../../store/uiStore';
 import type { VisibleNote, SustainRange } from '../../hooks/useMidiEditorData';
 import { getVelocityColor, getVelocityBorderColor } from './MidiEditorCalculations';
+import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 
 /**
  * EditorFooter 컴포넌트 Props
@@ -131,6 +132,29 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
 }) => {
   // Tick 기반으로 시간 계산 (SMF 표준 정합)
 
+  const attachVelocityWheel = useNonPassiveWheel<HTMLDivElement>((e) => {
+    // 벨로시티 영역에서 스크롤 신호를 레인 영역으로만 전달
+    // 벨로시티 영역 자체는 스크롤하지 않음 (overflow: hidden)
+    const container = pianoRollContainerRef.current;
+    if (!container) return;
+    const delta = e.deltaX !== 0 ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+    if (delta === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const scrollLeftBefore = container.scrollLeft;
+    const maxScrollLeft = container.scrollWidth - container.clientWidth;
+    const nextScrollLeft = Math.max(0, Math.min(scrollLeftBefore + delta, maxScrollLeft));
+    container.scrollLeft = nextScrollLeft;
+  });
+  const setVelocityGraphArea = useCallback((element: HTMLDivElement | null) => {
+    velocityGraphAreaRef.current = element;
+    const detach = attachVelocityWheel(element);
+    return () => {
+      detach?.();
+      velocityGraphAreaRef.current = null;
+    };
+  }, [attachVelocityWheel, velocityGraphAreaRef]);
+
   if (!part) return null;
   const pianoKeysWidth = MIDI_EDITOR_CONSTANTS.PIANO_KEYS_WIDTH; // 80px
 
@@ -193,7 +217,7 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
         
         {/* 스크롤 가능한 벨로시티 그래프 영역 */}
         <div 
-          ref={velocityGraphAreaRef}
+          ref={setVelocityGraphArea}
           style={{ 
             width: `calc(100% - ${pianoKeysWidth}px)`,
             height: '100%',
@@ -201,20 +225,6 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
             overflow: 'hidden',
             marginLeft: `${pianoKeysWidth}px`,
             boxSizing: 'border-box'
-          }}
-          onWheel={(e) => {
-            // 벨로시티 영역에서 스크롤 신호를 레인 영역으로만 전달
-            // 벨로시티 영역 자체는 스크롤하지 않음 (overflow: hidden)
-            const container = pianoRollContainerRef.current;
-            if (!container) return;
-            const delta = e.deltaX !== 0 ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
-            if (delta === 0) return;
-            e.preventDefault();
-            e.stopPropagation();
-            const scrollLeftBefore = container.scrollLeft;
-            const maxScrollLeft = container.scrollWidth - container.clientWidth;
-            const nextScrollLeft = Math.max(0, Math.min(scrollLeftBefore + delta, maxScrollLeft));
-            container.scrollLeft = nextScrollLeft;
           }}
         >
           {/* 벨로시티/서스테인 바들 */}
