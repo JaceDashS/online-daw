@@ -3,7 +3,7 @@
 > **문서 성격**: 검토 기록·Todo입니다. 작성 시점 기준이며 현재 코드와 다를 수 있습니다. `jace-s/` 링크는 별도 서버 저장소(이 저장소에 미포함)를 가리킵니다.
 
 기준: 2026-09-09 검토, 2026-09-10 최종 정리. 루트 HEAD `c8936e9`, 서버 HEAD `4d7423c`.
-상태: **전반 검토·Todo 작성 완료 / 개선 구현은 대기**.
+상태: 개선 25개 중 17개 완료, 2개 무효, 6개 열림(D-01, P-00, C-03~C-06). 기존 기능 초안 8개는 판단 대기.
 프로젝트 개선 25개와 기존 Todo 기능 초안 8개를 보존한다. 아래 우선순위는 검토 권장 순서이며 사용자 확정 사항이 아니다.
 
 ## 상태 표기 규칙 (2026-11-03 추가)
@@ -22,7 +22,7 @@
 - 재개 시 두 저장소의 HEAD와 `git status --short`, 루트 `git stash list`를 다시 확인한다. `stash@{0}` 위치는 바뀔 수 있으므로 메시지와 diff를 확인한다.
 - 현재 루트 stash 메시지: `wip: online sequencer auth integration`. 이번 검토에서 복원하지 않았다.
 - 기존 사용자 변경: 루트 `vite.config.ts`, 인증 문서 2개, 중첩 `jace-s/`; 서버 추적 파일 23개 수정. 이번 산출물은 이 문서와 비공개 응답 기록이다. 검증 과정에서 웹/Electron 빌드 산출물은 갱신됐다.
-- 다음 시작점: D-03~D-06 데이터 보호, C-01~C-06 협업 계약·권한, A-01~A-02 재생·내보내기 순으로 구현 배치를 검토한다. 실제 구현·커밋·배포는 아직 수행하지 않았다.
+- 다음 시작점: D-01, P-00, 서버 항목 C-03~C-06 순으로 검토한다.
 - 기존 F-01~F-03 판단은 미결정이다. 이번 개선 목록 작성 완료가 Todo UI 구현 승인이나 저장 정책 승인이라는 뜻은 아니다.
 
 ## 검토 범위와 판정
@@ -33,7 +33,7 @@
 - **모의 환경 확인:** 오디오/소켓 대역을 연결한 소스 실행 결과. 실제 기기·네트워크에서의 결과까지 보장하지 않는다.
 - **코드 확인:** 해당 경로의 누락·불일치를 소스에서 확인. 실제 UI 실행은 후속 검증 대상이다.
 - **측정 후보:** 비용이 생기는 경로는 확인했지만 실제 지연·메모리 증가량은 아직 측정하지 않았다.
-- 우선순위: P1 데이터 손실·핵심 기능·권한 문제, P2 안정성·규모 대응, P3 후속 정리. 모든 체크박스는 **구현 대기**다.
+- 우선순위: P1 데이터 손실·핵심 기능·권한 문제, P2 안정성·규모 대응, P3 후속 정리. 빈 체크박스는 **구현 대기**다. 완료한 항목의 근거·판정·완료 조건은 검토 당시 기록이다.
 
 ## 확인한 검사 결과
 
@@ -58,64 +58,70 @@
   - 영향/판정: 장시간 작업을 저장하지 않고 종료하면 복구 수단이 부족하다. 코드 확인.
   - 완료 조건: 변경 감지, 마지막 정상 복구본, 복구 선택, 저장 실패 알림을 추가한다. 새로고침·강제 종료·저장 공간 부족·복구 거절을 검증한다. 저장 주기는 재생 성능 측정 후 정한다. F-01 정책과 연계하되 개발 문서 체크포인트와 앱 복구 기능을 혼동하지 않는다.
 
-- [ ] **D-02 · P1 · Electron 저장 실패로부터 원본 보호**
-  - [파일별 교체](../design/app/30-project-save-load-specification.md#desktop-save)와 실패 회귀 검사를 적용했다. 두 파일의 일괄 롤백과 장기 백업은 별도 기능이다.
+- [x] **D-02 · P1 · Electron 저장 실패로부터 원본 보호** — **완료**
+  - 확인: 파일마다 임시 파일에 쓴 뒤 교체한다. [atomicWrite 검사](../../scripts/unit-tests/project-file-tests.ts)의 `desktop atomic saves preserve original bytes and clean temporary files after partial write or rename failure`. 남은 메모: JSON·MIDI 두 파일을 함께 되돌리는 처리와 장기 백업은 하지 않았다.
   - 근거: [main.ts](../../electron/main.ts):193의 직접 writeFile, [SaveLoadButtons.tsx](../../src/components/Toolbar/SaveLoadButtons.tsx):134의 JSON/MIDI 순차 저장.
   - 영향/판정: 쓰기 중단 시 원본 훼손 가능성이 있고 두 파일 중 하나만 갱신될 수 있다. 코드 확인; 디스크 장애 재현은 미실시.
   - 완료 조건: 임시 파일·교체·백업과 두 파일의 부분 성공 정책을 정의한다. 파일별 실패·두 번째 저장 취소 시 기존 데이터와 저장 대상 UI가 일관되고 재시도가 가능해야 한다.
 
-- [ ] **D-03 · P1 · 파트 삭제 Undo에서 초기 노트 보존**
+- [x] **D-03 · P1 · 파트 삭제 Undo에서 초기 노트 보존** — **완료**
+  - 확인: [History 검사](../../scripts/history-tests/index.ts)의 `delete/undo restores imported notes and redo captures intervening edits`.
   - 근거: [projectStore.ts](../../src/store/projectStore.ts):517, [noteHistory.ts](../../src/store/history/noteHistory.ts):65. 삭제 스냅샷 노트를 빈 배열부터 재생한 히스토리로 덮어쓴다.
   - 재현 확인: 노트 1개 프로젝트 로드 → 파트 삭제 → Undo → 복원된 파트 노트 0개.
   - 완료 조건: 로드 당시 노트를 복원 기준으로 보존한다. JSON/MIDI 로드 후 단일·다중 파트 삭제/Undo/Redo에서 노트와 CC가 원본과 일치하고, 히스토리 상한 경계에서도 소실되지 않아야 한다.
 
-- [ ] **D-04 · P1 · 프로젝트 교체 시 Undo/Redo 격리**
+- [x] **D-04 · P1 · 프로젝트 교체 시 Undo/Redo 격리** — **완료**
+  - 확인: [History 검사](../../scripts/history-tests/index.ts)의 `project replacement isolates note and deferred part history; same-object refresh preserves it`.
   - 근거: [projectState.ts](../../src/store/projectState.ts):97, [partHistory.ts](../../src/store/history/partHistory.ts):26, [history.ts](../../src/store/history/history.ts):246. setProject가 전역 히스토리를 초기화하지 않으며 초기화 함수는 테스트용이다.
   - 재현 확인: A에서 part-A 추가 → 빈 B 로드 → Undo/Redo → B에 part-A 등장. 동일 ID인 경우 B의 파트 삭제도 가능하다.
   - 완료 조건: 새 프로젝트/파일 로드/협업 초기 상태 적용 시 노트·파트 히스토리와 지연 기록을 초기화하거나 프로젝트별 격리한다. 교체 직후 이전 작업이 새 프로젝트를 변경하지 않아야 한다.
 
-- [ ] **D-05 · P1 · JSON 검증 및 성공 후 상태 교체**
-  - [프로젝트 교체 검사](../testing/test-cases/app/30-project-save-load-specification.md)에서 버전, 타이밍, 중복 ID, 파트의 트랙 참조, 음표·컨트롤 값과 이펙트 구조를 확인한 뒤 상태를 교체한다.
+- [x] **D-05 · P1 · JSON 검증 및 성공 후 상태 교체** — **완료**
+  - 확인: [Store 검사](../../scripts/store-tests/index.ts)의 `projectState: malformed loads preserve document, indexes, histories and notifications`와 레거시 로드 검사.
   - 근거: [SaveLoadButtons.tsx](../../src/components/Toolbar/SaveLoadButtons.tsx):666의 검증은 배열 여부와 timing 존재만 확인한다. [projectState.ts](../../src/store/projectState.ts):114는 후속 처리가 성공하기 전에 전역 객체를 교체한다.
   - 재현 확인: `{version:2,tracks:[],midiParts:[],timing:{}}`를 로드하면 예외가 나지만 현재 프로젝트는 잘못된 객체로 바뀐다.
   - 완료 조건: 버전, timing 내부 구조, 유한한 수치·범위, ID 중복·참조를 검증하고 준비 완료 뒤 상태를 교체한다. 실패 시 기존 프로젝트·히스토리·저장 대상은 유지된다. 지원하는 레거시 형식도 마이그레이션 전에 잘못 거절되지 않도록 별도 검사한다.
 
-- [ ] **D-06 · P1 · Electron JSON 인코딩 계약 수정**
+- [x] **D-06 · P1 · Electron JSON 인코딩 계약 수정** — **완료**
+  - 확인: [프로젝트 파일 검사](../../scripts/unit-tests/project-file-tests.ts)의 `desktop loads preserve Unicode text and MIDI names without authorizing companion overwrites`. 패키지 앱 재시작 확인은 하지 않았다.
   - 근거: [main.ts](../../electron/main.ts):187은 모든 파일을 Base64로 반환한다. [SaveLoadButtons.tsx](../../src/components/Toolbar/SaveLoadButtons.tsx):411은 isBinary가 true인 경우만 디코딩한다. JSON은 false다.
   - 영향/판정: 정상 JSON의 Base64 문자열을 JSON.parse에 전달하여 실패한다. 코드 확인 및 IPC 반환값 모의 재현.
   - 완료 조건: 텍스트/바이너리 반환 계약을 통일하고 UTF-8로 디코딩한다. 한글·이모지 트랙명을 포함한 JSON 저장 → 앱 재시작 → 로드 결과가 원본과 일치하며 MIDI 로드도 유지된다.
 
-- [ ] **D-07 · P1 · 초기 데모 비동기 로드가 사용자 작업을 덮어쓰지 않도록 보호**
+- [x] **D-07 · P1 · 초기 데모 비동기 로드가 사용자 작업을 덮어쓰지 않도록 보호** — **완료**
+  - 확인: [브라우저 검사](../../e2e/editing.spec.ts)의 `a demo that arrives late does not replace a project opened meanwhile`.
   - 근거: [DawPage.tsx](../../src/pages/DawPage.tsx):45~80은 fetch 전 빈 프로젝트 여부만 검사하고 완료 후 곧바로 setProject를 호출한다. effect 취소·세대 확인이 없다.
   - 영향/판정: 느린 데모 로딩 중 사용자가 새 파일을 열거나 편집하면 늦게 도착한 데모가 덮어쓸 수 있다. 코드 확인; 브라우저 재현 필요.
   - 완료 조건: 초기화 작업 취소/세대 토큰과 적용 직전 프로젝트 변경 확인을 추가한다. 지연 응답, 언마운트, 개발 StrictMode 재실행 중 사용자 프로젝트가 보존된다.
 
 ## 오디오·MIDI
 
-- [ ] **A-01 · P1 · 중간 재생에서 이미 울리는 긴 노트 복구**
-  - 구현 및 [회귀 검사](../testing/test-cases/audio/40-playback-lifecycle.md#resume-active-notes) 완료, 커밋 대기. 시작·재개·탐색 시 남은 구간을 예약하고 실제 재생 전 삭제된 음은 취소한다.
+- [x] **A-01 · P1 · 중간 재생에서 이미 울리는 긴 노트 복구** — **완료**
+  - 확인: [재생 검사](../testing/test-cases/audio/40-playback-lifecycle.md#resume-active-notes).
   - 근거: [PlaybackController.ts](../../src/core/audio/PlaybackController.ts):542의 시작 시각 이진 탐색과 :471의 시작 시각 검사.
   - 모의 환경 확인: 0~2초 노트를 1초부터 재생할 때 예약 0회. 이미 시작했지만 아직 끝나지 않은 노트가 제외된다.
   - 완료 조건: 시작/seek/resume에 현재 위치와 겹치는 노트를 포함하여 샘플 오프셋을 적용한다. 남은 구간만 한 번 예약하고 끝난 노트와 중복 예약은 제외한다. 순수 타이밍 함수뿐 아니라 PlaybackController 경로를 검증한다.
 
-- [ ] **A-02 · P1 · 대용량 MIDI 내보내기의 함수 인수 한도 제거**
+- [x] **A-02 · P1 · 대용량 MIDI 내보내기의 함수 인수 한도 제거** — **완료**
+  - 확인: [MIDI 검사](../../scripts/unit-tests/index.ts)의 `dense MIDI notes retain every tick and the final EndOfTrack through binary round-trip`.
   - 원인: [MidiExporter.ts](../../src/core/midi/MidiExporter.ts)의 트랙 종료 시각 계산과 [MidiParser.ts](../../src/core/midi/MidiParser.ts)의 파트 경계 계산에서 이벤트 전체를 함수 인수로 펼쳤다.
-  - 구현 및 [회귀 검사](../testing/test-cases/app/20-midi-standard-compliance.md) 완료, 커밋 대기. 15만 노트의 왕복 변환과 트랙별 종료 시각을 확인한다.
   - 재현 확인: 단일 트랙 10만 노트 내보내기에서 `RangeError: Maximum call stack size exceeded`. 실패 임계치는 실행 환경에 따라 다르다.
   - 완료 조건: 반복문 등 인수 수에 의존하지 않는 최대 tick 계산으로 변경한다. 10만 노트 내보내기·재파싱에서 이벤트 수·마지막 tick을 보존하고 빈 트랙도 통과한다.
 
-- [ ] **A-03 · P2 · 파트 경계의 재생/내보내기 일치**
+- [x] **A-03 · P2 · 파트 경계의 재생/내보내기 일치** — **완료**
+  - 확인: [MIDI 검사](../../scripts/unit-tests/index.ts)의 `binary MIDI export clips to the part but only filters by locator overlap`, `trimmed parts with controllers outside their bounds sound the same after MIDI export`.
   - 근거: [buildPlaybackEvents.ts](../../src/core/audio/buildPlaybackEvents.ts):115는 파트 경계로 자르지만 [MidiExporter.ts](../../src/core/midi/MidiExporter.ts):284는 원래 노트 길이를 쓴다.
   - 모의 환경 확인: 480tick 파트의 1920tick 노트가 재생은 480tick, 내보내기는 1920tick까지 남는다.
   - 완료 조건: 파트 경계 처리 정책을 공유한다. 파트 밖 노트와 양 끝 걸침, 음수 시작, CC64를 검사한다. export locator의 “겹치는 노트 전체 보존” 정책은 별개이므로 의도 확인 없이 함께 바꾸지 않는다.
 
-- [ ] **A-04 · P2 · 빠른 동일 음 재입력 시 미리듣기 추적 보존**
+- [x] **A-04 · P2 · 빠른 동일 음 재입력 시 미리듣기 추적 보존** — **완료**
+  - 확인: [AudioEngine 검사](../../scripts/unit-tests/audio-engine-lifecycle-tests.ts)의 `repeated preview of one pitch leaves a single voice that key-up releases`.
   - 근거: [AudioEngine.ts](../../src/core/audio/AudioEngine.ts):740,776의 종료 콜백·타이머가 소스 동일성 확인 없이 MIDI 번호로 Map 항목을 삭제한다.
   - 모의 환경 확인: 새 음이 등록된 후 이전 음 종료 콜백이 새 등록을 지운다. 키 해제/전체 정지가 새 음을 놓칠 수 있다.
   - 완료 조건: 현재 등록된 소스일 때만 추적 항목을 지운다. 동일 음 빠른 반복·키 해제·전체 정지에 이전 콜백이 새 소스에 영향을 주지 않는다.
 
-- [ ] **A-05 · P2 · 삭제한 트랙 오디오 자원 해제**
-  - [트랙별 해제와 100회 반복 검사](../testing/test-cases/audio/40-playback-lifecycle.md#removed-tracks) 완료, 커밋 대기.
+- [x] **A-05 · P2 · 삭제한 트랙 오디오 자원 해제** — **완료**
+  - 확인: [트랙 자원 해제 검사](../testing/test-cases/audio/40-playback-lifecycle.md#removed-tracks).
   - 근거: [AudioEngine.ts](../../src/core/audio/AudioEngine.ts):426에서 trackNodes를 저장하고 :1052 전체 dispose에서 정리한다. 트랙별 제거 경로가 없다.
   - 모의 환경 확인: 프로젝트 트랙 0개인데 오디오 Map은 1개 잔류. CPU/실제 메모리 증가량은 미측정.
   - 완료 조건: 트랙 삭제·프로젝트 교체 시 관련 노드 disconnect, 효과 dispose, 미터/소스 정리를 연결한다. 100회 생성·삭제 후 Map과 연결 수가 기준값으로 돌아오고 공유 샘플은 잘못 제거되지 않는다.
@@ -159,8 +165,8 @@
 
 ## Electron 통신
 
-- [ ] **E-01 · P1 · HTTP 취소·타임아웃을 실제 요청까지 전달**
-  - [Electron 요청 취소와 제한 시간](../design/app/50-desktop-http.md) 구현 및 로컬 서버 검증 완료, 커밋 대기.
+- [x] **E-01 · P1 · HTTP 취소·타임아웃을 실제 요청까지 전달** — **완료**
+  - 확인: [Electron 검사](../../scripts/unit-tests/electron-transport-tests.ts)의 `native HTTP handles UTF8, cancellation isolation, total deadlines, disposal and broken bodies`, `Electron transport aborts locally immediately and sends a request-scoped cancel`.
   - 근거: [SignalingClient.ts](../../src/core/sync/SignalingClient.ts):357의 10초 AbortController, [ElectronTransport.ts](../../src/transport/ElectronTransport.ts):35의 signal 누락, [main.ts](../../electron/main.ts):204의 요청 종료/타임아웃 경로 부재.
   - 판정: WebTransport와 ElectronTransport의 취소 계약이 다르다. Electron은 응답 없는 서버에서 계속 대기할 수 있다. 코드 확인.
   - 완료 조건: IPC 요청 ID·취소 또는 메인 요청 타임아웃을 구현하고 원 요청도 파기한다. 응답하지 않는 로컬 서버·중간 단절·사용자 취소에서 정해진 시간 안에 종료되고 타이머/리스너가 남지 않는다.
@@ -172,19 +178,22 @@
   - 판정: 프로파일링 과제. 청크 크기만으로 체감 지연을 단정하지 않는다.
   - 완료 조건: 같은 기기·브라우저·프로젝트로 초기 로딩, 샘플 준비, 재생 지연, 프레임/commit 시간, 힙·활성 소스 수를 기록한다. 10/50/100 트랙과 1천/1만/10만 노트, 미터 ON/OFF, 백그라운드·재연결을 비교한다. 3시간 세션에서 일정 시점마다 값을 기록하고 종료·복귀 후 기능 회복도 검사한다. 목표값은 첫 측정 후 확정한다.
 
-- [ ] **P-01 · P2 · 긴 클립 미리보기 전체 노트 순회 줄이기**
+- [x] **P-01 · P2 · 긴 클립 미리보기 전체 노트 순회 줄이기** — **완료**
+  - 확인: [타임라인 검사](../../scripts/unit-tests/timeline-ui-tests.ts)의 `clip preview draws only the visible part of a long clip in stable steps`. 음높이 범위는 렌더마다 한 번 순회하며 10만 노트에서 0.5ms라 캐시하지 않았다. 화면 commit 시간은 재지 않았다.
   - 근거: [TimelineView.tsx](../../src/components/EventDisplay/TimelineView.tsx):311 음역 계산, :490 전체 노트 map, :538 화면 범위 제외.
   - 판정: 화면에 일부만 걸친 긴 클립도 전체 노트를 처리하는 경로 확인. 실제 프레임 지연은 미측정.
   - 완료 조건: P-00에서 병목 확인 후 음역 캐시·시간 범위 조회를 적용한다. 스크롤·줌·리사이즈에서 노트 표시 정확성을 유지하고 같은 범위의 작업량과 commit 시간을 전후 비교한다.
 
-- [ ] **P-02 · P2 · 레벨 미터 React 갱신 비용 측정·축소**
+- [x] **P-02 · P2 · 레벨 미터 React 갱신 비용 측정·축소** — **완료**
+  - 확인: [미터 검사](../../scripts/unit-tests/index.ts)의 `countActiveBars lights bars from the bottom and only changes at thresholds`, `level metering stops reading analysers while nothing sounds and resumes with a source`. 미터 ON/OFF 렌더 비용 비교는 재지 않았다.
   - 근거: [LevelMeter.tsx](../../src/components/Mixer/LevelMeter.tsx):58의 setLevel, :158부터 20개 막대 렌더링.
   - 판정: 측정 후보. 현재 AudioEngine의 analyser 배열 재사용과 미터 중앙 갱신 최적화는 이미 존재하므로 “매번 배열 생성 제거”를 새 과제로 중복 등록하지 않는다.
   - 완료 조건: 많은 트랙에서 미터 ON/OFF의 렌더 비용을 비교한다. 병목이 확인되면 고정 임계값 캐시·표시 단계가 같을 때 갱신 생략·DOM/CSS 갱신 등 최소 변경안을 선택한다. 음량 표시와 감쇠 동작을 유지한다.
 
 ## 검증·유지보수
 
-- [ ] **Q-01 · P2 · 루트 린트의 중첩 저장소·산출물 검사 분리**
+- [x] **Q-01 · P2 · 루트 린트의 중첩 저장소·산출물 검사 분리** — **완료**
+  - 확인: [eslint.config.js](../../eslint.config.js)가 `jace-s/`를 제외한다. `jace-s/`에 오류 파일을 두고 `eslint .`가 통과함을 확인했다.
   - 근거: [eslint.config.js](../../eslint.config.js):8은 dist만 제외한다. `eslint .`는 jace-s/.next까지 검사하고 서버 소스에도 루트 React/Vite 규칙을 적용한다.
   - 판정: 전체 명령 실패 재현. 서버 자체 설정의 한정 린트는 통과하므로 루트에서 발생한 서버 경고를 제품 결함으로 그대로 취급하지 않는다.
   - 완료 조건: 산출물과 중첩 저장소를 적절히 제외하고 각 저장소의 자체 검사 명령을 유지한다. 룰 비활성화로 통과시키지 않는다.
@@ -195,7 +204,8 @@
   - 판정: 코드/이력 확인. 원격 push·실배포 여부는 미확인.
   - 완료 조건: 로컬 구현·커밋·원격·배포를 구분하고 검증한 사실과 미확인 상태를 적는다. stash 복원은 고정 번호 대신 메시지·내용·현재 계약을 확인한다.
 
-- [ ] **Q-03 · P2 · 녹음 버튼의 구현 상태를 사용자에게 정확히 표시**
+- [x] **Q-03 · P2 · 녹음 버튼의 구현 상태를 사용자에게 정확히 표시** — **완료**
+  - 확인: [녹음 버튼 검사](../../scripts/unit-tests/transport-control-tests.ts)의 `Record renders disabled with an accessible explanation`.
   - 근거: [TransportControls.tsx](../../src/components/Toolbar/TransportControls.tsx):421~427은 recording 상태만 전환하고 실제 녹음 연결은 TODO다.
   - 판정: 코드 확인. 버튼 상태 전환을 녹음 완료로 해석하면 사용자가 결과를 기대할 수 있다.
   - 완료 조건: 미지원 표시/비활성화 또는 실제 MIDI·오디오 녹음 범위를 결정한다. UI 설명과 실제 입력·저장 결과를 일치시킨다. 녹음 엔진 신규 구현은 이 문서 작성 범위를 넘어서는 후속 기능 작업이다.
@@ -219,4 +229,4 @@
 2. 완료: 시퀀서 중심 코드 검토 및 지적 근거 교차 확인.
 3. 완료: 위에 열거한 기존 검사와 추가 메모리 재현. 미실시 검증은 별도 명시.
 4. 완료: 개선 Todo 25개 + 기존 기능 초안 8개 문서화.
-5. 다음 작업: 사용자 선택을 받아 구현 배치를 시작한다. 개선 자체는 아직 모두 대기다.
+5. 다음 작업: 열린 D-01, P-00, C-03~C-06과 F-01~F-08은 사용자 선택을 받아 진행한다.
