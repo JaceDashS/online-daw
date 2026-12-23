@@ -77,6 +77,8 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, trackId: string) => {
+    // IME 조합을 확정·취소하는 키는 편집기를 닫지 않는다.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') {
       handleSave(trackId);
     } else if (e.key === 'Escape') {

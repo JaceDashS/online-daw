@@ -155,3 +155,17 @@ test('applies an inspector action to the track clicked just before it', async ({
   await page.waitForTimeout(400);
   await expect(page.getByRole('button', { name: 'Move eq effect 1' })).toBeVisible();
 });
+
+test('keeps the track name editor open while an IME composition is confirmed', async ({ page }) => {
+  await importQaProject(page);
+  await trackHeader(page, 'QA Piano').getByText('QA Piano', { exact: true }).dblclick();
+  const input = page.getByRole('textbox', { name: 'Track name' });
+  await input.fill('한글');
+  await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  await expect(input).toBeVisible();
+  await input.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+  await expect(input).toHaveValue('한글');
+  await input.press('Enter');
+  await expect(input).toBeHidden();
+  await expect(trackHeader(page, '한글')).toBeVisible();
+});

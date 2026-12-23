@@ -139,3 +139,10 @@
 - 트랙 추가 버튼 클릭 직후 새 트랙 컨트롤러가 트랙 리스트에 표시된다
 - 새 트랙의 모든 UI 요소(이름, 버튼, 컨트롤)가 정상적으로 렌더링된다
 - 리렌더링 지연이나 UI 업데이트 누락 없이 즉시 반영된다
+
+### TL-015 Confirm an IME composition in the track name
+
+- Input: The track name editor is open with Korean or Japanese text being composed.
+- Steps: Press Enter or Escape to confirm or cancel the composition, then press Enter again.
+- Result: The first key keeps the editor open and the text unchanged. The second Enter saves the name.
+- Test: `e2e/sequencer.spec.ts` → "keeps the track name editor open while an IME composition is confirmed"
