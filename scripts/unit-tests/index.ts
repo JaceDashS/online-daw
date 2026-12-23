@@ -422,6 +422,28 @@ test('calculatePartDropPosition converts drag distance with quarter-note ticks i
   assert.equal(result.baseTickDelta, 480);
 });
 
+for (const isQuantizeEnabled of [false, true]) {
+  for (const earliestStartTick of [0, 120]) {
+    test(`calculatePartDropPosition clamps the whole group from a later anchor (quantize=${isQuantizeEnabled}, earliest=${earliestStartTick})`, () => {
+      const result = calculatePartDropPosition({
+        ...baseDropPositionParams,
+        partDragStart: { ...baseDropPositionParams.partDragStart, partStartTick: 960 },
+        partDragOffset: { x: -50, y: 0 },
+        draggedPartsInfo: [
+          { partId: 'later', originalStartTick: 960, originalTrackId: 'track-1' },
+          { partId: 'earlier', originalStartTick: earliestStartTick, originalTrackId: 'track-2' },
+        ],
+        isQuantizeEnabled,
+      });
+
+      assert.equal(result.baseTickDelta, 0 - earliestStartTick);
+      assert.deepEqual(result.partDropPositions.map(part => part.newStartTick), [960 - earliestStartTick, 0]);
+      assert.equal(result.partDropPositions[0].newStartTick - result.partDropPositions[1].newStartTick,
+        960 - earliestStartTick);
+    });
+  }
+}
+
 test('Metronome beats follow the time signature denominator (6/8 @120 BPM)', () => {
   const metronome = new Metronome();
   metronome.setTiming(120, [6, 8]);

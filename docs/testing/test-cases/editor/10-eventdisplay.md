@@ -257,3 +257,11 @@
 
 [Specification](../../../specs/editor/10-eventdisplay.md#part-history) · [Design](../../../design/editor/10-eventdisplay.md#part-history)
 
+## Group Drag
+
+- Input — 시작 위치가 각각 0 또는 120틱인 첫 파트와 960틱인 두 번째 파트
+- Steps — 스냅을 켜고 끈 상태에서 두 번째 파트를 잡고 480틱 왼쪽으로 옮긴다. 이동 및 복제 후 실행 취소와 다시 실행을 거쳐 JSON으로 저장하고 다시 연다.
+- Result — 시작 위치는 각각 (0, 960) 또는 (0, 840)이 된다. 간격이 유지되고 JSON을 다시 열 수 있다.
+- Test — [Drop calculations](../../../../scripts/unit-tests/index.ts) · [Store round trip](../../../../scripts/store-tests/index.ts)
+
+[Specification](../../../specs/editor/10-eventdisplay.md#group-drag) · [Design](../../../design/editor/10-eventdisplay.md#group-drag)

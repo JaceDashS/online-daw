@@ -28,3 +28,13 @@ flowchart LR
 
 [Specification](../../specs/editor/10-eventdisplay.md#part-history) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#part-history)
 
+## Group Drag
+
+[calculatePartDropPosition](../../../src/components/EventDisplay/EventDisplayCalculations.ts)은 스냅 적용 후 가장 이른 시작 틱만큼만 왼쪽 이동을 허용한다. 미리보기, 이동, 복제가 같은 이동량을 사용한다.
+
+```mermaid
+flowchart LR
+    A[Snap anchor] --> B[Limit delta by earliest start] --> C[Apply one delta to all parts]
+```
+
+[Specification](../../specs/editor/10-eventdisplay.md#group-drag) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#group-drag)

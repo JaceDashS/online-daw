@@ -326,6 +326,47 @@ test('a note moved and resized after a tempo change keeps its playback timing on
   assert.equal(event.duration, local.duration);
 });
 
+for (const operation of ['move', 'clone'] as const) {
+  test(`group ${operation} clamped at tick zero preserves spacing through history and JSON reload`, () => {
+    const project = createTestProject();
+    project.midiParts = [120, 960].map((startTick, index) => ({
+      id: `group-${index}`, trackId: 'track-1', startTick, durationTicks: 480,
+      notes: [{ note: 60 + index, velocity: 100, startTick: 0, durationTicks: 240 }],
+    }));
+    setProject(project);
+    const { partDropPositions } = calculatePartDropPosition({
+      partDragStart: { x: 0, y: 20, partStartTick: 960, partTrackId: 'track-1', clickOffsetX: 0 },
+      partDragOffset: { x: -50, y: 0 },
+      draggedPartsInfo: project.midiParts.map(part => ({
+        partId: part.id, originalStartTick: part.startTick, originalTrackId: part.trackId,
+      })),
+      pixelsPerSecond: 100, tracks: project.tracks, trackHeights: new Map([['track-1', 70]]),
+      isTrackMovingMode: false, isQuantizeEnabled: true, bpm: 120, ppqn: 480, timeSignature: [4, 4],
+    });
+    let affectedIds: string[];
+    if (operation === 'move') {
+      updateMultipleMidiParts(partDropPositions.map(part => ({
+        partId: part.partId, updates: { startTick: part.newStartTick, trackId: part.newTrackId },
+      })));
+      affectedIds = project.midiParts.map(part => part.id);
+    } else {
+      affectedIds = cloneMultipleMidiParts(partDropPositions.map(part => ({
+        partId: part.partId, newTrackId: part.newTrackId,
+        newMeasureStart: ticksToMeasurePure(part.newStartTick, 0, [4, 4], 480).measureStart,
+      })));
+    }
+    const affectedStarts = () => affectedIds.map(id => findMidiPartById(id)?.startTick);
+    assert.deepEqual(affectedStarts(), [0, 840]);
+    undoMidiPartLevel();
+    assert.deepEqual(getProject().midiParts.map(part => part.startTick), [120, 960]);
+    redoMidiPartLevel();
+    assert.deepEqual(affectedStarts(), [0, 840]);
+    const saved = JSON.parse(JSON.stringify(getProject()));
+    setProject(saved);
+    assert.deepEqual(getProject(), saved);
+    assert.deepEqual(affectedStarts(), [0, 840]);
+  });
+}
 
 test('projectState: createProjectSnapshot creates a deep clone', () => {
   resetProject();

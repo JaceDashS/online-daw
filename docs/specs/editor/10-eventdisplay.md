@@ -18,3 +18,12 @@
 
 [Design](../../design/editor/10-eventdisplay.md#part-history) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#part-history)
 
+## Group Drag
+
+여러 파트를 이동하거나 복제할 때 선택한 파트 전체가 0틱 이후에 있어야 한다. 스냅을 켜도 파트 사이의 간격이 유지되어야 한다.
+
+- Input — 120틱과 960틱에서 시작하는 두 파트
+- Steps — 뒤쪽 파트를 잡고 왼쪽으로 480틱 이동한다.
+- Result — 두 시작 위치는 0틱과 840틱이다.
+
+[Design](../../design/editor/10-eventdisplay.md#group-drag) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#group-drag)

@@ -170,6 +170,13 @@ export function calculatePartDropPosition({
     baseNewStartTick = Math.max(0, Math.round(baseNewStartTick / ppqn) * ppqn);
   }
 
+  // Clamp the group after snapping so every part keeps the same tick delta.
+  let earliestStartTick = partDragStart.partStartTick;
+  for (const part of draggedPartsInfo) {
+    earliestStartTick = Math.min(earliestStartTick, part.originalStartTick);
+  }
+  baseNewStartTick = Math.max(baseNewStartTick, partDragStart.partStartTick - earliestStartTick);
+
   const baseTickDelta = baseNewStartTick - partDragStart.partStartTick;
   let baseNewTrackId = partDragStart.partTrackId;
 
