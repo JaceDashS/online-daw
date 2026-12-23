@@ -16,7 +16,8 @@ import assert from 'node:assert/strict';
 
 import type { MidiNote, MidiPart, Project, Track } from '../../src/types/project';
 import { createSimpleTiming } from '../../src/utils/midiTickUtils';
-import { subscribeToMidiPartChanges, type MidiPartChangeEvent } from '../../src/store/projectEvents';
+import { subscribeToMidiPartChanges, subscribeToMidiNoteChanges, type MidiPartChangeEvent, type MidiNoteChangeEvent } from '../../src/store/projectEvents';
+import { applyNotePatch } from '../../src/store/history/replayNotes';
 
 import {
   setProject,
@@ -40,6 +41,8 @@ import {
   cloneMidiPart,
   cloneMultipleMidiParts,
   removeMultipleMidiParts,
+  updateMultipleNotesInMidiPart,
+  clampNoteGroupOffset,
 } from '../../src/store/projectStore';
 
 import { cloneHistory, getMidiPartHistory } from '../../src/store/history/noteHistory';
@@ -547,6 +550,51 @@ test('a part update that replaces notes reports the new notes', () => {
     updateMidiPart('p', { notes }, true);
     assert.deepEqual(events, [{ type: 'update', partId: 'p', changes: { notes } }]);
   } finally { stop(); }
+});
+
+test('a group note edit is one history entry and one patch that peers can apply', () => {
+  resetState();
+  const notes = [0, 1, 2, 3].map(i => ({ note: 60 + i, velocity: 100, startTick: i * 240, durationTicks: 240 }));
+  addMidiPart({ id: 'p', trackId: 'track-1', startTick: 0, durationTicks: 1920, notes }, true);
+  const peer = structuredClone(notes);
+  const events: MidiNoteChangeEvent[] = [];
+  const stop = subscribeToMidiNoteChanges(event => events.push(structuredClone(event)));
+  const mirror = () => {
+    const event = events.splice(0);
+    assert.deepEqual(event.map(e => e.type), ['patch']);
+    const patch = event[0] as Extract<MidiNoteChangeEvent, { type: 'patch' }>;
+    const next = applyNotePatch(peer, patch.splices);
+    assert.ok(next);
+    peer.splice(0, peer.length, ...next);
+    assert.deepEqual(peer, findMidiPart('p')!.notes);
+    return patch;
+  };
+  try {
+    // 0, 1, 3번은 옮기고 2번은 값이 같아 기록에서 빠진다.
+    updateMultipleNotesInMidiPart('p', [3, 0, 1, 2].map(noteIndex => ({ noteIndex,
+      changes: { startTick: notes[noteIndex].startTick + (noteIndex === 2 ? 0 : 120) } })));
+    assert.equal(mirror().splices.length, 2);
+    const moved = structuredClone(findMidiPart('p')!.notes);
+    assert.deepEqual(moved.map(n => n.startTick), [120, 360, 480, 840]);
+    undoMidiPart('p');
+    mirror();
+    assert.deepEqual(findMidiPart('p')!.notes, notes);
+    redoMidiPart('p');
+    mirror();
+    assert.deepEqual(findMidiPart('p')!.notes, moved);
+    updateMultipleNotesInMidiPart('p', [{ noteIndex: 0, changes: { startTick: 120 } }]);
+    assert.equal(events.length, 0);
+  } finally { stop(); }
+});
+
+test('a group offset is limited by the first note to reach an edge', () => {
+  const note = (pitch: number, startTick: number) => ({ note: pitch, velocity: 100, startTick, durationTicks: 240 });
+  const group = [note(1, 240), note(126, 1200)];
+  assert.deepEqual(clampNoteGroupOffset(group, -480, -5, 1920), { deltaTick: -240, deltaPitch: -1 });
+  assert.deepEqual(clampNoteGroupOffset(group, 960, 5, 1920), { deltaTick: 480, deltaPitch: 1 });
+  // 이미 끝을 넘은 노트는 그 방향 이동만 막는다.
+  assert.deepEqual(clampNoteGroupOffset(group, 240, 0, 1200), { deltaTick: 0, deltaPitch: 0 });
+  assert.deepEqual(clampNoteGroupOffset(group, -240, 0, 1200), { deltaTick: -240, deltaPitch: 0 });
 });
 
 console.log('\n' + '='.repeat(60));

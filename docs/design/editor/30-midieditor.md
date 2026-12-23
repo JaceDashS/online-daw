@@ -12,3 +12,16 @@ flowchart LR
 - Result: C4 미리듣기가 끝난다.
 
 [Specification](../../specs/editor/30-midieditor.md) · [Test cases](../../testing/test-cases/editor/30-midieditor.md) · [Architecture](../../architecture/20-data-flow.md)
+
+## Group Note Edit
+
+[noteActions.ts](../../../src/store/actions/noteActions.ts)의 `clampNoteGroupOffset`이 공통 이동량을 제한하고 `updateMultipleNotesInMidiPart`가 실행 취소 기록 `updateMultipleNotes` 하나와 `patch` 이벤트 하나를 남긴다. [useMidiEditorMouseUp.ts](../../../src/hooks/useMidiEditorMouseUp.ts)는 화면에 그리기 전에 드래그 오프셋을 같은 값으로 제한하므로 미리보기와 결과가 같다. 키보드 이동과 퀀타이즈는 [useMidiEditorKeyboardShortcuts.ts](../../../src/hooks/useMidiEditorKeyboardShortcuts.ts)에서 같은 액션을 사용한다. 퀀타이즈로 시작 위치가 파트 끝 이후가 되는 노트는 파트 안에 남긴다.
+
+[replayNotes.ts](../../../src/store/history/replayNotes.ts)는 이웃한 인덱스를 구간 하나로 묶고 길이가 같은 구간은 제자리에 쓴다. 협업 메시지는 기존 `patch` 변경을 그대로 사용한다.
+
+```mermaid
+flowchart LR
+    A[Offset] --> B[Clamp for group] --> C[One history entry] --> D[One patch event]
+```
+
+[Specification](../../specs/editor/30-midieditor.md#group-note-edit) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#group-note-edit) · [Architecture](../../architecture/20-data-flow.md)

@@ -1,6 +1,6 @@
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
-import { useCallback, useEffect } from 'react';
-import { getProject, getMidiPartNotes, addNoteToMidiPart, addMultipleNotesToMidiPart, updateNoteInMidiPart, getMidiPartHistory, mergeNotes } from '../store/projectStore';
+import { useCallback, useEffect, useLayoutEffect } from 'react';
+import { getProject, getMidiPartNotes, addNoteToMidiPart, addMultipleNotesToMidiPart, updateMultipleNotesInMidiPart, clampNoteGroupOffset, mergeNotes } from '../store/projectStore';
 import { useUIState } from '../store/uiStore';
 import type { MidiNote } from '../types/project';
 import type { AudioEngine } from '../core/audio/AudioEngine';
@@ -130,6 +130,25 @@ export const useMidiEditorMouseUp = ({
   clampPianoPitch,
   ui,
 }: UseMidiEditorMouseUpProps): UseMidiEditorMouseUpReturn => {
+
+  /** 드래그 오프셋을 그룹 전체가 파트와 음역 안에 남는 값으로 바꾼다. */
+  const clampDrag = useCallback((offset: { time: number; pitch: number }) => {
+    const part = getProject().midiParts.find(p => p.id === partId);
+    const anchor = dragStartNotes[0].note.startTick;
+    const requested = mapper.tickDelta(anchor, offset.time);
+    const { deltaTick, deltaPitch } = clampNoteGroupOffset(
+      dragStartNotes.map(item => item.note), requested, offset.pitch, part?.durationTicks ?? 0);
+    const time = deltaTick === requested ? offset.time
+      : mapper.tickToLocal(anchor + deltaTick) - mapper.tickToLocal(anchor);
+    return { deltaTick, deltaPitch, time };
+  }, [mapper, partId, dragStartNotes]);
+
+  // 미리보기와 결과가 같도록 화면에 그리기 전에 드래그 오프셋을 제한한다.
+  useLayoutEffect(() => {
+    if (!isDragging || !dragStartNotes.length || !dragOffset) return;
+    const { time, deltaPitch } = clampDrag(dragOffset);
+    if (time !== dragOffset.time || deltaPitch !== dragOffset.pitch) setDragOffset({ time, pitch: deltaPitch });
+  }, [isDragging, dragStartNotes, dragOffset, clampDrag, setDragOffset]);
   
   const handlePianoRollMouseUp = useCallback(() => {
     // 리사이즈 중일 때는 전역 이벤트 리스너가 처리하므로 여기서는 early return
@@ -161,7 +180,7 @@ export const useMidiEditorMouseUp = ({
       const part = project.midiParts.find(p => p.id === partId);
       if (!part) return;
       
-      const timeOffsetTicks = mapper.tickDelta(dragStartNotes[0].note.startTick, dragOffset.time);
+      const { deltaTick, deltaPitch } = clampDrag(dragOffset);
 
       // Ctrl 키가 눌려있으면 복제 모드
       if (isCtrlPressedDuringDrag) {
@@ -174,14 +193,14 @@ export const useMidiEditorMouseUp = ({
           const originalDurationTicks = originalNote.durationTicks ?? 0;
           
           // 시간 오프셋을 Tick으로 변환
-          const newStartTick = Math.max(0, originalStartTick + timeOffsetTicks);
+          const newStartTick = originalStartTick + deltaTick;
           
           // 파트의 Tick 길이
           const partDurationTicks = part.durationTicks;
           
           // 노트가 클립 범위를 벗어나지 않도록 제한
           if (newStartTick + originalDurationTicks <= partDurationTicks) {
-            const newPitch = clampPianoPitch(originalNote.note + dragOffset.pitch);
+            const newPitch = clampPianoPitch(originalNote.note + deltaPitch);
             
             const clonedNote: MidiNote = {
               note: newPitch,
@@ -240,82 +259,12 @@ export const useMidiEditorMouseUp = ({
         return;
       }
       
-      // 일반 드래그 모드: 노트 위치 업데이트
-      const updates: Array<{ index: number; oldNote: MidiNote; newNote: Partial<MidiNote> }> = [];
-      
-      dragStartNotes.forEach(({ index: freshIndex, note: originalNote }) => {
-        const originalStartTick = originalNote.startTick;
-        const originalDurationTicks = originalNote.durationTicks;
-        if (freshNotes[freshIndex] === originalNote) {
-          // Tick 기반 드래그 완료 처리 (SMF 표준 정합, 미디파트 드래그와 동일한 델타 방식)
-          // 시간 오프셋을 Tick으로 변환 (음수도 허용)
-          const newStartTick = Math.max(0, originalStartTick + timeOffsetTicks);
-          
-          // 파트의 Tick 길이 (직접 사용, SMF 표준 정합)
-          const partDurationTicks = part.durationTicks;
-          
-          // 노트가 클립 범위를 벗어나지 않도록 제한 (이미 0 이상으로 클램핑되었으므로 >= 0 체크 불필요)
-          if (newStartTick + originalDurationTicks <= partDurationTicks) {
-            const newPitch = Math.max(0, Math.min(127, originalNote.note + dragOffset.pitch));
-            const oldNote = freshNotes[freshIndex];
-            updates.push({
-              index: freshIndex,
-              oldNote: { ...oldNote },
-              newNote: {
-                startTick: newStartTick,
-                note: newPitch,
-              }
-            });
-          }
-        }
-      });
-      
-      // 모든 노트를 skipHistory=true로 업데이트 (히스토리 기록 없이)
-      updates.forEach(({ index, newNote }) => {
-        updateNoteInMidiPart(partId, index, newNote, true);
-      });
-      
-      // 그 다음 모든 변경사항을 히스토리에 기록
-      if (part && updates.length > 0) {
-        const history = getMidiPartHistory(partId);
-        const MAX_HISTORY = 100;
-        
-        // 여러 노트 업데이트를 하나의 액션으로 묶기
-        const historyUpdates = updates.map(({ index, oldNote, newNote }) => {
-          return {
-            noteIndex: index,
-            oldNote: { ...oldNote },
-            newNote: { ...newNote },
-          };
-        });
-        
-        if (historyUpdates.length > 0) {
-          // 여러 노트를 하나의 액션으로 기록
-          if (historyUpdates.length === 1) {
-            // 단일 노트인 경우 기존 방식 사용
-            const update = historyUpdates[0];
-            history.undoStack.push({ 
-              type: 'updateNote', 
-              noteIndex: update.noteIndex, 
-              oldNote: update.oldNote, 
-              newNote: update.newNote, 
-              partId
-            });
-          } else {
-            // 여러 노트인 경우 하나의 액션으로 묶기
-            history.undoStack.push({
-              type: 'updateMultipleNotes',
-              updates: historyUpdates,
-              partId
-            });
-          }
-          
-          history.redoStack.length = 0;
-          if (history.undoStack.length > MAX_HISTORY) {
-            history.undoStack.shift();
-          }
-        }
-      }
+      // 일반 드래그 모드: 그룹 전체를 같은 이동량으로 옮기고 편집 하나로 기록한다.
+      // 드래그 중 다른 곳에서 바뀐 노트는 건드리지 않는다.
+      const updates = dragStartNotes
+        .filter(({ index, note }) => freshNotes[index] === note)
+        .map(({ index, note }) => ({ index, newNote: { startTick: note.startTick + deltaTick, note: note.note + deltaPitch } }));
+      updateMultipleNotesInMidiPart(partId, updates.map(({ index, newNote }) => ({ noteIndex: index, changes: newNote })));
       
       setPartNotes(getMidiPartNotes(partId));
       
@@ -575,7 +524,7 @@ export const useMidiEditorMouseUp = ({
         }, 100); // 100ms 지연으로 마키 선택 완료 직후 오버레이 클릭 시에도 보호
       }
     }
-  }, [mapper, isResizingNote, ui, selectedNotes, isDragging, handleDragMouseUp, dragStartNotes, dragOffset, partId, isCtrlPressedDuringDrag, clampPianoPitch, setPartNotes, audioEngineRef, lastPreviewedPitchesRef, cancelDrag, setDragOffset, setClickedNoteIndex, dragStartPitchRef, setHoveredNote, isDrawing, drawingNote, setIsDrawing, setDrawingNote, isSelecting, selectionRect, pianoRollRef, velocityGraphAreaRef, velocityTabSelection, sustainRanges, setSelectedSustainRange, calculateLanePositions, partNotes, pixelsPerSecond, initialPixelsPerSecond, setSelectedNotes, setIsSelecting, setSelectionRect, isCtrlPressedDuringMarqueeRef, marqueeSelectionSourceRef]);
+  }, [clampDrag, mapper, isResizingNote, ui, selectedNotes, isDragging, handleDragMouseUp, dragStartNotes, dragOffset, partId, isCtrlPressedDuringDrag, clampPianoPitch, setPartNotes, audioEngineRef, lastPreviewedPitchesRef, cancelDrag, setDragOffset, setClickedNoteIndex, dragStartPitchRef, setHoveredNote, isDrawing, drawingNote, setIsDrawing, setDrawingNote, isSelecting, selectionRect, pianoRollRef, velocityGraphAreaRef, velocityTabSelection, sustainRanges, setSelectedSustainRange, calculateLanePositions, partNotes, pixelsPerSecond, initialPixelsPerSecond, setSelectedNotes, setIsSelecting, setSelectionRect, isCtrlPressedDuringMarqueeRef, marqueeSelectionSourceRef]);
 
   useEffect(() => {
     if (!isSelecting || !selectionRect) return;

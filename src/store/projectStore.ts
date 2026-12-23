@@ -232,7 +232,9 @@ export {
   removeMultipleNotesFromMidiPart,
   splitNote,
   mergeNotes,
-  resizeNote
+  resizeNote,
+  clampNoteGroupOffset,
+  updateMultipleNotesInMidiPart
 } from './actions/noteActions';
 
 /**

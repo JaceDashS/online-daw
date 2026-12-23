@@ -230,3 +230,13 @@
 - 편집 결과가 CC64 이벤트에 저장된다
 - 다시 연 화면에서 변경한 위치와 길이로 표시된다
 - 다른 서스테인 범위는 그대로 유지된다
+
+## Group Note Edit
+
+- Input — 길이 960틱인 파트의 0틱과 480틱에 있는 길이 360틱 노트 두 개
+- Steps — 함께 선택해 화살표로 옮기거나 마우스로 끝을 넘어 드래그한 뒤 실행 취소한다.
+- Result — 시작 위치는 120틱과 600틱이며 미리보기도 같다. 실행 취소 한 번으로 원래 위치가 된다. 상대에게는 `patch` 이벤트 하나가 전달된다.
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — arrow keys move a note group without changing its shape and undo as one edit · mouse drag stops the whole group at the clip end and previews the result
+- Test — [History tests](../../../../scripts/history-tests/index.ts) — a group note edit is one history entry and one patch that peers can apply · a group offset is limited by the first note to reach an edge
+
+[Specification](../../../specs/editor/30-midieditor.md#group-note-edit) · [Design](../../../design/editor/30-midieditor.md#group-note-edit)

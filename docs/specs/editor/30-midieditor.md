@@ -7,3 +7,13 @@
 - Result: C4 미리듣기가 끝난다.
 
 [Design](../../design/editor/30-midieditor.md) · [Test cases](../../testing/test-cases/editor/30-midieditor.md)
+
+## Group Note Edit
+
+여러 노트를 키보드나 마우스로 옮기면 그룹의 모양이 유지되어야 한다. 가장 먼저 파트 시작, 파트 끝, 음역 끝에 닿는 노트에서 그룹 전체가 멈춘다. 드래그 미리보기는 결과와 같다. 이동과 퀀타이즈는 실행 취소 한 번으로 되돌린다.
+
+- Input: 길이 960틱인 파트의 0틱과 480틱에서 시작하는 길이 360틱 노트 두 개
+- Steps: 두 노트를 선택하고 오른쪽 화살표를 한 번 누른 뒤 실행 취소한다.
+- Result: 시작 위치는 120틱과 600틱이 되고, 실행 취소하면 0틱과 480틱으로 돌아간다.
+
+[Design](../../design/editor/30-midieditor.md#group-note-edit) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#group-note-edit)

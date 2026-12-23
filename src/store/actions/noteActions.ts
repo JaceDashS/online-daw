@@ -9,7 +9,8 @@ import type { MidiNote, MidiPart } from '../../types/project';
 import { NOTE_MERGE_CONSTANTS } from '../../constants/ui';
 import { getProject, findMidiPartById } from '../projectState';
 import { notifyProjectChange, notifyMidiNoteChange } from '../projectEvents';
-import { replayNotes } from '../history/replayNotes';
+import { replayNotes, sameNote } from '../history/replayNotes';
+import { MIDI_CONSTANTS } from '../../constants/midi';
 import { addHistoryEntry, type MidiPartHistoryAction } from '../history/noteHistory';
 import {
   getTimeSignature,
@@ -143,6 +144,53 @@ export const updateNoteInMidiPart = (partId: string, noteIndex: number, updates:
   notifyProjectChange({ type: 'midiPart' as const, partId });
   // 미디 노트 변경 이벤트 발행 (동기화용)
   notifyMidiNoteChange({ type: 'update', partId, noteIndex, changes: updates });
+};
+
+/**
+ * 여러 노트를 함께 옮길 때의 공통 이동량을 구합니다.
+ * 노트마다 따로 제한하지 않고 이동량을 제한해야 그룹의 모양이 유지됩니다.
+ * 이미 경계를 벗어난 노트가 있으면 그 방향으로만 이동을 막습니다.
+ */
+export function clampNoteGroupOffset(
+  notes: MidiNote[], deltaTick: number, deltaPitch: number, partDurationTicks: number
+): { deltaTick: number; deltaPitch: number } {
+  let minStart = Infinity, maxEnd = -Infinity, low = Infinity, high = -Infinity;
+  for (const note of notes) {
+    minStart = Math.min(minStart, note.startTick);
+    maxEnd = Math.max(maxEnd, note.startTick + note.durationTicks);
+    low = Math.min(low, note.note);
+    high = Math.max(high, note.note);
+  }
+  if (!notes.length) return { deltaTick: 0, deltaPitch: 0 };
+  const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+  return {
+    deltaTick: clamp(deltaTick, Math.min(0, -minStart), Math.max(0, partDurationTicks - maxEnd)),
+    deltaPitch: clamp(deltaPitch, Math.min(0, MIDI_CONSTANTS.NOTE_MIN - low), Math.max(0, MIDI_CONSTANTS.NOTE_MAX - high)),
+  };
+}
+
+/**
+ * 여러 노트를 한 번에 변경합니다. 실행 취소 기록 하나와 patch 이벤트 하나를 남깁니다.
+ * 값이 달라지지 않는 항목은 무시합니다.
+ */
+export const updateMultipleNotesInMidiPart = (
+  partId: string, updates: Array<{ noteIndex: number; changes: Partial<MidiNote> }>
+): void => {
+  const part = findMidiPart(partId);
+  if (!part || !part.notes) return;
+  const entries = updates
+    .filter(({ noteIndex, changes }) => part.notes[noteIndex]
+      && !sameNote(part.notes[noteIndex], { ...part.notes[noteIndex], ...changes }))
+    .sort((a, b) => a.noteIndex - b.noteIndex)
+    .map(({ noteIndex, changes }) => ({ noteIndex, oldNote: { ...part.notes[noteIndex] }, newNote: changes }));
+  if (!entries.length) return;
+  const action: MidiPartHistoryAction = { type: 'updateMultipleNotes', updates: entries, partId };
+  const next = replayNotes(part.notes, action, false);
+  if (!next) return;
+  addHistoryEntry(partId, action);
+  part.notes = next.notes;
+  notifyMidiNoteChange({ type: 'patch', partId, splices: next.splices });
+  notifyProjectChange({ type: 'midiPart', partId });
 };
 
 /**

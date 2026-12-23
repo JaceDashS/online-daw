@@ -1,6 +1,6 @@
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useEffect } from 'react';
-import { getProject, getMidiPartNotes, removeMultipleNotesFromMidiPart, updateNoteInMidiPart, undoMidiPart, redoMidiPart, mergeNotes, addMultipleNotesToMidiPart } from '../store/projectStore';
+import { getProject, getMidiPartNotes, removeMultipleNotesFromMidiPart, updateMultipleNotesInMidiPart, clampNoteGroupOffset, undoMidiPart, redoMidiPart, mergeNotes, addMultipleNotesToMidiPart } from '../store/projectStore';
 import { isSplitByKey3Mode, useUIState } from '../store/uiStore';
 import { getPpqn } from '../utils/midiTickUtils';
 import type { AudioEngine } from '../core/audio/AudioEngine';
@@ -378,49 +378,28 @@ export const useMidiEditorKeyboardShortcuts = ({
             ? -1  // 아래로 내리면 피치 감소 (낮은 음)
             : 0;
 
-        Array.from(selectedNotes)
-          .filter(index => index < currentNotes.length)
-          .forEach(index => {
-            const note = currentNotes[index];
-            const originalStartTick = note.startTick ?? 0;
-            const durationTicks = note.durationTicks ?? 0;
-            let nextStartTick = originalStartTick + deltaTick;
-            nextStartTick = Math.max(0, nextStartTick);
-            if (part.durationTicks !== undefined) {
-              const maxStartTick = Math.max(0, part.durationTicks - durationTicks);
-              nextStartTick = Math.min(nextStartTick, maxStartTick);
-            }
+        const indices = Array.from(selectedNotes).filter(index => index < currentNotes.length);
+        const offset = clampNoteGroupOffset(
+          indices.map(index => currentNotes[index]), deltaTick, deltaPitch, part.durationTicks);
+        const updates = indices.map(index => {
+          const note = currentNotes[index];
+          return { noteIndex: index, changes: { startTick: note.startTick + offset.deltaTick, note: note.note + offset.deltaPitch } };
+        });
 
-            const nextPitch = clampPianoPitch(note.note + deltaPitch);
-            if (nextStartTick === originalStartTick && nextPitch === note.note) return;
+        // 피치가 변경된 경우 소리 피드백 (드래그 로직과 동일하게 이전 소리 중지)
+        if (offset.deltaPitch !== 0 && audioEngineRef.current) {
+          const instrument = project.tracks.find(t => t.id === part.trackId)?.instrument || 'piano';
+          for (const { noteIndex, changes } of updates) {
+            const lastPitch = lastPreviewedPitchesRef.current.get(noteIndex);
+            if (changes.note === lastPitch) continue;
+            // 이전 피치의 소리 중지
+            if (lastPitch !== undefined) audioEngineRef.current.stopPreview(lastPitch);
+            void audioEngineRef.current.previewNote(changes.note, currentNotes[noteIndex].velocity ?? 100, instrument);
+            lastPreviewedPitchesRef.current.set(noteIndex, changes.note);
+          }
+        }
 
-            // 피치가 변경된 경우 소리 피드백 (드래그 로직과 동일하게 이전 소리 중지)
-            if (deltaPitch !== 0 && audioEngineRef.current) {
-              const lastPitch = lastPreviewedPitchesRef.current.get(index);
-              
-              if (nextPitch !== lastPitch) {
-                // Get track instrument for preview
-                const part = project.midiParts.find(p => p.id === partId);
-                const track = part ? project.tracks.find(t => t.id === part.trackId) : null;
-                const instrument = track?.instrument || 'piano';
-                
-                // 이전 피치의 소리 중지
-                if (lastPitch !== undefined) {
-                  audioEngineRef.current.stopPreview(lastPitch);
-                }
-                // 새로운 피치의 소리 재생
-                void audioEngineRef.current.previewNote(nextPitch, note.velocity ?? 100, instrument);
-                // 마지막 재생 피치 업데이트
-                lastPreviewedPitchesRef.current.set(index, nextPitch);
-              }
-            }
-
-            updateNoteInMidiPart(partId, index, {
-              startTick: nextStartTick,
-              note: nextPitch,
-            });
-          });
-
+        updateMultipleNotesInMidiPart(partId, updates);
         setPartNotes(getMidiPartNotes(partId));
         return;
       }
@@ -473,15 +452,12 @@ export const useMidiEditorKeyboardShortcuts = ({
             .filter(index => index < currentNotes.length)
             .map(index => ({ index, note: currentNotes[index] }));
           
-          notesToQuantize.forEach(({ index, note }) => {
-            const originalStartTick = note.startTick ?? 0;
-            
-            const newStartTick = Math.max(0, mapper.snapTick(originalStartTick));
-            if (newStartTick === originalStartTick) {
-              return;
-            }
-            updateNoteInMidiPart(partId, index, { startTick: newStartTick }, false);
-          });
+          updateMultipleNotesInMidiPart(partId, notesToQuantize.map(({ index, note }) => {
+            let startTick = Math.max(0, mapper.snapTick(note.startTick));
+            // 파트 끝으로 올림되면 노트가 통째로 사라지므로 파트 안에 남긴다.
+            if (startTick >= part.durationTicks) startTick = Math.max(0, part.durationTicks - note.durationTicks);
+            return { noteIndex: index, changes: { startTick } };
+          }));
           setPartNotes(getMidiPartNotes(partId));
           setSelectedSustainRange(new Set()); // Clear sustain selection
         }

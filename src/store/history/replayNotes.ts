@@ -6,6 +6,16 @@ export function sameNote(a: MidiNote | undefined, b: MidiNote): boolean {
     a.velocity === b.velocity && a.channel === b.channel && a.releaseVelocity === b.releaseVelocity;
 }
 
+/**
+ * 복사본 `notes`의 구간을 바꿉니다. 길이가 같으면 제자리에 써서,
+ * 큰 파트의 노트 여러 개를 바꿀 때 구간마다 배열 전체를 복사하지 않습니다.
+ */
+function spliceNotes(notes: MidiNote[], index: number, length: number, inserted: MidiNote[]): MidiNote[] {
+  if (inserted.length !== length) return notes.slice(0, index).concat(inserted, notes.slice(index + length));
+  for (let i = 0; i < length; i++) notes[index + i] = inserted[i];
+  return notes;
+}
+
 export interface NoteSplice {
   index: number;
   length: number;
@@ -29,7 +39,7 @@ export function applyNotePatch(notes: MidiNote[], splices: NoteSplice[]): MidiNo
       !sameBoundary(result[index - 1], left) || !sameBoundary(result[index + removed.length], right) ||
       !removed.every((note, i) => note && sameNote(result[index + i], note)) ||
       !inserted.every(note => note && [note.note, note.velocity, note.startTick, note.durationTicks].every(Number.isFinite))) return null;
-    result = result.slice(0, index).concat(inserted, result.slice(index + removed.length));
+    result = spliceNotes(result, index, removed.length, inserted);
   }
   return result;
 }
@@ -43,7 +53,7 @@ export function replayNotes(notes: MidiNote[], action: MidiPartHistoryAction, un
         !before.every((note, i) => sameNote(result[index + i], note))) return false;
     splices.push(structuredClone({ index, length: result.length, left: result[index - 1],
       right: result[index + before.length], removed: before, inserted: after }));
-    result = result.slice(0, index).concat(after.map(note => ({ ...note })), result.slice(index + before.length));
+    result = spliceNotes(result, index, before.length, after.map(note => ({ ...note })));
     return true;
   }
   switch (action.type) {
@@ -74,9 +84,17 @@ export function replayNotes(notes: MidiNote[], action: MidiPartHistoryAction, un
     case 'updateMultipleNotes': {
       const entries = action.type === 'updateNote' ? [action] : [...action.updates];
       if (undo) entries.reverse();
-      for (const { noteIndex, oldNote, newNote } of entries) {
-        const edited = { ...oldNote, ...newNote };
-        if (!replace(noteIndex, [undo ? edited : oldNote], [undo ? oldNote : edited])) return null;
+      // 이웃한 인덱스는 구간 하나로 묶어 협업 메시지의 크기를 줄인다.
+      const step = undo ? -1 : 1;
+      for (let i = 0; i < entries.length;) {
+        let end = i + 1;
+        while (end < entries.length && entries[end].noteIndex === entries[end - 1].noteIndex + step) end++;
+        const run = entries.slice(i, end);
+        if (undo) run.reverse();
+        const old = run.map(entry => entry.oldNote);
+        const edited = run.map(entry => ({ ...entry.oldNote, ...entry.newNote }));
+        if (!replace(run[0].noteIndex, undo ? edited : old, undo ? old : edited)) return null;
+        i = end;
       }
       break;
     }

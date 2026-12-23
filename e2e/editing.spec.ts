@@ -54,3 +54,26 @@ test('undo and redo in the editor accept uppercase key values', async ({ page })
   await page.keyboard.press('Control+Shift+Z');
   await expect(page.locator('[data-note-pitch]')).toHaveCount(0);
 });
+
+test('arrow keys move a note group without changing its shape and undo as one edit', async ({ page }) => {
+  await openClipWithBothNotes(page);
+  await page.keyboard.press('ArrowRight');
+  await expectStarts(page, 120, 600);
+  await page.keyboard.press('Control+z');
+  await expectStarts(page, 0, 480);
+});
+
+test('mouse drag stops the whole group at the clip end and previews the result', async ({ page }) => {
+  await openClipWithBothNotes(page);
+  const first = (await note(page, 60).boundingBox())!;
+  const second = (await note(page, 64).boundingBox())!;
+  const beat = second.x - first.x;
+  await page.mouse.move(second.x + second.width / 2, second.y + second.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(second.x + second.width / 2 + beat * 0.6, second.y + second.height / 2, { steps: 8 });
+  // 조각 길이 960틱에서 뒤 노트의 끝은 840틱이므로 그룹은 120틱(한 박의 1/4)만 움직인다.
+  await expect.poll(async () => Math.round(((await note(page, 60).boundingBox())!.x - first.x) / beat * 480)).toBe(120);
+  await expect.poll(async () => Math.round(((await note(page, 64).boundingBox())!.x - second.x) / beat * 480)).toBe(120);
+  await page.mouse.up();
+  await expectStarts(page, 120, 600);
+});
