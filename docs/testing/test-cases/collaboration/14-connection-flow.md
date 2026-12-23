@@ -29,3 +29,12 @@
 - Steps — 같은 방에서 피어 연결을 재설정하고 이전 채널과 새 채널에 각각 메시지를 전달한 뒤 퇴장한다.
 - Result — 재연결 중인 게스트의 대기열은 유지된다. 새 채널의 메시지만 한 번 처리하며 퇴장 시 대기열을 비운다.
 - Test — [Sync tests](../../../../scripts/sync-tests/index.ts) · [Design](../../../design/collaboration/14-connection-flow.md#guest-rejoin)
+
+## Guest Connection Replacement
+
+- Input — 연결된 게스트와 같은 ID의 새 offer
+- Steps — 새 offer를 처리한 뒤 이전 연결에서 `failed`를 발생시킨다.
+- Result — 이전 연결만 닫히고 새 연결과 게스트 항목은 남는다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a replaced guest connection cannot remove the reconnected one
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#guest-connection-replacement) · [Design](../../../design/collaboration/14-connection-flow.md#guest-connection-replacement)

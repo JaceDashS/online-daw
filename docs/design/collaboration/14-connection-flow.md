@@ -35,3 +35,9 @@ flowchart LR
 ```
 
 [Specification](../../specs/collaboration/14-connection-flow.md#guest-rejoin) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#guest-rejoin)
+
+## Guest Connection Replacement
+
+`WebRTCManager.addGuest`는 같은 게스트의 기존 항목을 `removeGuest`로 먼저 정리한다. `removeGuest`는 이벤트 함수를 해제한 뒤 채널과 연결을 닫는다. 상태 함수와 채널 수신 함수, `await` 뒤의 처리는 현재 항목(`PeerInfo`)이 같은지 확인한다.
+
+[Specification](../../specs/collaboration/14-connection-flow.md#guest-connection-replacement) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#guest-connection-replacement)

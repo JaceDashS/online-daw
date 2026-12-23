@@ -133,3 +133,9 @@ sequenceDiagram
 - Result — 게스트에게 호스트의 곡이 표시되고 트랙 이름 변경도 반영된다.
 
 [Design](../../design/collaboration/14-connection-flow.md#guest-rejoin) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#guest-rejoin)
+
+## Guest Connection Replacement
+
+같은 게스트가 새 offer를 보내면 호스트는 이전 피어 연결을 닫고 새 연결로 바꾼다. 이전 연결에서 늦게 발생한 실패·종료는 새 연결에 영향을 주지 않는다.
+
+[Design](../../design/collaboration/14-connection-flow.md#guest-connection-replacement) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#guest-connection-replacement)

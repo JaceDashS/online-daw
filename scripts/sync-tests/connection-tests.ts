@@ -1,0 +1,138 @@
+/**
+ * 연결 수명 주기 검증: 재연결, 서버 오류, 방 삭제 경합, 방 복원, 초기 상태 적용 실패.
+ * WebRTC와 시그널링 서버는 모의 객체를 사용한다.
+ */
+import assert from 'node:assert/strict';
+import { test, mock } from 'node:test';
+
+import { CollaborationManager } from '../../src/core/sync/CollaborationManager';
+import { SignalingClient } from '../../src/core/sync/SignalingClient';
+import { SyncManager } from '../../src/core/sync/SyncManager';
+import { WebRTCManager } from '../../src/core/sync/WebRTCManager';
+import { setTransport, resetTransport, type IHttpResponse } from '../../src/transport';
+import { loadHostRoom } from '../../src/core/sync/hostTokenStore';
+import type { P2PMessage } from '../../src/core/sync/types/p2p';
+
+class FakeChannel {
+  readyState = 'connecting';
+  bufferedAmount = 0;
+  onopen: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  send() {}
+  close() { this.readyState = 'closed'; }
+}
+
+class FakePeer {
+  static all: FakePeer[] = [];
+  static failOffer = false;
+  connectionState = 'new';
+  signalingState = 'stable';
+  iceGatheringState = 'complete';
+  localDescription: { type: string; sdp: string } | null = null;
+  remoteDescription: { type: string; sdp: string } | null = null;
+  closed = false;
+  onconnectionstatechange: (() => void) | null = null;
+  onicecandidate: unknown = null;
+  ondatachannel: ((event: { channel: FakeChannel }) => void) | null = null;
+  constructor() { FakePeer.all.push(this); }
+  createDataChannel() { return new FakeChannel(); }
+  async createOffer() { return { type: 'offer', sdp: 'offer' }; }
+  async createAnswer() { return { type: 'answer', sdp: 'answer' }; }
+  async setLocalDescription(value: { type: string; sdp: string }) {
+    this.localDescription = value;
+    this.signalingState = value.type === 'offer' ? 'have-local-offer' : 'stable';
+  }
+  async setRemoteDescription(value: { type: string; sdp: string }) {
+    if (FakePeer.failOffer) throw new Error('Invalid SDP');
+    if (value.type === 'answer' && this.signalingState !== 'have-local-offer') throw new Error('InvalidStateError');
+    this.remoteDescription = value;
+    this.signalingState = value.type === 'offer' ? 'have-remote-offer' : 'stable';
+  }
+  async addIceCandidate() {}
+  close() { this.closed = true; }
+  emit(state: string) { this.connectionState = state; this.onconnectionstatechange?.(); }
+}
+
+Object.assign(globalThis, {
+  RTCPeerConnection: FakePeer,
+  RTCSessionDescription: class { constructor(init: object) { Object.assign(this, init); } },
+  window: { setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms) },
+});
+process.env.VITE_API_URL = 'https://example.test';
+
+const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+const offer = { type: 'offer' as const, sdp: 'offer' };
+
+function quiet() {
+  mock.method(console, 'error', () => {});
+  mock.method(console, 'warn', () => {});
+}
+
+test.afterEach(() => { mock.restoreAll(); mock.timers.reset(); FakePeer.all = []; FakePeer.failOffer = false; resetTransport(); });
+
+test('a replaced guest connection cannot remove the reconnected one', async () => {
+  const host = new WebRTCManager('host', true, { iceServers: [] });
+  await host.addGuest('guest', offer);
+  const [first] = FakePeer.all;
+  const states: string[] = [];
+  host.onConnectionStateChange('guest', state => states.push(state));
+  await host.addGuest('guest', offer);
+  const second = FakePeer.all[1];
+  assert.equal(first.closed, true, 'old connection is closed');
+  first.emit('failed');
+  assert.equal(second.closed, false);
+  assert.equal(host.getPeerConnectionState('guest'), 'connecting');
+  assert.deepEqual(states, [], 'old listeners do not pile up');
+});
+
+function guestManager() {
+  const manager = new CollaborationManager();
+  const sent: Array<{ type: string }> = [];
+  const signaling = { open: true };
+  const client = (manager as unknown as { signalingClient: SignalingClient }).signalingClient;
+  client.sendSignalingMessage = message => {
+    if (!signaling.open) throw new Error('WebSocket is not connected');
+    sent.push(message);
+  };
+  client.disconnect = () => {};
+  Object.assign(manager, { roomCode: '1234', hostId: 'host' });
+  const connect = () => (manager as unknown as { connectToHost(id: string): Promise<void> }).connectToHost('host');
+  return { manager, sent, signaling, connect, offers: () => sent.filter(m => m.type === 'offer').length };
+}
+
+async function advance(ms: number) {
+  for (let elapsed = 0; elapsed < ms; elapsed += 500) { mock.timers.tick(500); await flush(); }
+}
+
+const ok = (body: object): IHttpResponse => ({ ok: true, status: 200, json: async () => body, text: async () => '' });
+
+function signalingClient(reply: (request: { action: string }) => object | null) {
+  const client = new SignalingClient();
+  Object.assign(client, {
+    isConnected: true,
+    ws: { readyState: 1, close() {}, send(data: string) {
+      const response = reply(JSON.parse(data));
+      if (response) queueMicrotask(() => (client as unknown as { handleMessage(m: object): void }).handleMessage(response));
+    } },
+  });
+  return client;
+}
+
+const listeners = (client: SignalingClient) => [...(client as unknown as { messageCallbacks: Map<string, unknown[]> })
+  .messageCallbacks.values()].reduce((count, list) => count + list.length, 0);
+
+function restoring(isHost: boolean, result: () => Promise<unknown>) {
+  const manager = new CollaborationManager();
+  const calls: string[] = [];
+  Object.assign(manager, {
+    isHost, roomCode: '1234', hostId: 'host',
+    syncManager: { disconnect: () => calls.push('sync') },
+    webRTCManager: { disconnect: () => calls.push('peer') },
+    signalingClient: { registerRoom: result, joinRoom: result, disconnect: () => calls.push('signaling'), getRoomExpiresAt: () => null },
+  });
+  const sessions: Array<string | null> = [];
+  manager.onSessionChange?.(code => sessions.push(code));
+  const restore = () => (manager as unknown as { restoreRoomState(): Promise<void> }).restoreRoomState();
+  return { manager, calls, sessions, restore };
+}

@@ -70,6 +70,9 @@ export class WebRTCManager {
     }
 
 
+    // 同じゲストの再接続: 이전 연결의 늦은 이벤트가 새 연결을 지우지 않도록 먼저 정리합니다.
+    this.removeGuest(guestId);
+
     // PeerConnection 생성
     const peerConnection = new RTCPeerConnection(this.iceServers);
 
@@ -84,6 +87,7 @@ export class WebRTCManager {
 
     // 게스트가 생성한 DataChannel을 수신합니다.
     peerConnection.ondatachannel = (event) => {
+      if (this.guestConnections.get(guestId) !== peerInfo) return;
       const dataChannel = event.channel;
       peerInfo.dataChannel = dataChannel;
       this.setupDataChannel(dataChannel, guestId);
@@ -103,6 +107,7 @@ export class WebRTCManager {
 
     // 연결 상태 변화를 감지합니다.
     peerConnection.onconnectionstatechange = () => {
+      if (this.guestConnections.get(guestId) !== peerInfo) return;
       const state = this.mapConnectionState(peerConnection.connectionState);
       peerInfo.state = state;
       
@@ -123,7 +128,9 @@ export class WebRTCManager {
     const answer = await peerConnection.createAnswer();
     await peerConnection.setLocalDescription(answer);
     await this.waitForIceGatheringComplete(peerConnection);
-
+    if (this.guestConnections.get(guestId) !== peerInfo) {
+      throw new Error('Guest connection was replaced');
+    }
 
     return peerConnection.localDescription
       ? { type: peerConnection.localDescription.type, sdp: peerConnection.localDescription.sdp }
@@ -286,6 +293,8 @@ export class WebRTCManager {
         peerInfo.dataChannel.close();
       }
       if (peerInfo.connection) {
+        peerInfo.connection.onconnectionstatechange = null;
+        peerInfo.connection.onicecandidate = null;
         peerInfo.connection.close();
       }
       this.guestConnections.delete(guestId);
