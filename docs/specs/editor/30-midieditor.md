@@ -17,3 +17,13 @@
 - Result: 시작 위치는 120틱과 600틱이 되고, 실행 취소하면 0틱과 480틱으로 돌아간다.
 
 [Design](../../design/editor/30-midieditor.md#group-note-edit) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#group-note-edit)
+
+## Release Outside Piano Roll
+
+노트를 드래그하거나 그리는 중에 피아노 롤 밖에서 마우스 버튼을 놓아도 그 작업은 끝난다. 이후 마우스를 움직여도 노트가 따라오지 않는다.
+
+- Input: 드래그 중인 노트
+- Steps: 에디터 제목 위에서 버튼을 놓고 마우스를 다시 피아노 롤로 옮긴다.
+- Result: 놓은 시점의 위치로 확정되며 더 움직이지 않는다.
+
+[Design](../../design/editor/30-midieditor.md#release-outside-piano-roll) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#release-outside-piano-roll)

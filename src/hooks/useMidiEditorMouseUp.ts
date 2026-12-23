@@ -540,6 +540,16 @@ export const useMidiEditorMouseUp = ({
     };
   }, [mapper, isSelecting, selectionRect, marqueeSelectionSourceRef, handlePianoRollMouseUp]);
 
+  // 피아노 롤 밖에서 버튼을 놓아도 노트 드래그와 그리기를 끝낸다. 안쪽은 onMouseUp이 처리한다.
+  useEffect(() => {
+    if (!isDragging && !isDrawing) return;
+    const handleOutsideMouseUp = (event: MouseEvent) => {
+      if (!pianoRollRef.current?.contains(event.target as Node)) handlePianoRollMouseUp();
+    };
+    window.addEventListener('mouseup', handleOutsideMouseUp);
+    return () => window.removeEventListener('mouseup', handleOutsideMouseUp);
+  }, [isDragging, isDrawing, pianoRollRef, handlePianoRollMouseUp]);
+
   return {
     handlePianoRollMouseUp,
   };

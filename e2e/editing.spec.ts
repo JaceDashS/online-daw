@@ -77,3 +77,17 @@ test('mouse drag stops the whole group at the clip end and previews the result',
   await page.mouse.up();
   await expectStarts(page, 120, 600);
 });
+
+test('a note drag released outside the piano roll ends', async ({ page }) => {
+  await openClipWithBothNotes(page);
+  const first = (await note(page, 60).boundingBox())!;
+  const title = (await page.getByRole('heading', { name: 'MIDI Editor', exact: true }).boundingBox())!;
+  await page.mouse.move(first.x + 5, first.y + first.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 15, first.y + first.height / 2, { steps: 4 });
+  await page.mouse.move(title.x + 2, title.y + 2, { steps: 4 });
+  await page.mouse.up();
+  const released = await note(page, 60).boundingBox();
+  await page.mouse.move(first.x + 200, first.y + first.height / 2, { steps: 4 });
+  expect(await note(page, 60).boundingBox()).toEqual(released);
+});

@@ -25,3 +25,11 @@ flowchart LR
 ```
 
 [Specification](../../specs/editor/30-midieditor.md#group-note-edit) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#group-note-edit) · [Architecture](../../architecture/20-data-flow.md)
+
+## Release Outside Piano Roll
+
+- Input — 오른쪽으로 끌기 시작한 노트
+- Steps — [useMidiEditorMouseUp.ts](../../../src/hooks/useMidiEditorMouseUp.ts)는 드래그나 그리기 중에만 window `mouseup`을 구독한다. 대상이 피아노 롤 밖이면 마우스 업 처리를 실행하고, 안쪽은 기존 `onMouseUp`이 처리하므로 두 번 적용되지 않는다.
+- Output — 확정된 노트와 초기화된 드래그 상태
+
+[Specification](../../specs/editor/30-midieditor.md#release-outside-piano-roll) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#release-outside-piano-roll) · [Architecture](../../architecture/20-data-flow.md)

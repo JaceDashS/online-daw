@@ -240,3 +240,12 @@
 - Test — [History tests](../../../../scripts/history-tests/index.ts) — a group note edit is one history entry and one patch that peers can apply · a group offset is limited by the first note to reach an edge
 
 [Specification](../../../specs/editor/30-midieditor.md#group-note-edit) · [Design](../../../design/editor/30-midieditor.md#group-note-edit)
+
+## Release Outside Piano Roll
+
+- Input — 드래그 중인 노트
+- Steps — 에디터 제목 위에서 버튼을 놓고 마우스를 다시 움직인다.
+- Result — 노트는 놓은 뒤로 움직이지 않는다.
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — a note drag released outside the piano roll ends
+
+[Specification](../../../specs/editor/30-midieditor.md#release-outside-piano-roll) · [Design](../../../design/editor/30-midieditor.md#release-outside-piano-roll)
