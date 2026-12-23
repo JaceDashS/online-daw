@@ -112,3 +112,16 @@ flowchart LR
 - Result: 해당 선택이 비워진다.
 
 [Specification](../../specs/editor/10-eventdisplay.md#stale-selection) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#stale-selection) · [Architecture](../../architecture/20-data-flow.md)
+
+## Clip Preview
+
+[ClipNotes](../../../src/components/EventDisplay/ClipNotes.tsx)는 클립의 노트 미리보기를 메모이제이션한다. 노트 배열은 제자리에서 수정되므로 [summarizeClipNotes](../../../src/components/EventDisplay/clipThumbnail.ts)의 내용 서명을 함께 비교하고, 화면 범위는 16박 단위로 넓혀 스크롤마다 다시 그리지 않는다.
+
+- Input: 파트의 노트, 파트 위치와 길이, 보이는 시간 범위
+- Output: 클립 안의 노트 막대
+
+- Input: 200개 클립의 프로젝트에서 가로 스크롤
+- Steps: 내용과 보이는 틱 범위가 같은 클립은 이전 결과를 쓴다.
+- Result: 범위가 바뀐 클립만 다시 그린다.
+
+[Specification](../../specs/editor/10-eventdisplay.md#arrangement-grid) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#clip-preview)

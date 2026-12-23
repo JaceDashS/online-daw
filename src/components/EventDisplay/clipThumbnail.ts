@@ -19,3 +19,31 @@ export function createClipThumbnail(mapper: PartTimeMapper, durationTicks: numbe
     },
   };
 }
+
+/** 음높이 범위와, 제자리 수정까지 잡아내는 내용 서명을 한 번의 순회로 구한다. */
+export function summarizeClipNotes(notes: ReadonlyArray<{ note: number; startTick: number; durationTicks: number }>) {
+  let min = Infinity;
+  let max = -Infinity;
+  let signature = notes.length;
+  for (const { note, startTick, durationTicks } of notes) {
+    if (note < min) min = note;
+    if (note > max) max = note;
+    signature = Math.imul(signature ^ note, 16777619);
+    signature = Math.imul(signature ^ startTick, 16777619);
+    signature = Math.imul(signature ^ durationTicks, 16777619);
+  }
+  return { min, max, signature };
+}
+
+/**
+ * 화면에 보이는 파트 내부 틱 범위. 스크롤할 때마다 다시 그리지 않도록 16박 단위로 넓힌다.
+ */
+export function visibleClipTicks(mapper: PartTimeMapper, durationTicks: number, viewStart: number, viewEnd: number, ppqn: number) {
+  if (viewEnd <= viewStart) return { fromTick: 0, toTick: durationTicks };
+  const chunk = ppqn * 16;
+  const tickAt = (time: number) => mapper.localToTick(Math.max(0, time - mapper.partStartSeconds));
+  return {
+    fromTick: Math.min(durationTicks, Math.floor(tickAt(viewStart) / chunk) * chunk),
+    toTick: Math.min(durationTicks, Math.ceil(tickAt(viewEnd) / chunk) * chunk),
+  };
+}

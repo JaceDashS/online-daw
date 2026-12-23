@@ -6,6 +6,8 @@ import {
   calculateSplitPreviewX,
   calculateTotalWidth,
 } from '../../src/components/EventDisplay/EventDisplayCalculations';
+import { summarizeClipNotes, visibleClipTicks } from '../../src/components/EventDisplay/clipThumbnail';
+import { createPartTimeMapper } from '../../src/domain/timing/partTimeMapper';
 import { createArrangementGrid } from '../../src/components/EventDisplay/arrangementGrid';
 
 function test(name: string, fn: () => void) {
@@ -63,4 +65,21 @@ test('split preview and split position snap to the tempo-aware beat', () => {
   const params = { mouseX: 260, part, pixelsPerSecond: 50, timeSignature: meter, ppqn: 480, tempoMap, isQuantizeEnabled: true, bpm: 120 };
   assert.equal(calculateSplitPreviewX(params), 250);
   assert.equal(calculateSplitMeasure(260, part, 200, 4, 8, 50, meter, 480, tempoMap, true, 120), 0.25);
+});
+
+test('clip preview signature changes when a note is edited in place', () => {
+  const notes = [{ note: 60, startTick: 0, durationTicks: 120 }, { note: 67, startTick: 480, durationTicks: 120 }];
+  const before = summarizeClipNotes(notes);
+  assert.deepEqual([before.min, before.max], [60, 67]);
+  notes[1].startTick = 960;
+  assert.notEqual(summarizeClipNotes(notes).signature, before.signature);
+});
+
+test('clip preview draws only the visible part of a long clip in stable steps', () => {
+  // 120 BPM에서 16박(7680틱)은 8초다.
+  const mapper = createPartTimeMapper([{ tick: 0, mpqn: 500000 }], meter, 480, 0);
+  assert.deepEqual(visibleClipTicks(mapper, 480000, 10, 30, 480), { fromTick: 7680, toTick: 30720 });
+  assert.deepEqual(visibleClipTicks(mapper, 480000, 11, 31, 480), { fromTick: 7680, toTick: 30720 });
+  assert.deepEqual(visibleClipTicks(mapper, 1920, 0, 30, 480), { fromTick: 0, toTick: 1920 });
+  assert.deepEqual(visibleClipTicks(mapper, 1920, 0, 0, 480), { fromTick: 0, toTick: 1920 });
 });

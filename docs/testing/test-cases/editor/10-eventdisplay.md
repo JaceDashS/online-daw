@@ -319,3 +319,12 @@
 - Test — [Sequencer E2E](../../../../e2e/sequencer.spec.ts)
 
 [Specification](../../../specs/editor/10-eventdisplay.md#stale-selection) · [Design](../../../design/editor/10-eventdisplay.md#stale-selection)
+
+## Clip Preview
+
+- Input — 제자리에서 수정한 노트와 긴 클립
+- Steps — 내용 서명을 다시 구하고 보이는 범위를 조금 옮긴다.
+- Result — 수정하면 서명이 바뀌고, 16박 안의 스크롤에서는 그리는 범위가 같다.
+- Test — [Timeline unit tests](../../../../scripts/unit-tests/timeline-ui-tests.ts)
+
+[Design](../../../design/editor/10-eventdisplay.md#clip-preview)

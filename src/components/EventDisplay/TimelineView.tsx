@@ -2,7 +2,8 @@ import React from 'react';
 import styles from './EventDisplay.module.css';
 import { EVENT_DISPLAY_CONSTANTS } from '../../constants/ui';
 import { createPartTimeMapper } from '../../domain/timing/partTimeMapper';
-import { createClipThumbnail } from './clipThumbnail';
+import { createClipThumbnail, summarizeClipNotes, visibleClipTicks } from './clipThumbnail';
+import { ClipNotes } from './ClipNotes';
 import { getProject } from '../../store/projectStore';
 import { findMidiPartsByTrackId, findMidiPartById } from '../../store/projectState';
 import { isSplitMode } from '../../store/uiStore';
@@ -165,6 +166,29 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   const projectClip = (startTick: number, durationTicks: number) => createClipThumbnail(
     createPartTimeMapper(tempoMap, timeSignature, ppqn, startTick), durationTicks, visibleStartTime, visibleEndTime
   );
+  const tempoKey = tempoMap.map(event => `${event.tick}:${event.mpqn}`).join();
+  const renderClipNotes = (notes: MidiNote[], startTick: number, durationTicks: number, noteOffset: number, height: number) => {
+    const { min, max, signature } = summarizeClipNotes(notes);
+    const mapper = createPartTimeMapper(tempoMap, timeSignature, ppqn, startTick);
+    return (
+      <ClipNotes
+        notes={notes}
+        signature={signature}
+        minNote={min}
+        maxNote={max}
+        height={height}
+        partStartTick={startTick}
+        durationTicks={durationTicks}
+        noteOffset={noteOffset}
+        {...visibleClipTicks(mapper, durationTicks, visibleStartTime, visibleEndTime, ppqn)}
+        tempoMap={tempoMap}
+        tempoKey={tempoKey}
+        beatsPerMeasure={timeSignature[0]}
+        beatUnit={timeSignature[1]}
+        ppqn={ppqn}
+      />
+    );
+  };
   return (
     <>
       {/* Export 범위 오버레이 */}
@@ -293,32 +317,13 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 // 미디파트의 노트 가져오기
                 const partNotes = part.notes || [];
                 
-                // 노트 범위 계산
-                let minNote = Infinity;
-                let maxNote = -Infinity;
-                if (partNotes.length > 0) {
-                  partNotes.forEach(note => {
-                    minNote = Math.min(minNote, note.note);
-                    maxNote = Math.max(maxNote, note.note);
-                  });
-                }
-                
                 const partHeight = trackHeight - 2;
-                const noteRange = maxNote >= minNote ? (maxNote - minNote + 1) : 0;
-                
-                
                 const isSelected = selectedClipIds.has(part.id);
                 const isHovered = hoveredPartId === part.id;
                 const showScissors = isSplitMode(cursorMode) && isHovered;
                 const shouldRenderResizeHandles = !isDragged && !isSplitMode(cursorMode);
 
 
-                const getNoteY = (noteValue: number) => {
-                  if (partNotes.length === 0 || noteRange === 0) return 0;
-                  const normalized = (maxNote - noteValue) / noteRange;
-                  return normalized * (partHeight - 4) + 2;
-                };
-                
                 return (
                   <div
                     key={part.id}
@@ -411,32 +416,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     )}
                     {/* 노트 미리보기는 Step 9.4.2에서 추가 */}
                     {partNotes.length > 0 && displayPartDurationTicks > 0 ? (
-                      <div className={styles.clipNotesPreview}>
-                        {(() => {
-                          const nodes = partNotes.map((note, index) => {
-                            const geometry = thumbnail.note(note.startTick + noteOffset, note.durationTicks);
-                            if (!geometry) return null;
-                            const { noteX, noteWidth } = geometry;
-                            const noteY = getNoteY(note.note);
-                            const noteHeight = Math.max(1, partHeight / (noteRange + 1));
-
-                            return (
-                              <div
-                                key={index}
-                                className={styles.clipNote}
-                                style={{
-                                  left: `${noteX}%`,
-                                  top: `${noteY}px`,
-                                  width: `${noteWidth}%`,
-                                  height: `${noteHeight}px`,
-                                }}
-                              />
-                            );
-                          });
-
-                          return nodes;
-                        })()}
-                      </div>
+                      renderClipNotes(partNotes, displayStartTick, displayPartDurationTicks, noteOffset, partHeight)
                     ) : (
                       <div className={styles.clipContent}>MIDI</div>
                     )}
@@ -465,21 +445,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     const draggedPartHeight = trackHeight - 2;
                     
                     const draggedPartNotes = part.notes || [];
-                    let draggedMinNote = Infinity;
-                    let draggedMaxNote = -Infinity;
-                    if (draggedPartNotes.length > 0) {
-                      draggedPartNotes.forEach((note: MidiNote) => {
-                        draggedMinNote = Math.min(draggedMinNote, note.note);
-                        draggedMaxNote = Math.max(draggedMaxNote, note.note);
-                      });
-                    }
-                    const draggedNoteRange = draggedMaxNote >= draggedMinNote ? (draggedMaxNote - draggedMinNote + 1) : 0;
-                    
-                    const getDraggedNoteY = (noteValue: number) => {
-                      if (draggedPartNotes.length === 0 || draggedNoteRange === 0) return 0;
-                      const normalized = (draggedMaxNote - noteValue) / draggedNoteRange;
-                      return normalized * (draggedPartHeight - 4) + 2;
-                    };
                     
                     previewParts.push(
                       <div
@@ -497,28 +462,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         }}
                       >
                         {draggedPartNotes.length > 0 ? (
-                          <div className={styles.clipNotesPreview}>
-                            {draggedPartNotes.map((note: MidiNote, index: number) => {
-                              const geometry = thumbnail.note(note.startTick, note.durationTicks);
-                              if (!geometry) return null;
-                              const { noteX, noteWidth } = geometry;
-                              const noteY = getDraggedNoteY(note.note);
-                              const noteHeight = Math.max(1, draggedPartHeight / (draggedNoteRange + 1));
-                              
-                              return (
-                                <div
-                                  key={index}
-                                  className={styles.clipNote}
-                                  style={{
-                                    left: `${noteX}%`,
-                                    top: `${noteY}px`,
-                                    width: `${noteWidth}%`,
-                                    height: `${noteHeight}px`,
-                                  }}
-                                />
-                              );
-                            })}
-                          </div>
+                          renderClipNotes(draggedPartNotes, newStartTick, part.durationTicks, 0, draggedPartHeight)
                         ) : (
                           <div className={styles.clipContent}>
                             MIDI
