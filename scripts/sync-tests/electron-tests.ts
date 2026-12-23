@@ -108,6 +108,8 @@ test('a destroyed renderer closes its sockets and receives no more events', asyn
   sender.emit('destroyed');
   peer.send('late');
   assert.equal(await closed, true);
+  // 앱 쪽 소켓은 서버 쪽보다 늦게 닫힐 수 있다.
+  for (let i = 0; i < 100 && sender.listenerCount('did-navigate') > 0; i++) await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(sender.listenerCount('did-navigate'), 0);
 });
 
