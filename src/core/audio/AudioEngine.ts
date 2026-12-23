@@ -158,6 +158,7 @@ export class AudioEngine {
   private masterRightMeterData: Float32Array<ArrayBuffer> | null = null;
   private trackNodes = new Map<string, TrackAudioNodes>();
   private gatedTracks = new Set<string>();
+  private trackSampleRetries = new Map<string, Set<() => void>>();
   private sampleBuffers = new Map<string, AudioBuffer>();
   private pendingSampleBuffers = new Map<string, Promise<AudioBuffer | null>>();
   private pianoKeyMap: Map<number, PianoKeySample> | null = null;
@@ -249,7 +250,7 @@ export class AudioEngine {
 
   stopAll(): void {
     // Invalidate notes that are waiting for a sample to finish loading.
-    this.stopGeneration += 1;
+    this.invalidatePendingSampleRetries();
     const now = this.getCurrentTime();
     for (const voice of this.activeVoices) {
       interruptVoice(voice, now);
@@ -658,7 +659,7 @@ export class AudioEngine {
         this.context, interrupt, instrument.id, note.midi,
         velocityGain, baseAudioStartTime, outputDuration,
       );
-      const voice = { ...synth, interrupt, start: baseAudioStartTime };
+      const voice = { ...synth, interrupt, start: baseAudioStartTime, trackId: note.trackId };
       const finish = trackVoice(this.activeVoices, voice);
       return () => {
         const now = this.getCurrentTime();
@@ -672,7 +673,7 @@ export class AudioEngine {
     if (!keySample) return;
     const buffer = this.sampleBuffers.get(keySample.sampleUrl);
     if (!buffer) {
-      return this.scheduleAfterSampleLoad(note, keySample.sampleUrl);
+      return this.scheduleAfterSampleLoad(note, keySample.sampleUrl, baseAudioStartTime);
     }
     const playbackRate = getSamplePlaybackRate(keySample, note.midi);
     const bufferOffset = playbackWindow.skipTime * playbackRate;
@@ -724,7 +725,7 @@ export class AudioEngine {
       source.start(audioStartTime, bufferOffset);
       source.stop(audioStartTime + outputDuration);
       const end = audioStartTime + Math.min(outputDuration, (buffer.duration - bufferOffset) / playbackRate);
-      const voice = { sources: [source], interrupt, start: audioStartTime, end };
+      const voice = { sources: [source], interrupt, start: audioStartTime, end, trackId: note.trackId };
       let removePitchOverlap: (() => void) | undefined;
       
       // 활성 노트 추적 (피아노만, 같은 음계 감지용)
@@ -779,6 +780,8 @@ export class AudioEngine {
    */
   invalidatePendingSampleRetries(): void {
     this.stopGeneration += 1;
+    for (const retries of this.trackSampleRetries.values()) for (const cancel of retries) cancel();
+    this.trackSampleRetries.clear();
   }
 
   /**
@@ -786,23 +789,66 @@ export class AudioEngine {
    * The note is dropped when stopAll() (stop, seek, reschedule) ran in the meantime,
    * or when its start time has already passed.
    */
-  private scheduleAfterSampleLoad(note: ScheduledNote, sampleUrl: string): () => void {
+  private scheduleAfterSampleLoad(note: ScheduledNote, sampleUrl: string, audioStartTime: number): () => void {
     const generation = this.stopGeneration;
     let cancelled = false;
     let cancelSource: (() => void) | undefined;
+    const retries = this.trackSampleRetries.get(note.trackId) ?? new Set<() => void>();
+    this.trackSampleRetries.set(note.trackId, retries);
+    const unregister = () => {
+      retries.delete(cancel);
+      if (retries.size === 0 && this.trackSampleRetries.get(note.trackId) === retries) {
+        this.trackSampleRetries.delete(note.trackId);
+      }
+    };
+    const cancel = () => {
+      cancelled = true;
+      unregister();
+      cancelSource?.();
+    };
+    retries.add(cancel);
     void this.ensureSampleLoaded(sampleUrl).then((loaded) => {
+      unregister();
       if (cancelled || !loaded || !this.context || generation !== this.stopGeneration) {
         return;
       }
-      if (this.context.currentTime + LATE_SAMPLE_MARGIN_SECONDS >= note.audioStartTime) {
+      if (this.context.currentTime + LATE_SAMPLE_MARGIN_SECONDS >= audioStartTime) {
         return;
       }
       cancelSource = this.scheduleNote(note);
     });
-    return () => {
-      cancelled = true;
-      cancelSource?.();
-    };
+    return cancel;
+  }
+
+  /** Release one deleted track without touching shared samples or other tracks. */
+  disposeTrack(trackId: string): void {
+    for (const cancel of this.trackSampleRetries.get(trackId) ?? []) cancel();
+    this.trackSampleRetries.delete(trackId);
+    for (const voice of this.activeVoices) {
+      if (voice.trackId !== trackId) continue;
+      interruptVoice(voice, this.getCurrentTime());
+      for (const source of voice.sources) source.disconnect();
+      voice.finish?.();
+    }
+    const nodes = this.trackNodes.get(trackId);
+    if (nodes) {
+      for (const node of [nodes.gain, nodes.gate, nodes.panner, nodes.leftAnalyser, nodes.rightAnalyser, nodes.splitter]) {
+        try { node.disconnect(); } catch { /* Continue releasing the other nodes. */ }
+      }
+      try { nodes.effectChain?.dispose(); } catch (error) {
+        console.warn('[AudioEngine] Error disposing track effect chain:', error);
+      }
+      this.trackNodes.delete(trackId);
+    }
+    this.gatedTracks.delete(trackId);
+  }
+
+  /** Prune resources absent from the installed project, including while stopped. */
+  retainTracks(trackIds: Iterable<string>): void {
+    const retained = new Set(trackIds);
+    const allocated = new Set([...this.trackNodes.keys(), ...this.gatedTracks, ...this.trackSampleRetries.keys()]);
+    for (const voice of this.activeVoices) if (voice.trackId !== undefined) allocated.add(voice.trackId);
+    for (const id of allocated) if (!retained.has(id)) this.disposeTrack(id);
   }
 
   /**
@@ -1217,7 +1263,7 @@ export class AudioEngine {
    */
   async dispose(): Promise<void> {
     // 1. 모든 활성 오디오 소스 중지
-    this.stopGeneration += 1;
+    this.invalidatePendingSampleRetries();
     const now = this.getCurrentTime();
     for (const voice of this.activeVoices) {
       if (voice.end > now) {
@@ -1232,23 +1278,7 @@ export class AudioEngine {
     this.pendingSampleBuffers.clear();
 
     // 2. 모든 트랙 노드 disconnect
-    for (const trackNodes of this.trackNodes.values()) {
-      try {
-        trackNodes.gain.disconnect();
-        trackNodes.gate.disconnect();
-        trackNodes.panner.disconnect();
-        trackNodes.leftAnalyser.disconnect();
-        trackNodes.rightAnalyser.disconnect();
-        trackNodes.splitter.disconnect();
-        if (trackNodes.effectChain) {
-          trackNodes.effectChain.dispose();
-        }
-      } catch (error) {
-        // 이미 disconnect된 노드는 무시
-        console.warn('[AudioEngine] Error disconnecting track nodes:', error);
-      }
-    }
-    this.trackNodes.clear();
+    for (const trackId of this.trackNodes.keys()) this.disposeTrack(trackId);
     this.gatedTracks.clear();
 
     // 3. 마스터 노드 disconnect

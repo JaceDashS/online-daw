@@ -52,7 +52,7 @@ function voiceKey(event: NoteEvent): string {
     event.note.velocity ?? 100, event.startTime, event.duration]);
 }
 
-type FutureVoice = { key: string; audioTime: number; cancel?: () => void };
+type FutureVoice = { key: string; trackId: string; audioTime: number; resumedStart?: number; cancel?: () => void };
 
 export class PlaybackController {
   private engine = playbackAudioEngine;
@@ -151,6 +151,7 @@ export class PlaybackController {
   private projectRevision = 0;
   private eventIndex = 0;
   private projectSnapshot: Project | null = null;
+  private resourceProject: Project | null = null;
   private eventsDirty = false;
   private projectReplaced = false;
   private clickTimingDirty = false;
@@ -179,6 +180,7 @@ export class PlaybackController {
     subscribeToProjectChanges((event) => {
       bumpProjectRevision();
       const project = getProject();
+      this.syncProjectTracks(project);
       if (this.isPlaying && this.projectSnapshot !== project) {
         this.projectSnapshot = project;
         this.projectReplaced = true;
@@ -215,6 +217,11 @@ export class PlaybackController {
     // 트랙 변경을 구독하여 mute/solo 변경 시 즉시 재스케줄링
     subscribeToTrackChanges((event) => {
       bumpProjectRevision();
+      if (event.type === 'remove') {
+        this.engine.disposeTrack(event.trackId);
+        this.futureVoices = this.futureVoices.filter(voice => voice.trackId !== event.trackId);
+        this.queueEventRefresh();
+      }
       if (event.changes.instrument !== undefined) this.queueEventRefresh();
       // mute, solo, mutedBySolo 변경 시에만 재스케줄링
       if (event.changes.mute !== undefined || 
@@ -264,6 +271,7 @@ export class PlaybackController {
    * @param project - 프로젝트 스냅샷
    */
   updateProjectSnapshot(project: Project): void {
+    this.syncProjectTracks(project);
     if (this.isPlaying) {
       this.engine.stopAll();
       this.metronome.clearScheduledTicks();
@@ -303,6 +311,12 @@ export class PlaybackController {
     
   }
 
+  private syncProjectTracks(project: Project): void {
+    if (this.resourceProject === project) return;
+    this.resourceProject = project;
+    this.engine.retainTracks(project.tracks.map(track => track.id));
+  }
+
   /**
    * mute/solo 변경 시 즉시 재스케줄링
    */
@@ -337,6 +351,7 @@ export class PlaybackController {
    * @param project - 프로젝트 스냅샷
    */
   async start(playbackTime: number, project: Project): Promise<PlaybackAnchor | null> {
+    this.syncProjectTracks(project);
     this.projectSnapshot = project;
     this.playbackAnchor = null;
     this.eventsDirty = false;
@@ -475,6 +490,14 @@ export class PlaybackController {
     this.scheduledUntil = playbackTime;
     this.skipNextDepletionCheck = true;
 
+    // Only full transport resets recover notes whose onset precedes the cursor.
+    // Keep the sorted onset cursor intact for subsequent lookahead windows.
+    for (let i = 0; i < this.eventIndex; i++) {
+      const event = this.events[i];
+      if (event.startTime + event.duration > playbackTime) {
+        this.dispatchNote(event, playbackTime, this.playbackAnchor);
+      }
+    }
     this.scheduleLookahead();
     this.startScheduleTimer();
   }
@@ -547,6 +570,20 @@ export class PlaybackController {
       else remaining.set(voice.key, [voice]);
     }
     this.futureVoices = [];
+    // Resumed notes are future voices during startup lead, despite their old
+    // timeline onset. Check only those onset groups, never the entire prefix.
+    const resumedStarts = new Set<number>();
+    for (const voices of remaining.values()) {
+      const start = voices[0].resumedStart;
+      if (start !== undefined) resumedStarts.add(start);
+    }
+    for (const start of resumedStarts) {
+      for (let i = this.findStartIndex(this.events, start);
+        i < this.events.length && this.events[i].startTime === start; i++) {
+        const match = remaining.get(voiceKey(this.events[i]))?.pop();
+        if (match) this.futureVoices.push(match);
+      }
+    }
     const additions: NoteEvent[] = [];
     for (let i = this.findStartIndex(this.events, now); i < this.eventIndex; i++) {
       const event = this.events[i];
@@ -713,7 +750,8 @@ export class PlaybackController {
   private dispatchNote(event: NoteEvent, playbackTime: number, anchor: PlaybackAnchor): void {
     const { id: trackId, volume: trackVolume = 1, pan: trackPan = 0, instrument } = event.track;
     const audioStartTime = getAudioTimeForTimelineTime(anchor, event.startTime);
-    const latenessMs = (this.engine.getCurrentTime() - audioStartTime) * 1000;
+    const effectiveAudioStartTime = audioStartTime + Math.max(0, playbackTime - event.startTime);
+    const latenessMs = (this.engine.getCurrentTime() - effectiveAudioStartTime) * 1000;
     if (latenessMs >= LATE_SCHEDULE_LOG_THRESHOLD_MS && getPerfNow() - this.lastLateScheduleLogAt > LOG_THROTTLE_MS) {
       this.lastLateScheduleLogAt = getPerfNow();
       logScheduleDebug('schedule_note_late', { latenessMs, eventStartTime: event.startTime, playbackTime });
@@ -723,7 +761,10 @@ export class PlaybackController {
       startTime: event.startTime, duration: event.duration, playbackTime, audioStartTime,
       trackId, trackVolume, trackPan, instrument,
     });
-    if (latenessMs < 0) this.futureVoices.push({ key: voiceKey(event), audioTime: audioStartTime, cancel });
+    if (latenessMs < 0) this.futureVoices.push({
+      key: voiceKey(event), trackId, audioTime: effectiveAudioStartTime, cancel,
+      resumedStart: event.startTime < playbackTime ? event.startTime : undefined,
+    });
   }
 
   /**
@@ -779,6 +820,7 @@ export class PlaybackController {
     this.events = [];
     this.eventIndex = 0;
     this.projectSnapshot = null;
+    this.resourceProject = null;
     this.playbackAnchor = null;
   }
 }

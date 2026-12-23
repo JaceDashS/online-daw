@@ -56,7 +56,8 @@ type FakeSource = ReturnType<typeof fakeNode> & {
   onended: (() => void) | null;
   started: boolean;
   stopTime: number;
-  start(): void;
+  startArgs: number[];
+  start(...args: number[]): void;
   stop(time?: number): void;
 };
 
@@ -108,8 +109,10 @@ function createHarness(): Harness {
         onended: null,
         started: false,
         stopTime: -1,
-        start() {
+        startArgs: [],
+        start(...args: number[]) {
           this.started = true;
+          this.startArgs = args;
         },
         stop(time = 0) { this.stopTime = time; },
       };
@@ -190,6 +193,88 @@ test('a track created muted routes its post-FX gate to the meter and master', as
   engine.setTrackGate('t', true);
   assert.deepEqual(nodes.gate.targets, [1]);
   assert.equal(nodes.gain.gain.value, 0.7);
+});
+
+test('100 deleted track cycles release nodes effects voices and gates while preserving other tracks and previews', async () => {
+  const { engine, oscillators, nextDecode } = createHarness();
+  const nodes: Array<{ disconnects: number }> = [];
+  const makeNode = () => {
+    const node = { ...fakeNode(), disconnects: 0, disconnect() { this.disconnects++; } };
+    nodes.push(node);
+    return node;
+  };
+  const internals = engine as unknown as {
+    getOrCreateTrackNodes?: unknown;
+    context: Record<string, unknown>;
+    trackNodes: Map<string, { effectChain: { dispose(): void } }>;
+    activeVoices: Set<{ trackId?: string }>;
+    gatedTracks: Set<string>;
+    sampleBuffers: Map<string, unknown>;
+    trackSampleRetries: Map<string, unknown>;
+  };
+  delete internals.getOrCreateTrackNodes;
+  Object.assign(internals.context, { createGain: makeNode, createStereoPanner: makeNode,
+    createAnalyser: makeNode, createChannelSplitter: makeNode });
+  Object.assign(engine, { masterEffectChain: { getInput: makeNode } });
+  internals.sampleBuffers.set(SAMPLE_URL, BUFFER);
+  engine.updateTrackVolume('survivor', 0.6);
+  const survivor = internals.trackNodes.get('survivor');
+  engine.scheduleNote({ ...scheduledNote, instrument: 'lead', trackId: 'survivor' });
+  const survivorStop = oscillators[0].stopTime;
+  const preview = engine.previewNote(60);
+  await flush();
+  nextDecode().resolve(BUFFER);
+  await preview;
+  const baselineVoices = internals.activeVoices.size;
+  for (let i = 0; i < 100; i++) {
+    engine.setTrackGate('temporary', false);
+    engine.updateTrackVolume('temporary', 0.8);
+    const track = internals.trackNodes.get('temporary')!;
+    const trackAudioNodes = track as unknown as Record<string, { disconnects: number }>;
+    let disposed = 0;
+    const dispose = track.effectChain.dispose.bind(track.effectChain);
+    track.effectChain.dispose = () => { disposed++; dispose(); };
+    engine.scheduleNote({ ...scheduledNote, instrument: 'pad', trackId: 'temporary' });
+    const sources = oscillators.slice(-2);
+    engine.disposeTrack('temporary');
+    assert.equal(disposed, 1);
+    assert.ok(['gain', 'gate', 'panner', 'leftAnalyser', 'rightAnalyser', 'splitter']
+      .every(key => trackAudioNodes[key].disconnects > 0));
+    assert.ok(sources.every(source => source.stopTime === 0));
+    assert.equal(internals.trackNodes.size, 1);
+    assert.equal(internals.gatedTracks.size, 0);
+    assert.equal(internals.activeVoices.size, baselineVoices);
+    assert.equal(internals.trackSampleRetries.size, 0);
+  }
+  assert.equal(internals.trackNodes.get('survivor'), survivor);
+  assert.equal(oscillators[0].stopTime, survivorStop);
+  assert.equal(internals.sampleBuffers.get(SAMPLE_URL), BUFFER);
+  engine.retainTracks([]);
+  assert.equal(internals.trackNodes.size, 0);
+  assert.equal(internals.activeVoices.size, 1, 'preview survives empty project cleanup');
+});
+
+test('deleted track decode cannot recreate nodes after same ID reuse and unrelated retries survive', async () => {
+  const { engine, nextDecode, sources } = createHarness();
+  const internals = engine as unknown as {
+    sampleBuffers: Map<string, unknown>; trackSampleRetries: Map<string, unknown>;
+  };
+  engine.scheduleNote(scheduledNote);
+  const stale = nextDecode();
+  engine.scheduleNote({ ...scheduledNote, trackId: 'other' });
+  const other = nextDecode();
+  engine.disposeTrack('track-1');
+  engine.scheduleNote(scheduledNote); // Same ID, a new track lifetime.
+  const replacement = nextDecode();
+  internals.sampleBuffers.set(SAMPLE_URL, BUFFER);
+  stale.resolve(BUFFER);
+  await flush();
+  assert.equal(sources.length, 0);
+  other.resolve(BUFFER);
+  replacement.resolve(BUFFER);
+  await flush();
+  assert.equal(sources.length, 2);
+  assert.equal(internals.trackSampleRetries.size, 0);
 });
 
 test('master pan feeds both meters and destination, retaining its setting across context recreation', async () => {
@@ -437,6 +522,29 @@ test('a scheduled note retries once after its sample loads in time', async () =>
   nextDecode().resolve(BUFFER);
   await flush();
   assert.equal(scheduleCalls(), 2);
+});
+
+test('resumed samples use remaining duration and retry before their effective onset', async () => {
+  const { engine, sources, setTime, nextDecode, scheduleCalls } = createHarness();
+  setTime(5);
+  engine.scheduleNote({ ...scheduledNote, startTime: 0, duration: 2, playbackTime: 1, audioStartTime: 4.075 });
+  (engine as unknown as { sampleBuffers: Map<string, unknown> }).sampleBuffers.set(SAMPLE_URL, BUFFER);
+  setTime(5.02);
+  nextDecode().resolve(BUFFER);
+  await flush();
+  assert.equal(scheduleCalls(), 2, 'decode may finish after original onset but before resumed onset');
+  assert.equal(sources.length, 1);
+  assert.ok(Math.abs(sources[0].startArgs[0] - 5.075) < 1e-9);
+  assert.equal(sources[0].startArgs[1], 1, 'skip the first second of the sample');
+  assert.ok(Math.abs(sources[0].stopTime - 6.075) < 1e-9, 'only the remaining second sounds');
+
+  const late = createHarness();
+  late.setTime(5);
+  late.engine.scheduleNote({ ...scheduledNote, startTime: 0, duration: 2, playbackTime: 1, audioStartTime: 4.075 });
+  late.setTime(5.075);
+  late.nextDecode().resolve(BUFFER);
+  await flush();
+  assert.equal(late.scheduleCalls(), 1, 'decode after effective onset is discarded');
 });
 
 test('removing a future voice cancels a deferred decode or all its oscillators', async () => {

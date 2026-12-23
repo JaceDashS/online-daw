@@ -1,7 +1,36 @@
 # Playback Lifecycle Scenarios
 
 - Code: `src/core/audio/AudioEngine.ts` (`previewNote`, `stopPreview`, `ensureReady`, `scheduleNote`, `scheduleAfterSampleLoad`, `invalidatePendingSampleRetries`, `stopAll`), `src/core/audio/PlaybackController.ts` (`seek`, `resetSchedule`).
-- Related documentation: [Batch Sample Loading](../../../design/playback/60-batch-sample-loading.md).
+- Related documentation: [Playback Lifecycle](../../../design/audio/40-playback-lifecycle.md) · [Batch Sample Loading](../../../design/playback/60-batch-sample-loading.md).
+
+## Resume Active Notes
+
+- Input: Notes spanning 0–2 s and 1–3 s, plus a note ending at 1 s.
+- Steps: Start, resume and seek at 1 s. Advance the scheduler again.
+- Result: The first two notes play once per transport reset for 1 s and 2 s respectively. The expired note stays silent.
+- Test: [playback-live-edit-tests.ts](../../../../scripts/unit-tests/playback-live-edit-tests.ts) — start seek and resume recover active notes once and reconcile startup lead edits
+
+## Changes Before Audible Start
+
+- Input: A resumed note waiting for the audio clock to reach the transport start.
+- Steps: Apply an unrelated edit, then delete the note before sound starts.
+- Result: The edit leaves the pending voice intact. Deletion cancels it before it can sound.
+- Test: [playback-live-edit-tests.ts](../../../../scripts/unit-tests/playback-live-edit-tests.ts) — start seek and resume recover active notes once and reconcile startup lead edits
+
+## Sample Retry At Resume
+
+- Input: A note whose original onset is past and whose sample is still loading.
+- Steps: Finish decoding before the resumed start in one run and after the scheduling deadline in another.
+- Result: Only the first run starts a source. Its offset accounts for the elapsed time and playback rate.
+- Test: [audio-engine-lifecycle-tests.ts](../../../../scripts/unit-tests/audio-engine-lifecycle-tests.ts) — resumed samples use remaining duration and retry before their effective onset
+
+## Removed Tracks
+
+- Input: 두 트랙, 미리듣기와 공유 샘플이 있는 엔진
+- Steps: 한 트랙을 100회 생성하고 삭제한다. 디코딩 중 ID를 재사용하거나 정지 상태에서 빈 프로젝트로 교체한다.
+- Result: 삭제한 트랙의 노드와 예약이 남지 않는다. 다른 트랙과 미리듣기는 유지되고 이전 디코딩으로 삭제된 트랙이 다시 생성되지 않는다.
+- Test: [audio-engine-lifecycle-tests.ts](../../../../scripts/unit-tests/audio-engine-lifecycle-tests.ts) — 100 deleted track cycles release nodes effects voices and gates while preserving other tracks and previews · deleted track decode cannot recreate nodes after same ID reuse and unrelated retries survive
+- Test: [playback-live-edit-tests.ts](../../../../scripts/unit-tests/playback-live-edit-tests.ts) — track deletion and stopped project replacement release stale audio resources
 
 ## Repeated Preview Of The Same Pitch
 
@@ -38,12 +67,6 @@ See [Sample Decoding Test Cases](10-sample-decoding.md) for bundled decoder fail
 - Result: The hit sounds at its scheduled time if decoding finished at least 5 ms before its start time. If decoding finishes after its start time, that hit is skipped instead of sounding late. Later hits play normally.
 - Test: `scripts/unit-tests/audio-engine-lifecycle-tests.ts` → "a scheduled note retries once after its sample loads in time" (engine level; the unmute flow itself is a manual check).
 
-## Known Limitation Live Added Notes
-
-- Input: Playback running. A note is added to a part ahead of the playhead.
-- Steps: Adding a note does not rebuild the playback schedule; the scheduler keeps the event list built at the last reset.
-- Result: The new note is not heard until the schedule is rebuilt (stop and play, seek, or a mute/solo change). This is a known limitation and is deferred.
-
 ## Seek While A Sample Is Loading
 
 - Input: A note waiting for its sample to load. The user seeks; the audio context resume takes a moment.
@@ -70,6 +93,7 @@ See [Sample Decoding Test Cases](10-sample-decoding.md) for bundled decoder fail
 - Result: The replacement mixer and notes are used; surviving future notes play once at the edited times.
 ## Removing one queued unison
 
-- Input: Two identical future notes in the current lookahead window, with an unrelated note ringing.
+- Input: Two identical notes scheduled for the future, either in the lookahead window or resuming at the same position during startup.
 - Steps: Delete just one unison before its start, including while its sample is still decoding.
 - Result: Only one unison sounds, no removed voice starts after decoding, and the ringing note continues.
+- Test: [playback-live-edit-tests.ts](../../../../scripts/unit-tests/playback-live-edit-tests.ts) — live tail edits, tempo change and project replacement during prefetch · start seek and resume recover active notes once and reconcile startup lead edits

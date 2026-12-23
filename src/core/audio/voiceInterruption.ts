@@ -4,6 +4,8 @@ export type AudioVoice = {
   start: number;
   end: number;
   interrupted?: boolean;
+  trackId?: string;
+  finish?: () => void;
 };
 
 /** Keep a group connected until its last source ends. The returned cleanup is idempotent. */
@@ -14,6 +16,7 @@ export function trackVoice(voices: Set<AudioVoice>, voice: AudioVoice, onFinishe
     voice.interrupt.disconnect();
     onFinished?.();
   };
+  voice.finish = finish;
   let remaining = voice.sources.length;
   for (const source of voice.sources) {
     source.onended = () => {

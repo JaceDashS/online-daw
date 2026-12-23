@@ -93,6 +93,7 @@
 ## 오디오·MIDI
 
 - [ ] **A-01 · P1 · 중간 재생에서 이미 울리는 긴 노트 복구**
+  - 구현 및 [회귀 검사](../testing/test-cases/audio/40-playback-lifecycle.md#resume-active-notes) 완료, 커밋 대기. 시작·재개·탐색 시 남은 구간을 예약하고 실제 재생 전 삭제된 음은 취소한다.
   - 근거: [PlaybackController.ts](../../src/core/audio/PlaybackController.ts):542의 시작 시각 이진 탐색과 :471의 시작 시각 검사.
   - 모의 환경 확인: 0~2초 노트를 1초부터 재생할 때 예약 0회. 이미 시작했지만 아직 끝나지 않은 노트가 제외된다.
   - 완료 조건: 시작/seek/resume에 현재 위치와 겹치는 노트를 포함하여 샘플 오프셋을 적용한다. 남은 구간만 한 번 예약하고 끝난 노트와 중복 예약은 제외한다. 순수 타이밍 함수뿐 아니라 PlaybackController 경로를 검증한다.
@@ -114,6 +115,7 @@
   - 완료 조건: 현재 등록된 소스일 때만 추적 항목을 지운다. 동일 음 빠른 반복·키 해제·전체 정지에 이전 콜백이 새 소스에 영향을 주지 않는다.
 
 - [ ] **A-05 · P2 · 삭제한 트랙 오디오 자원 해제**
+  - [트랙별 해제와 100회 반복 검사](../testing/test-cases/audio/40-playback-lifecycle.md#removed-tracks) 완료, 커밋 대기.
   - 근거: [AudioEngine.ts](../../src/core/audio/AudioEngine.ts):426에서 trackNodes를 저장하고 :1052 전체 dispose에서 정리한다. 트랙별 제거 경로가 없다.
   - 모의 환경 확인: 프로젝트 트랙 0개인데 오디오 Map은 1개 잔류. CPU/실제 메모리 증가량은 미측정.
   - 완료 조건: 트랙 삭제·프로젝트 교체 시 관련 노드 disconnect, 효과 dispose, 미터/소스 정리를 연결한다. 100회 생성·삭제 후 Map과 연결 수가 기준값으로 돌아오고 공유 샘플은 잘못 제거되지 않는다.
