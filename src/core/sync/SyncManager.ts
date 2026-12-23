@@ -66,6 +66,7 @@ export class SyncManager {
   private maxHistorySize: number = 1000;
   private suppressOutgoing: boolean = false;
   private awaitingBaseline = false;
+  private baselineFailures = 0;
   private legacyPeers = new Set<string>();
   private waitingParts = new Map<string, { trackId: string; messages: ChangeMessage[] }>();
   private waitingCount = 0;
@@ -279,7 +280,7 @@ export class SyncManager {
   /**
    * 게스트: 초기 프로젝트 상태 적용
    */
-  applyProjectState(state: unknown): void {
+  applyProjectState(state: unknown): boolean {
     if (this.isHost) {
       throw new Error('Host cannot apply project state');
     }
@@ -306,8 +307,10 @@ export class SyncManager {
       this.waitingCount = 0;
       this.removedTracks.clear();
       setProject(project);
+      return true;
     } catch (error) {
       console.error('[SyncManager] Failed to apply project state:', error);
+      return false;
     } finally {
       this.suppressOutgoing = false;
     }
@@ -379,8 +382,15 @@ export class SyncManager {
       // 게스트: 초기 상태 수신
       const initialStateMessage = message as InitialStateMessage;
       if (!this.isHost) {
-        this.applyProjectState(initialStateMessage.data.projectState);
-        this.awaitingBaseline = false;
+        if (this.applyProjectState(initialStateMessage.data.projectState)) {
+          this.awaitingBaseline = false;
+          this.baselineFailures = 0;
+        } else if (++this.baselineFailures <= 3) {
+          this.requestInitialState();
+        } else {
+          // 잘못된 기준 위에서 편집을 계속하지 않도록 차단 상태를 유지합니다.
+          showWarning('Could not load the host project. Leave the session and join again.');
+        }
       }
     } else if (message.type === 'state-request') {
       if (this.isHost) {

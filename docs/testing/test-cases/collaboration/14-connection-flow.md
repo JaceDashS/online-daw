@@ -74,3 +74,12 @@
 - Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a late room deletion does not clear the next hosting session
 
 [Specification](../../../specs/collaboration/14-connection-flow.md#late-room-deletion) · [Design](../../../design/collaboration/14-connection-flow.md#late-room-deletion)
+
+## Snapshot Failure
+
+- Input — `tracks`가 배열이 아닌 `initial-state`
+- Steps — 같은 잘못된 응답을 여섯 번 전달한다.
+- Result — 게스트는 계속 차단되고 요청은 최초 포함 네 번만 보낸다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a guest stays blocked after a broken snapshot and gives up after three retries
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#snapshot-failure) · [Design](../../../design/collaboration/14-connection-flow.md#snapshot-failure)

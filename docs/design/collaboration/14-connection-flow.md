@@ -65,3 +65,9 @@ flowchart LR
 `SignalingClient.deleteRoom`은 요청 때의 hostToken과 룸 코드가 그대로일 때만 상태와 보관 정보를 지운다.
 
 [Specification](../../specs/collaboration/14-connection-flow.md#late-room-deletion) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#late-room-deletion)
+
+## Snapshot Failure
+
+`SyncManager.applyProjectState`는 성공 여부를 반환한다. 성공했을 때만 `awaitingBaseline`을 해제하고 실패 횟수를 초기화한다.
+
+[Specification](../../specs/collaboration/14-connection-flow.md#snapshot-failure) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#snapshot-failure)

@@ -163,3 +163,9 @@ sequenceDiagram
 늦게 끝난 방 삭제는 그 사이에 시작한 호스팅의 룸 코드와 hostToken을 지우지 않는다.
 
 [Design](../../design/collaboration/14-connection-flow.md#late-room-deletion) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#late-room-deletion)
+
+## Snapshot Failure
+
+게스트가 호스트 프로젝트를 적용하지 못하면 편집을 보내지 않는 상태를 유지하고 세 번까지 다시 요청한다. 계속 실패하면 다시 참가하라는 경고를 표시한다.
+
+[Design](../../design/collaboration/14-connection-flow.md#snapshot-failure) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#snapshot-failure)

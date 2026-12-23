@@ -276,3 +276,23 @@ function restoring(isHost: boolean, result: () => Promise<unknown>) {
   const restore = () => (manager as unknown as { restoreRoomState(): Promise<void> }).restoreRoomState();
   return { manager, calls, sessions, restore };
 }
+
+test('a guest stays blocked after a broken snapshot and gives up after three retries', () => {
+  quiet();
+  const sent: P2PMessage[] = [];
+  let receive!: (message: P2PMessage) => void;
+  const manager = new SyncManager({
+    getClientId: () => 'guest', getIsHost: () => false,
+    onP2PMessage: (callback: (message: P2PMessage) => void) => { receive = callback; return () => {}; },
+    sendToHost: (message: P2PMessage) => sent.push(message),
+  } as unknown as CollaborationManager);
+  const blocked = () => (manager as unknown as { awaitingBaseline: boolean }).awaitingBaseline;
+  manager.requestInitialState();
+  for (let i = 0; i < 6; i++) {
+    receive({ id: 'broken-' + i, type: 'initial-state', from: 'host', timestamp: i, protocolVersion: 3,
+      data: { projectState: { tracks: 1 }, isInitial: true } });
+  }
+  assert.equal(blocked(), true);
+  assert.equal(sent.filter(m => m.type === 'state-request').length, 4);
+  manager.disconnect();
+});
