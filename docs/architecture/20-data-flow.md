@@ -15,6 +15,8 @@ See [Architecture Overview](10-overview.md).
 
 ## Page Lifecycle
 
+복구 사본은 탭이 숨겨질 때와 `beforeunload`, `pagehide`에서 바로 쓰기를 시도한다. [Project Recovery](../design/app/70-project-recovery.md)
+
 오디오 엔진과 워커는 페이지가 실제로 사라지는 `pagehide`(persisted가 false)와 DAW 화면 해제 때만 정리한다. 취소될 수 있는 `beforeunload`와 뒤로/앞으로 캐시에 보관되는 `pagehide`에서는 유지한다.
 
 - Input: 재생 중 취소된 새로고침

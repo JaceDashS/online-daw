@@ -105,3 +105,7 @@ flowchart LR
 - Output — `replace` 이벤트 하나
 
 [Specification](../../specs/app/30-project-save-load-specification.md#project-replacement-event) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#project-replacement-event) · [Architecture](../../architecture/20-data-flow.md)
+
+## Recovery Copy
+
+Both web and desktop saves report success to the [recovery copy](70-project-recovery.md) after the JSON file is written. A cancelled or failed save reports nothing.

@@ -4,6 +4,7 @@ import { planMidiMerge } from '../../core/midi/importPlan';
 import { generateUUID } from '../../core/sync/utils/uuid';
 import { isCollaborationSessionActive } from '../../core/sync/collaborationSession';
 import { showWarning } from '../../utils/toastStore';
+import { beginRecoverySave, nameRecoveryDocument } from '../../core/recovery/projectRecovery';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import styles from './SaveLoadButtons.module.css';
 import { getProject, setProject } from '../../store/projectStore';
@@ -101,6 +102,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     if (!destination) return;
     
     const project = getProject();
+    const recoverySave = beginRecoverySave();
     const baseFileName = destination.name;
     const midiFileName = destination.midiFileName;
     
@@ -157,7 +159,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
           ? exportProjectToMidiFile(project, rangeStartTick, rangeEndTick) : new Uint8Array();
         await quickSaveNativeProject(window.electronAPI, destination, json, midi, file => {
           if (isCurrent()) setLoadedProjectFile(file);
-        }, isCurrent);
+        }, isCurrent, () => recoverySave.done(baseFileName));
       } catch (error) {
         console.error('Failed to save file:', error);
         alert('Failed to save file');
@@ -175,6 +177,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     jsonLink.click();
     document.body.removeChild(jsonLink);
     URL.revokeObjectURL(jsonUrl);
+    recoverySave.done(baseFileName);
     
     // MIDI 파일 다운로드
     try {
@@ -294,6 +297,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       rangeEndTick = endResult.startTick;
     }
     
+    const recoverySave = beginRecoverySave();
     // 저장할 프로젝트 데이터 생성 (JSON용)
     const savedProject = {
       ...project,
@@ -313,7 +317,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         const isCurrent = () => attempt === saveAttempt.current && generation === getDocumentGeneration();
         await saveNativeProjectAs(window.electronAPI, baseFileName, json, midi, generation, file => {
           if (isCurrent()) setLoadedProjectFile(file);
-        }, isCurrent);
+        }, isCurrent, name => recoverySave.done(name));
       } catch (error) {
         console.error('Failed to save file:', error);
         alert('Failed to save file');
@@ -332,6 +336,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     jsonLink.click();
     document.body.removeChild(jsonLink);
     URL.revokeObjectURL(jsonUrl);
+    recoverySave.done(baseFileName);
     
     // MIDI 파일 다운로드
     try {
@@ -415,6 +420,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         } else {
           setProject(project);
         }
+        nameRecoveryDocument(baseFileName);
         setLoadedProjectFile({
           generation: getDocumentGeneration(),
           name: baseFileName,
@@ -627,6 +633,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
           // 기본 동작: 프로젝트를 스토어에 로드
           setProject(project);
         }
+        nameRecoveryDocument(baseFileName);
         setLoadedProjectFile({
           generation: getDocumentGeneration(),
           name: baseFileName,

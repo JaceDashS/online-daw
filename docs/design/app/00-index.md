@@ -5,4 +5,5 @@
 - [Project Replacement](30-project-save-load-specification.md) — Validation before replacing editor state.
 - [Desktop HTTP](50-desktop-http.md) — Renderer and main process request lifetime.
 - [Color Theme](60-color-theme.md) — Color tokens for the dark and light themes
+- [Project Recovery](70-project-recovery.md) — Change detection, storage layout, save timing and page presence.
 - [Feedback Dialogs](98-feedback-dialogs.md) — In app feedback writing and motion preferences

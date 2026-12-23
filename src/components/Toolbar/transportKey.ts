@@ -2,6 +2,8 @@ export function handleTransportKey(event: KeyboardEvent, togglePlayback: () => v
   if (event.code !== 'Space' && event.key !== ' ' && event.key !== 'Spacebar') return;
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+  // 모달 대화상자의 버튼에서 누른 Space는 그 버튼의 것이다.
+  if (target.closest?.('[aria-modal="true"]')) return;
   const slider = target instanceof HTMLInputElement && target.type === 'range';
   if (!slider && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
   event.preventDefault();

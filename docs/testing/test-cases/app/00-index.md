@@ -5,4 +5,5 @@
 - [Project Replacement](30-project-save-load-specification.md) — Rejected loads and valid migrations.
 - [Desktop HTTP](50-desktop-http.md) — Cancellation, broken responses and sender isolation.
 - [Color Theme](60-color-theme.md) — Light theme contrast and persistence scenarios
+- [Project Recovery](70-project-recovery.md) — Atomic copies, offers, tabs, saves and storage failures.
 - [Feedback Dialogs](98-feedback-dialogs.md) — In app feedback writing and motion preferences

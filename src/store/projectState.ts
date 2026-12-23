@@ -62,6 +62,10 @@ const initialProject: Project = {
 let documentGeneration = 0;
 export const getDocumentGeneration = () => documentGeneration;
 
+let replacing = false;
+/** setProject가 로드 이벤트를 발행하는 동안 true입니다. 이때의 이벤트는 편집이 아닙니다. */
+export const isReplacingProject = () => replacing;
+
 let currentProject: Project = { ...initialProject };
 
 // 초기 프로젝트 상태에 대해 인덱스 초기화
@@ -100,6 +104,41 @@ export const getProject = (): Project => {
  * timing 필드가 없으면 레거시 bpm/timeSignature로부터 생성합니다.
  */
 export const setProject = (project: Project, skipMigration = false): void => {
+  const projectToLoad = prepareProjectForLoad(project, skipMigration);
+
+  // 프로젝트 설정은 검증이 끝난 후에만 수행합니다.
+  const replaced = projectToLoad !== currentProject;
+  currentProject = projectToLoad;
+  
+  // 인덱스 재구축 (프로젝트 로드 시)
+  rebuildIndexes(currentProject);
+  if (replaced) {
+    documentGeneration++;
+    clearProjectNoteHistory();
+    clearProjectPartHistory();
+  }
+  
+  replacing = true;
+  try {
+    // 모든 구독자에게 변경 이벤트 발행
+    notifyProjectChange({ type: 'bpm' as const, bpm: getBpmFromTiming(currentProject) });
+    notifyProjectChange({ type: 'timeSignature' as const, timeSignature: getTimeSignatureFromTiming(currentProject) });
+    notifyProjectChange({ type: 'replace' as const });
+    currentProject.tracks.forEach(track => {
+      notifyTrackChange(track.id, {}, 'update');
+    });
+  } finally {
+    replacing = false;
+  }
+  // AudioContext 자동 재생 정책 위반 방지를 위해 자동 프리로드 제거
+  // void preloadPlaybackSamples(projectToLoad);
+  
+  // 파티타임 확인 (프로젝트 로드 시)
+  void Promise.resolve().then(checkAndUpdatePartyTime);
+};
+
+/** setProject가 쓰는 마이그레이션과 검증입니다. 입력 객체를 고칠 수 있습니다. */
+function prepareProjectForLoad(project: Project, skipMigration: boolean): Project {
   if (project.version !== undefined && project.version !== 1 && project.version !== 2) {
     throw new Error('Unsupported project version');
   }
@@ -127,31 +166,12 @@ export const setProject = (project: Project, skipMigration = false): void => {
   }
 
   validateProjectForLoad(projectToLoad);
+  return projectToLoad;
+}
 
-  // 프로젝트 설정은 검증이 끝난 후에만 수행합니다.
-  const replaced = projectToLoad !== currentProject;
-  currentProject = projectToLoad;
-  
-  // 인덱스 재구축 (프로젝트 로드 시)
-  rebuildIndexes(currentProject);
-  if (replaced) {
-    documentGeneration++;
-    clearProjectNoteHistory();
-    clearProjectPartHistory();
-  }
-  
-  // 모든 구독자에게 변경 이벤트 발행
-  notifyProjectChange({ type: 'bpm' as const, bpm: getBpmFromTiming(currentProject) });
-  notifyProjectChange({ type: 'timeSignature' as const, timeSignature: getTimeSignatureFromTiming(currentProject) });
-  notifyProjectChange({ type: 'replace' as const });
-  currentProject.tracks.forEach(track => {
-    notifyTrackChange(track.id, {}, 'update');
-  });
-  // AudioContext 자동 재생 정책 위반 방지를 위해 자동 프리로드 제거
-  // void preloadPlaybackSamples(projectToLoad);
-  
-  // 파티타임 확인 (프로젝트 로드 시)
-  void Promise.resolve().then(checkAndUpdatePartyTime);
+/** 현재 프로젝트를 바꾸지 않고 불러올 수 있는지 확인합니다. 없으면 던집니다. */
+export const checkLoadableProject = (project: Project): void => {
+  prepareProjectForLoad(project, false);
 };
 
 function validateProjectForLoad(project: Project): void {

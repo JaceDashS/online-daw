@@ -60,9 +60,12 @@ export async function saveNativeProjectAs(
   api: NativeSaveAPI, name: string, json: string, midi: Uint8Array,
   generation: number, bind: (file: ProjectFile) => void,
   isCurrent: () => boolean = () => true,
+  onSaved: (name: string) => void = () => {},
 ): Promise<void> {
   const saved = await api.saveFile({ fileName: name + '.json', content: nativeJson(json) });
-  if (!isCurrent() || saved.canceled || !saved.filePath) return;
+  if (saved.canceled || !saved.filePath) return;
+  onSaved(nativePathParts(saved.filePath).name.replace(/\.json$/i, ''));
+  if (!isCurrent()) return;
   const savedName = nativePathParts(saved.filePath).name.replace(/\.json$/i, '');
   const file = { generation, name: savedName, midiFileName: savedName + '.mid', jsonHandle: saved.filePath };
   bind(file);
@@ -72,9 +75,11 @@ export async function saveNativeProjectAs(
 export async function quickSaveNativeProject(
   api: NativeSaveAPI, file: ProjectFile, json: string, midi: Uint8Array,
   bind: (file: ProjectFile) => void, isCurrent: () => boolean,
+  onSaved: () => void = () => {},
 ): Promise<void> {
   if (!isCurrent() || !file.jsonHandle) return;
   await api.saveFileHandle({ filePath: file.jsonHandle, content: nativeJson(json, file.companionFileName) });
+  onSaved();
   if (!isCurrent()) return;
   if (file.midiHandle) {
     await api.saveFileHandle({ filePath: file.midiHandle, content: midi.buffer as ArrayBuffer, isBinary: true });

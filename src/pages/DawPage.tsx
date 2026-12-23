@@ -12,6 +12,7 @@ import FloatingButton from '../components/Floating/FloatingButton';
 import { getProject, updateBpm, updateTimeSignature, subscribeToProjectChanges, subscribeToTrackChanges, setProject, updateTrack } from '../store/projectStore';
 import { subscribeToMidiPartChanges, subscribeToMidiNoteChanges } from '../store/projectEvents';
 import { addEffectToMaster } from '../store/projectActions';
+import { getDocumentGeneration } from '../store/projectState';
 import type { Effect } from '../types/project';
 import { useUIState } from '../store/uiStore';
 import { setTimelineScrollTop } from '../store/timelineScrollStore';
@@ -27,6 +28,8 @@ import { checkAndUpdatePartyTime } from '../utils/partyTime';
 import { subscribeAudioLoading } from '../utils/audioLoadingStore';
 import { initLongTaskLogger } from '../utils/longTaskLogger';
 import { isCollaborationSessionActive } from '../core/sync/collaborationSession';
+import { loadWithoutEdits } from '../core/recovery/projectRecovery';
+import RecoveryDialog from '../components/Recovery/RecoveryDialog';
 
 // 초기 로드할 MIDI 파일 목록
 const DEFAULT_MIDI_FILES = [
@@ -67,7 +70,8 @@ const DawPage: React.FC = () => {
     const loadRandomMidiFile = async () => {
       // 이미 프로젝트에 MIDI 파트가 있으면 로드하지 않음 (새로고침이 아닌 경우)
       const currentProject = getProject();
-      if (currentProject.midiParts.length > 0 || isCollaborationSessionActive()) {
+      // 복구하거나 연 프로젝트는 파트가 없어도 데모로 덮지 않는다.
+      if (getDocumentGeneration() > 0 || currentProject.midiParts.length > 0 || isCollaborationSessionActive()) {
         stopWatching();
         return;
       }
@@ -110,35 +114,38 @@ const DawPage: React.FC = () => {
           firstTempoEvent.mpqn = 60000000 / midiBpm;
         }
 
-        setProject(project);
+        // 데모 곡을 채우는 일은 사용자의 편집이 아니다.
+        loadWithoutEdits(() => {
+          setProject(project);
 
-        // 첫 번째 트랙의 이름을 파일명에서 추출하여 설정 (확장자 제거)
-        if (project.tracks.length > 0) {
-          const fileNameWithoutExt = selectedFile.replace(/\.(mid|midi)$/i, '');
-          updateTrack(project.tracks[0].id, { name: fileNameWithoutExt });
-        }
+          // 첫 번째 트랙의 이름을 파일명에서 추출하여 설정 (확장자 제거)
+          if (project.tracks.length > 0) {
+            const fileNameWithoutExt = selectedFile.replace(/\.(mid|midi)$/i, '');
+            updateTrack(project.tracks[0].id, { name: fileNameWithoutExt });
+          }
         
-        // 마스터 이펙트 추가 (MIDI 파일 로드 시 초기화되므로 다시 추가)
-        const delayEffect: Effect = {
-          type: 'delay',
-          enabled: true,
-          params: {
-            delayDivision: 0.25, // 1/4
-            feedback: 50, // 50%
-            mix: 15, // 15%
-          },
-        };
-        const reverbEffect: Effect = {
-          type: 'reverb',
-          enabled: true,
-          params: {
-            roomSize: 50, // 50%
-            dampening: 30, // 30%
-            wetLevel: 30, // 30%
-          },
-        };
-        addEffectToMaster(delayEffect);
-        addEffectToMaster(reverbEffect);
+          // 마스터 이펙트 추가 (MIDI 파일 로드 시 초기화되므로 다시 추가)
+          const delayEffect: Effect = {
+            type: 'delay',
+            enabled: true,
+            params: {
+              delayDivision: 0.25, // 1/4
+              feedback: 50, // 50%
+              mix: 15, // 15%
+            },
+          };
+          const reverbEffect: Effect = {
+            type: 'reverb',
+            enabled: true,
+            params: {
+              roomSize: 50, // 50%
+              dampening: 30, // 30%
+              wetLevel: 30, // 30%
+            },
+          };
+          addEffectToMaster(delayEffect);
+          addEffectToMaster(reverbEffect);
+        });
       } catch (error) {
         console.warn('Failed to load random MIDI file:', error);
         // 실패해도 빈 프로젝트로 시작
@@ -376,6 +383,7 @@ const DawPage: React.FC = () => {
         <span className={styles.versionLabel}>v{APP_VERSION}</span>
         <FloatingButton />
       </div>
+      <RecoveryDialog />
       {isAudioLoading && (
         <div className={styles.audioLoadingOverlay}>
           <div className={styles.audioLoadingCard}>

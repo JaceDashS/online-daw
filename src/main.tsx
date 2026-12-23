@@ -5,9 +5,13 @@ import './index.css'
 import App from './App.tsx'
 
 import { applyTheme, getStoredTheme } from './utils/theme'
+import { startProjectRecovery } from './core/recovery/projectRecovery'
 
 // 테마를 첫 렌더 전에 한 번 적용 (툴바가 없는 모바일 안내 화면·서비스 공지 토스트도 테마를 따르도록)
 applyTheme(getStoredTheme())
+
+// 첫 편집보다 먼저 프로젝트 이벤트를 구독해야 한다.
+startProjectRecovery()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

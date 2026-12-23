@@ -25,6 +25,13 @@ Pulses per quarter note (PPQN) specifies how many MIDI ticks make up one quarter
 - Definition: The editor's bidirectional conversion between ticks relative to a MIDI part and elapsed seconds since its absolute start.
 - Code: `createPartTimeMapper` in `src/domain/timing/partTimeMapper.ts`.
 
+## Recovery Copy
+
+- Definition: The automatic local copy of unsaved project content, offered at a later start after the page that wrote it is closed. It is not a saved file or a cloud save.
+- Code: `src/core/recovery/`.
+- Related documentation: [Project Recovery](specs/app/70-project-recovery.md).
+- Avoid: "autosave" and "backup" for this copy.
+
 ## Host Token
 
 - Definition: The per-room credential used by a hosting client for room management and re-registration.

@@ -64,6 +64,11 @@ const ALLOWED: Record<string, Array<[RegExp, string[]]>> = {
     [/(allowButton|joinConfirmButton|confirmButton)$/, ['white']],
     [/^\.modalOverlay$/, ['rgba(0, 0, 0, 0.5)']],
   ],
+  // 기존 저장·불러오기 대화상자와 같은 가림막과 채운 버튼
+  'components/Recovery/RecoveryDialog.module.css': [
+    [/^\.recover(:hover)?$/, ['white']],
+    [/^\.backdrop$/, ['rgba(0, 0, 0, 0.5)']],
+  ],
   'components/Toolbar/SaveLoadButtons.module.css': [
     [/^\.modalButton(Import|Confirm)$/, ['white']],
     [/^\.modalOverlay$/, ['rgba(0, 0, 0, 0.5)']],

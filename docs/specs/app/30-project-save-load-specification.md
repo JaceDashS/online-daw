@@ -480,3 +480,7 @@ MIDI 불러오기 방식을 묻는 대화상자가 열리면 File 메뉴는 닫�
 - Result: 새 노트는 지워지지 않고, 두 번째 파일에서는 에디터가 닫힌다.
 
 [Design](../../design/app/30-project-save-load-specification.md#project-replacement-event) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#project-replacement-event)
+
+## Recovery Copy
+
+저장하지 않은 편집은 이 기기의 이 브라우저에 복구 사본으로 남고, 저장이 성공하면 지워진다. 파일 저장을 대신하지 않는다. 자세한 동작은 [Project Recovery](70-project-recovery.md)를 따른다.
