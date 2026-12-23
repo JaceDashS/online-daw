@@ -425,3 +425,7 @@ Desktop Open returns UTF-8 project text or base64 MIDI bytes. After reopening JS
 - Result — 양쪽의 기존 곡이 유지되고 추가한 트랙과 파트가 공유된다.
 
 [Design](../../design/app/30-project-save-load-specification.md#collaboration) · [Tests](../../testing/test-cases/app/30-project-save-load-specification.md#collaboration)
+
+## Desktop Save Destinations
+
+Electron에서 덮어쓰기 저장은 이번 실행에서 사용자가 열기 또는 저장 대화상자로 고른 경로에만 허용한다. 열기와 Save As 뒤의 빠른 저장, 파생 MIDI 대상의 저장은 그대로 동작한다.

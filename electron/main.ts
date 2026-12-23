@@ -141,6 +141,9 @@ app.on('window-all-closed', () => {
   }
 });
 
+// 이번 실행에서 사용자가 열기·저장 대화상자로 고른 경로만 덮어쓸 수 있습니다.
+const chosenPaths = new Set<string>();
+
 // 파일 저장 IPC 핸들러
 ipcMain.handle('save-file', async (event, { fileName, content, isBinary = false }) => {
   const { filePath, canceled } = await dialog.showSaveDialog(mainWindow!, {
@@ -161,6 +164,7 @@ ipcMain.handle('save-file', async (event, { fileName, content, isBinary = false 
   } else {
     await atomicWriteFile(filePath, content, { format: 'json' });
   }
+  chosenPaths.add(filePath);
   return { canceled: false, filePath };
 });
 
@@ -177,11 +181,16 @@ ipcMain.handle('load-file', async (event, { filters }) => {
 
   const filePath = filePaths[0];
   const content = await readFile(filePath);
-  return decodeSelectedFile(filePath, content);
+  const loaded = decodeSelectedFile(filePath, content);
+  chosenPaths.add(filePath);
+  return loaded;
 });
 
 // 파일 핸들 저장 (덮어쓰기용)
 ipcMain.handle('save-file-handle', async (event, { filePath, content, isBinary = false }) => {
+  if (!chosenPaths.has(filePath)) {
+    throw new Error('Save destination was not chosen in a file dialog');
+  }
   if (isBinary) {
     const buffer = Buffer.from(content);
     await atomicWriteFile(filePath, buffer, { format: 'midi' });

@@ -111,6 +111,34 @@ test('a destroyed renderer closes its sockets and receives no more events', asyn
   assert.equal(sender.listenerCount('did-navigate'), 0);
 });
 
+test('only paths chosen in a dialog can be overwritten', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'sequencer-'));
+  try {
+    const secret = join(directory, 'other.json');
+    await writeFile(secret, '{}');
+    await assert.rejects(call('save-file-handle', { filePath: secret, content: '{"a":1}' }), /not chosen/);
+    assert.equal(await readFile(secret, 'utf8'), '{}');
+
+    chosen = join(directory, 'opened.json');
+    await writeFile(chosen, '{}');
+    await call('load-file', {});
+    await call('save-file-handle', { filePath: chosen, content: '{"opened":1}' });
+    assert.equal(await readFile(chosen, 'utf8'), '{"opened":1}');
+
+    chosen = join(directory, 'saved.json');
+    await call('save-file', { fileName: 'saved.json', content: '{}' });
+    await call('save-file-handle', { filePath: chosen, content: '{"saved":1}' });
+    chosen = join(directory, 'derived.mid');
+    await call('save-file', { fileName: chosen, content: new ArrayBuffer(4), isBinary: true });
+    await call('save-file-handle', { filePath: chosen, content: new ArrayBuffer(2), isBinary: true });
+    assert.equal((await readFile(chosen)).length, 2);
+
+    chosen = null;
+    await call('load-file', {});
+    await assert.rejects(call('save-file-handle', { filePath: secret, content: '{}' }), /not chosen/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
 test('events that arrive before listeners are delivered, and a failed send is reported', async () => {
   let connectionId = '';
   invoke = async (channel, args) => {

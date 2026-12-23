@@ -73,3 +73,10 @@
 - Test — [Collaboration workflow](../../../../e2e/collaboration.spec.ts)
 
 [Specification](../../../specs/app/30-project-save-load-specification.md#collaboration) · [Design](../../../design/app/30-project-save-load-specification.md#collaboration)
+
+## Desktop Save Destinations
+
+- Input: 대화상자에서 고르지 않은 JSON 경로, 열기·Save As·MIDI 대상 대화상자에서 고른 경로
+- Steps: `save-file-handle`로 각 경로에 저장한다.
+- Result: 고르지 않은 파일은 그대로이고 고른 파일만 바뀐다.
+- Test: [electron-tests.ts](../../../../scripts/sync-tests/electron-tests.ts) — only paths chosen in a dialog can be overwritten

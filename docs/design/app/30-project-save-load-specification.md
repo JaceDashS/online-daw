@@ -56,3 +56,7 @@ flowchart LR
 ```
 
 [Specification](../../specs/app/30-project-save-load-specification.md#collaboration) · [Tests](../../testing/test-cases/app/30-project-save-load-specification.md#collaboration)
+
+## Desktop Save Destinations
+
+[main.ts](../../../electron/main.ts)는 `load-file`과 `save-file`이 돌려준 경로를 메모리 집합에 보관하고, `save-file-handle`은 집합에 없는 경로를 거절한다. 렌더러가 보낸 임의의 `.json`·`.mid` 경로는 쓰지 않는다.
