@@ -181,3 +181,9 @@ sequenceDiagram
 조인 허용 시간이 지나 게스트가 시그널링에 다시 참가하지 못해도 P2P 연결과 세션은 유지하고, 오류를 반복해 기록하지 않는다.
 
 [Design](../../design/collaboration/14-connection-flow.md#guest-signaling-restore) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#guest-signaling-restore)
+
+## Desktop Socket Ownership
+
+Electron에서 렌더러를 새로고침하거나 창을 닫으면 그 화면이 연 WebSocket을 연결 중인 것까지 닫는다. 닫힌 창에는 이벤트를 보내지 않는다.
+
+[Design](../../design/collaboration/14-connection-flow.md#desktop-socket-ownership) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#desktop-socket-ownership)

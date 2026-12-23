@@ -101,3 +101,12 @@
 - Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a guest that cannot rejoin signaling keeps its P2P session
 
 [Specification](../../../specs/collaboration/14-connection-flow.md#guest-signaling-restore) · [Design](../../../design/collaboration/14-connection-flow.md#guest-signaling-restore)
+
+## Desktop Socket Ownership
+
+- Input — 열렸거나 연결 중인 소켓
+- Steps — 렌더러 새로고침 또는 파괴 이벤트를 발생시킨다.
+- Result — 서버 연결이 닫히고 파괴된 렌더러에 메시지를 보내지 않는다.
+- Test: [electron-tests.ts](../../../../scripts/sync-tests/electron-tests.ts) — sockets of a reloaded renderer are closed, including ones still connecting · a destroyed renderer closes its sockets and receives no more events
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#desktop-socket-ownership) · [Design](../../../design/collaboration/14-connection-flow.md#desktop-socket-ownership)

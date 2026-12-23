@@ -83,3 +83,9 @@ flowchart LR
 게스트의 `restoreRoomState` 실패는 경고 한 번만 남기며 룸 코드를 지우지 않는다. 서버 조인 정책은 바꾸지 않는다.
 
 [Specification](../../specs/collaboration/14-connection-flow.md#guest-signaling-restore) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#guest-signaling-restore)
+
+## Desktop Socket Ownership
+
+[main](../../../electron/main.ts)의 `ws-connect`는 소켓을 생성 직후 등록하고 요청한 `webContents`에만 이벤트를 보낸다. `did-navigate`와 `destroyed`에서 소켓을 닫고, 창이 닫히면 `mainWindow`를 비운다.
+
+[Specification](../../specs/collaboration/14-connection-flow.md#desktop-socket-ownership) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#desktop-socket-ownership)

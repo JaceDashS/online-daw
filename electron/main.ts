@@ -112,6 +112,8 @@ function createWindow() {
     }
   }
 
+  mainWindow.on('closed', () => { mainWindow = null; });
+
   // 로드 실패/크래시 디버깅을 위한 최소 로그
   mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
      
@@ -196,53 +198,50 @@ ipcMain.on('http-request-cancel', (event, requestId: string) => { httpRequests.c
 
 // WebSocket 연결 IPC 핸들러
 ipcMain.handle('ws-connect', async (event, { connectionId, url }: { connectionId: string; url: string }) => {
+  const owner = event.sender;
   return new Promise((resolve, reject) => {
     try {
       const ws = new WebSocket(url);
+      // 연결 중에도 정리할 수 있도록 생성 직후 등록합니다.
+      wsConnections.set(connectionId, ws);
+      const notify = (channel: string, payload: object = {}) => {
+        if (!owner.isDestroyed()) owner.send(channel, { connectionId, ...payload });
+      };
+      // 새로고침하거나 창이 사라진 렌더러의 연결은 서버에서도 닫아야 합니다.
+      const dispose = () => ws.close();
+      owner.on('did-navigate', dispose);
+      owner.on('destroyed', dispose);
+
+      // 타임아웃 처리 (10초)
+      const timeout = setTimeout(() => {
+        if (ws.readyState === WebSocket.CONNECTING) {
+          reject(new Error('WebSocket connection timeout'));
+          ws.close();
+        }
+      }, 10000);
 
       ws.on('open', () => {
-        wsConnections.set(connectionId, ws);
-        if (mainWindow) {
-          mainWindow.webContents.send('ws-open', { connectionId });
-        }
+        clearTimeout(timeout);
+        notify('ws-open');
         resolve(undefined);
       });
 
       ws.on('message', (data: Buffer) => {
-        if (mainWindow) {
-          mainWindow.webContents.send('ws-message', {
-            connectionId,
-            data: data.toString(),
-          });
-        }
+        notify('ws-message', { data: data.toString() });
       });
 
       ws.on('error', (error) => {
-        if (mainWindow) {
-          mainWindow.webContents.send('ws-error', {
-            connectionId,
-            error: error.message || 'WebSocket error',
-          });
-        }
-        wsConnections.delete(connectionId);
+        notify('ws-error', { error: error.message || 'WebSocket error' });
         reject(error);
       });
 
       ws.on('close', () => {
-        if (mainWindow) {
-          mainWindow.webContents.send('ws-close-event', { connectionId });
-        }
+        clearTimeout(timeout);
+        owner.removeListener('did-navigate', dispose);
+        owner.removeListener('destroyed', dispose);
+        notify('ws-close-event');
         wsConnections.delete(connectionId);
       });
-
-      // 타임아웃 처리 (10초)
-      setTimeout(() => {
-        if (ws.readyState === WebSocket.CONNECTING) {
-          ws.close();
-          wsConnections.delete(connectionId);
-          reject(new Error('WebSocket connection timeout'));
-        }
-      }, 10000);
     } catch (error) {
       reject(error);
     }
