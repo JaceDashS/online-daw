@@ -35,7 +35,7 @@ import {
   updateMasterVolume,
   updateTimeSignature,
 } from '../../src/store/projectActions';
-import { addTrack, findTrack } from '../../src/store/actions/trackActions';
+import { addTrack, findTrack, removeTrack } from '../../src/store/actions/trackActions';
 import { migrateProjectAtLoad } from '../../src/store/projectMigration';
 import { addNoteToMidiPart, updateNoteInMidiPart } from '../../src/store/actions/noteActions';
 import { addMidiPart, cloneMultipleMidiParts, updateMultipleMidiParts } from '../../src/store/midiPartActions';
@@ -107,6 +107,41 @@ function test(name: string, fn: TestFn): void {
 
 console.log('Store module verification tests\n');
 console.log('='.repeat(60));
+
+test('trackActions: deleting the last solo clears automatic mutes and restores playback', () => {
+  const project = createTestProject();
+  project.tracks = [
+    { ...createTrack('solo'), solo: true },
+    { ...createTrack('audible'), mutedBySolo: true },
+    { ...createTrack('manual'), mute: true, mutedBySolo: true },
+  ];
+  project.midiParts = project.tracks.map(track => ({ id: `part-${track.id}`, trackId: track.id,
+    startTick: 0, durationTicks: 480, notes: [{ note: 60, velocity: 100, startTick: 0, durationTicks: 480 }] }));
+  setProject(project, true);
+  const changes: Array<{ trackId: string; changes: Partial<Track> }> = [];
+  const unsubscribe = subscribeToTrackChanges(event => {
+    if (event.type === 'update') changes.push({ trackId: event.trackId, changes: event.changes });
+  });
+  try {
+    removeTrack('solo');
+    assert.deepEqual(project.tracks.map(track => [track.id, track.mute, track.mutedBySolo]),
+      [['audible', false, false], ['manual', true, false]]);
+    assert.deepEqual(buildPlaybackEvents(project).map(event => event.track.id), ['audible']);
+    assert.deepEqual(changes.map(event => event.trackId), ['audible', 'manual']);
+    assert.equal(project.midiParts.some(part => part.trackId === 'solo'), false);
+  } finally { unsubscribe(); }
+});
+
+test('trackActions: deleting one of multiple solos preserves automatic and manual mutes', () => {
+  const project = createTestProject();
+  project.tracks = [{ ...createTrack('solo'), solo: true }, { ...createTrack('remaining'), solo: true },
+    { ...createTrack('manual'), mute: true, mutedBySolo: true }];
+  setProject(project, true);
+  removeTrack('solo');
+  assert.equal(findTrack('remaining')?.solo, true);
+  assert.equal(findTrack('manual')?.mutedBySolo, true);
+  assert.equal(findTrack('manual')?.mute, true);
+});
 
 test('projectState: getProject returns a valid project', () => {
   resetProject();

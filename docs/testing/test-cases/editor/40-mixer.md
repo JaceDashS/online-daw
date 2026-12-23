@@ -155,3 +155,19 @@
 - 트랙 1의 뮤트를 누르면 트랙 1의 솔로가 해제되고 뮤트가 활성화된다
 - 트랙 1이 솔로이면서 뮤트이면 사실상 아무 소리도 나지 않으므로, 트랙 2, 3의 자동 뮤트가 해제된다
 - 트랙 2, 3의 M 버튼이 비활성 상태로 표시된다
+
+## Remove Solo Tracks
+
+- Input: 솔로 트랙 두 개, 자동 음소거 트랙 한 개, 수동 음소거 트랙 한 개
+- Steps: 솔로 트랙을 차례로 삭제하며 각 단계에서 재생할 음표를 확인한다.
+- Result: 첫 번째 삭제 후 자동 음소거가 유지된다. 마지막 솔로가 사라지면 자동 음소거만 풀리고 수동 음소거는 유지된다.
+- Test: [scripts/store-tests/index.ts](../../../../scripts/store-tests/index.ts) — deleting the last solo clears automatic mutes and restores playback · deleting one of multiple solos preserves automatic and manual mutes
+- Design: [Mixer](../../../design/editor/40-mixer.md)
+
+## Remote Solo Removal
+
+- Input: 게스트가 로컬에서 솔로로 설정한 트랙과 자동 음소거된 다른 트랙
+- Steps: 원격 삭제 이벤트와 삭제 후의 전체 프로젝트를 각각 별도로 수신한다.
+- Result: 두 경우 모두 자동 음소거가 해제된다. 게스트의 음소거 설정은 상대에게 전송되지 않는다.
+- Test: [scripts/sync-tests/index.ts](../../../../scripts/sync-tests/index.ts) — remote track removal clears last solo mutes without echoing local flags · snapshot removal of last local solo clears automatic mutes and preserves manual mute
+- Design: [Mixer](../../../design/editor/40-mixer.md)

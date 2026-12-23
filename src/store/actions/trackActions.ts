@@ -65,7 +65,8 @@ export const addTrack = (track: Track, origin: 'local' | 'peer' = 'local'): void
  * @param trackId - 삭제할 트랙의 ID
  */
 export const removeTrack = (trackId: string): void => {
-  if (!findTrackById(trackId)) return;
+  const removedTrack = findTrackById(trackId);
+  if (!removedTrack) return;
   // 해당 트랙에 속한 모든 MIDI 파트 찾기 (인덱스 사용)
   const partsToRemove = findMidiPartsByTrackId(trackId);
   
@@ -76,6 +77,11 @@ export const removeTrack = (trackId: string): void => {
   
   // 트랙 삭제
   removeTrackFromProject(trackId);
+  if (removedTrack.solo && !getProject().tracks.some(track => track.solo)) {
+    for (const track of getProject().tracks) {
+      if (track.mutedBySolo) updateTrack(track.id, { mutedBySolo: false });
+    }
+  }
   notifyTrackChange(trackId, {}, 'remove');
   notifyProjectChange({ type: 'track' as const, trackId });
 };

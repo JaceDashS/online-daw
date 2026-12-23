@@ -11,6 +11,7 @@ import { mock as clock } from 'node:test';
 
 import { mergeNotes, splitNote, undoMidiPart, redoMidiPart } from '../../src/store/projectStore';
 import { SyncManager } from '../../src/core/sync/SyncManager';
+import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
 import { playbackController } from '../../src/core/audio/PlaybackController';
 import { CollaborationManager } from '../../src/core/sync/CollaborationManager';
 import { isCollaborationSessionActive, setCollaborationManager } from '../../src/core/sync/collaborationSession';
@@ -163,6 +164,58 @@ test('compound actions synchronize once and stale patches repair only their part
   assert.equal(guest.sentToHost[0].type, 'part-repair-request');
   assert.equal(getProject().midiParts[0].notes[0].velocity, 3);
   receiver.disconnect();
+});
+
+test('remote track removal clears last solo mutes without echoing local flags', () => {
+  for (const remainingSolo of [false, true]) {
+    const project = createTestProject();
+    project.tracks[0].mutedBySolo = true;
+    project.tracks.push({ ...createTrack('removed'), solo: true },
+      { ...createTrack('manual'), mute: true, mutedBySolo: true });
+    if (remainingSolo) project.tracks.push({ ...createTrack('other-solo'), solo: true });
+    setProject(project, true);
+    const mock = createMockCollaborationManager({ clientId: 'guest', isHost: false });
+    const manager = new SyncManager(mock.manager);
+    try {
+      const message: ChangeMessage = { protocolVersion: 3, id: 'remove-solo', type: 'change',
+        from: 'host', timestamp: 1, data: { change: { type: 'track-remove', trackId: 'removed',
+          value: null, timestamp: 1, clientId: 'host' } } };
+      mock.p2pCallbacks[0](message);
+      mock.p2pCallbacks[0](message);
+      assert.equal(project.tracks[0].mutedBySolo, remainingSolo);
+      assert.equal(project.tracks.find(track => track.id === 'manual')?.mute, true);
+      assert.deepEqual(buildPlaybackEvents(project).map(event => event.track.id), remainingSolo ? [] : ['track-1']);
+      assert.equal(mock.sentToHost.length, 0);
+      assert.equal(mock.broadcasts.length, 0);
+    } finally { manager.disconnect(); }
+  }
+});
+
+test('snapshot removal of last local solo clears automatic mutes and preserves manual mute', () => {
+  for (const remainingSolo of [false, true]) {
+    const local = createTestProject();
+    local.tracks[0].mutedBySolo = true;
+    local.tracks.push({ ...createTrack('removed'), solo: true },
+      { ...createTrack('manual'), mute: true, mutedBySolo: true });
+    if (remainingSolo) local.tracks.push({ ...createTrack('other-solo'), solo: true });
+    setProject(local, true);
+    const mock = createMockCollaborationManager({ clientId: 'guest', isHost: false });
+    const manager = new SyncManager(mock.manager);
+    const snapshot = createTestProject();
+    snapshot.tracks.push(createTrack('manual'));
+    if (remainingSolo) snapshot.tracks.push(createTrack('other-solo'));
+    try {
+      manager.applyProjectState(snapshot);
+      const applied = getProject();
+      assert.equal(applied.tracks[0].mutedBySolo, remainingSolo);
+      assert.equal(applied.tracks.find(track => track.id === 'manual')?.mute, true);
+      assert.equal(applied.tracks.find(track => track.id === 'manual')?.mutedBySolo, remainingSolo);
+      assert.deepEqual(buildPlaybackEvents(applied).map(event => event.track.id), remainingSolo ? [] : ['track-1']);
+      assert.equal(mock.sentToHost.length, 0);
+      assert.equal(mock.broadcasts.length, 0);
+      assert.equal(snapshot.tracks[0].mutedBySolo, false);
+    } finally { manager.disconnect(); }
+  }
 });
 
 test('SyncManager: applyProjectState migrates legacy timing without echoing changes', () => {

@@ -298,6 +298,9 @@ export class SyncManager {
         track.mutedBySolo = flags?.mutedBySolo ?? false;
         track.previousMute = flags?.previousMute;
       }
+      if ([...local.values()].some(track => track.solo) && !project.tracks.some(track => track.solo)) {
+        for (const track of project.tracks) track.mutedBySolo = false;
+      }
       this.clearMixerState();
       this.waitingParts.clear();
       this.waitingCount = 0;
