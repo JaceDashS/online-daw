@@ -133,7 +133,14 @@ See [Sample Decoding Test Cases](10-sample-decoding.md) for bundled decoder fail
 
 ## Page Hidden And Restored
 
-- Input: A running transport when the page fires `pagehide` or `beforeunload`, then is restored from the back-forward cache.
+- Input: A running transport when the page fires `pagehide`, then is restored from the back-forward cache.
 - Steps: Restore the page and press Play.
 - Result: The transport shows paused at the last position and Play starts it again.
 - Test: [transport-lifecycle.spec.ts](../../../../e2e/transport-lifecycle.spec.ts) — stops the transport on pagehide and plays again after a back-forward cache restore
+
+## Cancelled Page Leave
+
+- Input: A running transport when the page fires `beforeunload` and the user stays.
+- Steps: Wait after the event.
+- Result: The transport keeps playing.
+- Test: [transport-lifecycle.spec.ts](../../../../e2e/transport-lifecycle.spec.ts) — keeps playing when leaving the page is cancelled

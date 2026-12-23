@@ -334,7 +334,7 @@ export async function cleanupAllResources(): Promise<void> {
 #### 호출 시점
 
 1. **페이지 언마운트**: `DawPage.tsx`의 `useEffect` cleanup
-2. **브라우저 이벤트**: `beforeunload`, `pagehide` 이벤트 리스너
+2. **브라우저 이벤트**: `persisted`가 아닌 `pagehide` 이벤트 리스너
 
 ---
 
@@ -390,8 +390,7 @@ graph LR
     B --> C[리소스 사용]
     C --> D{이벤트 발생}
     D -->|컴포넌트 언마운트| E[cleanupAllResources]
-    D -->|beforeunload| E
-    D -->|pagehide| E
+    D -->|pagehide, persisted=false| E
     E --> F[리소스 해제 완료]
     
     style A fill:#e1f5ff
@@ -417,32 +416,24 @@ useEffect(() => {
 
 ### 브라우저 이벤트
 
-페이지 종료/숨김 시에도 리소스를 정리합니다.
+페이지가 실제로 사라질 때도 리소스를 정리합니다.
 
 ```typescript
 useEffect(() => {
-  const handleBeforeUnload = () => {
-    void cleanupAllResources();
-  };
-  
-  const handlePageHide = () => {
+  const handlePageHide = (event: PageTransitionEvent) => {
+    if (event.persisted) return;
     void cleanupAllResources();
   };
 
-  window.addEventListener('beforeunload', handleBeforeUnload);
   window.addEventListener('pagehide', handlePageHide);
-
-  return () => {
-    window.removeEventListener('beforeunload', handleBeforeUnload);
-    window.removeEventListener('pagehide', handlePageHide);
-  };
+  return () => window.removeEventListener('pagehide', handlePageHide);
 }, []);
 ```
 
 #### 특징
 
-- `beforeunload`: 페이지 종료 전 리소스 해제
-- `pagehide`: 페이지 숨김 시 리소스 해제 (모바일 등에서 중요)
+- `beforeunload`: 사용자가 취소할 수 있으므로 리소스를 해제하지도, 재생을 멈추지도 않는다
+- `pagehide`: 재생은 항상 일시정지하고, 자원은 `persisted`가 아닐 때만 해제한다
 - 비동기 함수이므로 완료를 기다리지 않고 호출 (페이지 전환이 급한 경우 대비)
 
 ---
