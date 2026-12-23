@@ -519,6 +519,28 @@ test('Metronome clicks follow every tempo change of the tempo map', () => {
   assert.equal(metronome.getBeatNumber(3), 1);
 });
 
+test('Metronome keeps recent tick keys when the audio clock is far ahead of the timeline', () => {
+  let started = 0;
+  let buffers = 0;
+  const node = { gain: { value: 1 }, connect() {}, disconnect() {} };
+  const context = {
+    currentTime: 10_000, sampleRate: 48000,
+    createBuffer: (_channels: number, length: number) => {
+      buffers += 1;
+      return { duration: 0.05, getChannelData: () => new Float32Array(length) };
+    },
+    createGain: () => node,
+    createBufferSource: () => ({ connect() {}, start: () => { started += 1; }, stop() {}, onended: null }),
+  } as unknown as AudioContext;
+  const metronome = new Metronome();
+  metronome.setContext(context, node as unknown as GainNode);
+  metronome.setContext(context, node as unknown as GainNode);
+  assert.equal(buffers, 2, 'tick sounds are generated once per context');
+  for (let beat = 0; beat <= 1000; beat++) metronome.playTick(beat * 0.5, 10_000);
+  metronome.playTick(500, 10_000);
+  assert.equal(started, 1001, 'a tick that was just scheduled is not scheduled again');
+});
+
 test('countActiveBars lights bars from the bottom and only changes at thresholds', () => {
   assert.equal(countActiveBars(-Infinity), 0);
   assert.equal(countActiveBars(Number.NaN), 0);

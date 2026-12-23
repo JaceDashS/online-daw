@@ -24,9 +24,10 @@ export class Metronome {
    * AudioContext를 설정합니다
    */
   setContext(context: AudioContext, masterGain: GainNode): void {
-    if (this.context && this.context !== context) this.clearScheduledTicks();
-    this.context = context;
     this.masterGain = masterGain;
+    if (this.context === context) return;
+    if (this.context) this.clearScheduledTicks();
+    this.context = context;
     this.generateTickSounds();
   }
 
@@ -122,11 +123,10 @@ export class Metronome {
     }
     this.scheduledTicks.add(timeKey);
 
-    // 오래된 틱 제거 (메모리 관리)
+    // 오래된 틱 제거 (메모리 관리). 키는 재생 시간이므로 AudioContext 시간과 비교하지 않는다.
     if (this.scheduledTicks.size > 1000) {
-      const currentTimeKey = Math.round(this.context.currentTime * 1000);
       for (const key of this.scheduledTicks) {
-        if (key < currentTimeKey - 5000) {
+        if (key < timeKey - 5000) {
           this.scheduledTicks.delete(key);
         }
       }

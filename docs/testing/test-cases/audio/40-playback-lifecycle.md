@@ -111,3 +111,10 @@ See [Sample Decoding Test Cases](10-sample-decoding.md) for bundled decoder fail
 - Steps: Start the playback time store.
 - Result: The playhead starts at 0 s. Only worker clock ticks are throttled, never an explicit position.
 - Test: [playback-clock-tests.ts](../../../../scripts/unit-tests/playback-clock-tests.ts) — same-millisecond backward seek
+
+## Metronome Tick Bookkeeping
+
+- Input: A long session in which the audio clock is far ahead of the timeline, with more than 1000 scheduled beats.
+- Steps: Request a beat that was just scheduled.
+- Result: It is not scheduled twice, and tick sounds are generated once per audio context.
+- Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — Metronome keeps recent tick keys when the audio clock is far ahead of the timeline
