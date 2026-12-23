@@ -65,3 +65,12 @@
 - Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — register and join surface server errors instead of timing out
 
 [Specification](../../../specs/collaboration/14-connection-flow.md#room-registration-errors) · [Design](../../../design/collaboration/14-connection-flow.md#room-registration-errors)
+
+## Late Room Deletion
+
+- Input — 응답이 지연되는 `DELETE` 요청
+- Steps — 호스팅을 끝내고 새 방을 만든 뒤 이전 삭제 응답을 전달한다.
+- Result — 새 룸 코드와 hostToken이 남는다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a late room deletion does not clear the next hosting session
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#late-room-deletion) · [Design](../../../design/collaboration/14-connection-flow.md#late-room-deletion)

@@ -612,6 +612,7 @@ export class SignalingClient {
    * 룸 삭제 (호스트)
    */
   async deleteRoom(roomCode: string): Promise<void> {    
+    const token = this.hostToken;
     const response = await this.transport.request(withJaceAuth({
       url: buildApiUrl(`/rooms/${roomCode}`),
       method: 'DELETE',
@@ -625,6 +626,8 @@ export class SignalingClient {
       console.error('[SignalingClient] Room deletion failed:', response.status, error.code ?? '');
       throw error;
     }    
+    // 요청을 기다리는 동안 새 세션이 시작됐으면 그 상태를 지우지 않습니다.
+    if (this.hostToken !== token || (this.roomCode !== null && this.roomCode !== roomCode)) return;
     // 룸 코드·호스트 토큰 초기화
     this.roomCode = null;
     this.hostToken = null;

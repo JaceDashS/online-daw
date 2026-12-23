@@ -59,3 +59,9 @@ flowchart LR
 `SignalingClient.sendAndAwait`가 성공 action과 `error`의 수신 함수를 등록한 뒤 요청을 보내고, 성공·오류·5초 초과 때 모두 해제한다. `error`에는 `roomCode`가 없을 수 있다.
 
 [Specification](../../specs/collaboration/14-connection-flow.md#room-registration-errors) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#room-registration-errors)
+
+## Late Room Deletion
+
+`SignalingClient.deleteRoom`은 요청 때의 hostToken과 룸 코드가 그대로일 때만 상태와 보관 정보를 지운다.
+
+[Specification](../../specs/collaboration/14-connection-flow.md#late-room-deletion) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#late-room-deletion)

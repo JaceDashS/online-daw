@@ -157,3 +157,9 @@ sequenceDiagram
 방 등록·참가 중 서버가 `error`를 보내면 시간 초과를 기다리지 않고 그 문구로 실패한다.
 
 [Design](../../design/collaboration/14-connection-flow.md#room-registration-errors) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#room-registration-errors)
+
+## Late Room Deletion
+
+늦게 끝난 방 삭제는 그 사이에 시작한 호스팅의 룸 코드와 hostToken을 지우지 않는다.
+
+[Design](../../design/collaboration/14-connection-flow.md#late-room-deletion) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#late-room-deletion)

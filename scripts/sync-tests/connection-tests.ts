@@ -229,6 +229,39 @@ test('register and join surface server errors instead of timing out', async () =
   assert.equal(listeners(silent), 0, 'join removes its listener on timeout');
 });
 
+test('a late room deletion does not clear the next hosting session', async () => {
+  const storage = new Map<string, string>();
+  Object.assign(globalThis, { sessionStorage: { getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => storage.set(k, v), removeItem: (k: string) => storage.delete(k) } });
+  let finishDelete!: (response: IHttpResponse) => void;
+  let token = 'old';
+  setTransport({ connectWebSocket: async () => { throw new Error('unused'); },
+    request: options => options.method === 'DELETE'
+      ? new Promise(resolve => { finishDelete = resolve; })
+      : Promise.resolve(ok({ roomCode: token === 'old' ? '1111' : '2222', hostToken: token })) });
+  const register = (request: { action: string }) => request.action === 'register'
+    ? { action: 'registered', roomCode: token === 'old' ? '1111' : '2222' } : null;
+  const client = signalingClient(register);
+  try {
+    await client.registerRoom('host');
+    const deleting = client.deleteRoom('1111');
+    client.disconnect();
+    token = 'new';
+    const next = signalingClient(register);
+    Object.assign(client, { isConnected: true, ws: (next as unknown as { ws: unknown }).ws });
+    (client as unknown as { ws: { send(data: string): void } }).ws.send = data => {
+      if (JSON.parse(data).action === 'register') queueMicrotask(() =>
+        (client as unknown as { handleMessage(m: object): void }).handleMessage({ action: 'registered', roomCode: '2222' }));
+    };
+    await client.registerRoom('host');
+    finishDelete(ok({}));
+    await deleting;
+    assert.equal(client.currentRoomCode, '2222');
+    assert.equal(loadHostRoom('host')?.hostToken, 'new');
+    assert.equal((client as unknown as { hostToken: string }).hostToken, 'new');
+  } finally { Reflect.deleteProperty(globalThis, 'sessionStorage'); }
+});
+
 function restoring(isHost: boolean, result: () => Promise<unknown>) {
   const manager = new CollaborationManager();
   const calls: string[] = [];
