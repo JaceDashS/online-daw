@@ -117,6 +117,8 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
   // 렌더링 순서대로 중복 횟수를 붙인다. 중복이 아닌 노트의 key는 그대로 유지된다.
   const timeOffsetTicks = dragStartNotes.length ? mapper.tickDelta(dragStartNotes[0].note.startTick, dragOffset.time) : 0;
   const noteKeyCounts = new Map<string, number>();
+  // 선택이 많으면 노트마다 드래그 목록을 훑는 비용이 커지므로 인덱스를 먼저 모은다.
+  const draggedIndices = new Set(isDragging ? dragStartNotes.map(dn => dn.index) : []);
   return (
     <>
       {/* 미디 노트 렌더링 */}
@@ -135,7 +137,7 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
           return null;
         }
 
-        const isDragged = isDragging && dragStartNotes.some(dn => dn.index === index);
+        const isDragged = draggedIndices.has(index);
         const isResized = resizingNoteIndex === index;
         
         // 복제 모드일 때는 원본 노트는 그 자리에 표시 (드래그 오프셋 적용 안함)
