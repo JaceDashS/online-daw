@@ -12,7 +12,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  position: relative;
+  /* 한 줄에 다 들어가지 않으면 겹치지 않고 다음 줄로 넘긴다. */
+  flex-wrap: wrap;
+  gap: 8px;
   min-height: 30px;
 }
 
@@ -32,7 +34,8 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  flex: 1;
+  flex: 1 1 0;
+  min-width: max-content;
 }
 
 .toolbarCenter {
@@ -40,16 +43,14 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
 }
 
 .toolbarRight {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  flex: 1;
+  flex: 1 1 0;
+  min-width: max-content;
   gap: 12px;
 }
 
