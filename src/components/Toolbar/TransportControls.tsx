@@ -108,6 +108,22 @@ const TransportControls: React.FC = () => {
     playbackController.setMetronomeEnabled(ui.isMetronomeOn);
   }, [ui.isMetronomeOn]);
 
+  // DawPage는 pagehide/beforeunload에서 오디오를 해제한다. 뒤로 가기 캐시에서 복원되면 페이지가 그대로
+  // 이어지므로, 재생 상태도 함께 일시정지해 Play로 다시 시작할 수 있게 한다.
+  useEffect(() => {
+    const stopForUnload = () => {
+      if (!isPlayingRef.current) return;
+      lastLocalActionRef.current = { action: 'pause', at: Date.now() };
+      setIsPlaying(false);
+    };
+    window.addEventListener('pagehide', stopForUnload);
+    window.addEventListener('beforeunload', stopForUnload);
+    return () => {
+      window.removeEventListener('pagehide', stopForUnload);
+      window.removeEventListener('beforeunload', stopForUnload);
+    };
+  }, []);
+
   const clearScheduledPause = useCallback(() => {
     if (pauseTimerRef.current !== null) {
       clearTimeout(pauseTimerRef.current);

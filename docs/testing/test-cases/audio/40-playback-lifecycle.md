@@ -130,3 +130,10 @@ See [Sample Decoding Test Cases](10-sample-decoding.md) for bundled decoder fail
 - Steps: Deliver the endings of the replaced voices, then release the key.
 - Result: Only the newest voice remains and the release stops it.
 - Test: [audio-engine-lifecycle-tests.ts](../../../../scripts/unit-tests/audio-engine-lifecycle-tests.ts) — repeated preview of one pitch leaves a single voice that key-up releases
+
+## Page Hidden And Restored
+
+- Input: A running transport when the page fires `pagehide` or `beforeunload`, then is restored from the back-forward cache.
+- Steps: Restore the page and press Play.
+- Result: The transport shows paused at the last position and Play starts it again.
+- Test: [transport-lifecycle.spec.ts](../../../../e2e/transport-lifecycle.spec.ts) — stops the transport on pagehide and plays again after a back-forward cache restore

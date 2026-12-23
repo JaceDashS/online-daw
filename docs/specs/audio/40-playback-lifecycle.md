@@ -15,3 +15,11 @@
 - Result: A는 재생되지 않고 B는 예정대로 재생할 수 있다.
 
 [Design](../../design/audio/40-playback-lifecycle.md) · [Tests](../../testing/test-cases/audio/40-playback-lifecycle.md#resume-active-notes)
+
+## Leaving The Page
+
+페이지를 떠나면 재생을 일시정지한다. 뒤로 가기 캐시에서 복원된 화면에서는 Play로 마지막 위치부터 다시 재생할 수 있어야 한다.
+
+- Input: 재생 중에 다른 페이지로 이동한 뒤 뒤로 가기로 돌아온다.
+- Steps: Play를 누른다.
+- Result: 마지막 위치부터 소리와 플레이헤드가 다시 움직인다.
