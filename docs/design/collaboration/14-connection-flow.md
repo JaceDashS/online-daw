@@ -89,3 +89,9 @@ flowchart LR
 [main](../../../electron/main.ts)의 `ws-connect`는 소켓을 생성 직후 등록하고 요청한 `webContents`에만 이벤트를 보낸다. `did-navigate`와 `destroyed`에서 소켓을 닫고, 창이 닫히면 `mainWindow`를 비운다.
 
 [Specification](../../specs/collaboration/14-connection-flow.md#desktop-socket-ownership) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#desktop-socket-ownership)
+
+## Desktop Socket Events
+
+[preload](../../../electron/preload.ts)는 `wsSetListeners` 전의 이벤트를 보관했다가 순서대로 전달하고, `wsSend` 거절을 `onerror`로 바꾼다. [ElectronTransport](../../../src/transport/ElectronTransport.ts)는 `onmessage` 지정 전 메시지를 보관하며 이미 닫힌 소켓을 열림으로 표시하지 않는다.
+
+[Specification](../../specs/collaboration/14-connection-flow.md#desktop-socket-events) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#desktop-socket-events)

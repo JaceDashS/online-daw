@@ -187,3 +187,9 @@ sequenceDiagram
 Electron에서 렌더러를 새로고침하거나 창을 닫으면 그 화면이 연 WebSocket을 연결 중인 것까지 닫는다. 닫힌 창에는 이벤트를 보내지 않는다.
 
 [Design](../../design/collaboration/14-connection-flow.md#desktop-socket-ownership) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#desktop-socket-ownership)
+
+## Desktop Socket Events
+
+연결 직후 수신 함수를 등록하기 전에 도착한 메시지와 종료를 잃지 않는다. 전송 실패는 연결 오류로 알린다.
+
+[Design](../../design/collaboration/14-connection-flow.md#desktop-socket-events) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#desktop-socket-events)

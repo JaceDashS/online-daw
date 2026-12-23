@@ -94,9 +94,11 @@ export class ElectronTransport implements ITransport {
     let onmessageHandler: ((event: { data: string }) => void) | null = null;
     let onerrorHandler: ((error: Error) => void) | null = null;
     let oncloseHandler: (() => void) | null = null;
+    // onmessage를 지정하기 전에 받은 메시지
+    const earlyMessages: Array<{ data: string }> = [];
 
     const notifyOpen = () => {
-      if (isOpen) {
+      if (isOpen || currentReadyState === WebSocketReadyState.CLOSED) {
         return;
       }
       isOpen = true;
@@ -138,6 +140,7 @@ export class ElectronTransport implements ITransport {
       },
       set onmessage(handler: ((event: { data: string }) => void) | null) {
         onmessageHandler = handler;
+        if (handler) earlyMessages.splice(0).forEach(handler);
       },
       get onerror(): ((error: Error) => void) | null {
         return onerrorHandler;
@@ -161,6 +164,8 @@ export class ElectronTransport implements ITransport {
       onmessage: (event: { data: string }) => {
         if (onmessageHandler) {
           onmessageHandler(event);
+        } else {
+          earlyMessages.push(event);
         }
       },
       onerror: (error: Error) => {

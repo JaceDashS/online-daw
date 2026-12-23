@@ -1,42 +1,42 @@
 import type { LoadedFile } from '../src/types/electron';
 import { contextBridge, ipcRenderer } from 'electron';
 
-// WebSocket 연결 관리 (connectionId -> 이벤트 리스너)
-const wsEventListeners = new Map<string, {
+type WsListeners = {
   onopen?: () => void;
   onmessage?: (event: { data: string }) => void;
   onerror?: (error: Error) => void;
   onclose?: () => void;
-}>();
+};
+
+// WebSocket 연결 관리 (connectionId -> 이벤트 리스너)
+const wsEventListeners = new Map<string, WsListeners>();
+// 렌더러가 리스너를 등록하기 전에 도착한 이벤트
+const wsPendingEvents = new Map<string, Array<(listeners: WsListeners) => void>>();
+
+function deliver(connectionId: string, event: (listeners: WsListeners) => void) {
+  const listeners = wsEventListeners.get(connectionId);
+  if (listeners) event(listeners);
+  else wsPendingEvents.get(connectionId)?.push(event);
+}
 
 // IPC 이벤트 리스너 등록
 ipcRenderer.on('ws-open', (event, { connectionId }: { connectionId: string }) => {
-  const listeners = wsEventListeners.get(connectionId);
-  if (listeners?.onopen) {
-    listeners.onopen();
-  }
+  deliver(connectionId, listeners => listeners.onopen?.());
 });
 
 ipcRenderer.on('ws-message', (event, { connectionId, data }: { connectionId: string; data: string }) => {
-  const listeners = wsEventListeners.get(connectionId);
-  if (listeners?.onmessage) {
-    listeners.onmessage({ data });
-  }
+  deliver(connectionId, listeners => listeners.onmessage?.({ data }));
 });
 
 ipcRenderer.on('ws-error', (event, { connectionId, error }: { connectionId: string; error: string }) => {
-  const listeners = wsEventListeners.get(connectionId);
-  if (listeners?.onerror) {
-    listeners.onerror(new Error(error));
-  }
+  deliver(connectionId, listeners => listeners.onerror?.(new Error(error)));
 });
 
 ipcRenderer.on('ws-close-event', (event, { connectionId }: { connectionId: string }) => {
-  const listeners = wsEventListeners.get(connectionId);
-  if (listeners?.onclose) {
-    listeners.onclose();
-  }
-  wsEventListeners.delete(connectionId);
+  deliver(connectionId, listeners => {
+    listeners.onclose?.();
+    wsEventListeners.delete(connectionId);
+  });
 });
 
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -78,29 +78,37 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   wsConnect: async (url: string): Promise<string> => {
     const connectionId = `ws-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    await ipcRenderer.invoke('ws-connect', { connectionId, url });
+    wsPendingEvents.set(connectionId, []);
+    try {
+      await ipcRenderer.invoke('ws-connect', { connectionId, url });
+    } catch (error) {
+      wsPendingEvents.delete(connectionId);
+      throw error;
+    }
     return connectionId;
   },
   
   // WebSocket 메시지 전송
   wsSend: (connectionId: string, data: string) => {
-    ipcRenderer.invoke('ws-send', { connectionId, data });
+    ipcRenderer.invoke('ws-send', { connectionId, data }).catch((error: unknown) => {
+      deliver(connectionId, listeners =>
+        listeners.onerror?.(error instanceof Error ? error : new Error(String(error))));
+    });
   },
   
   // WebSocket 연결 종료
   wsClose: (connectionId: string) => {
     ipcRenderer.invoke('ws-close', { connectionId });
     wsEventListeners.delete(connectionId);
+    wsPendingEvents.delete(connectionId);
   },
   
   // WebSocket 이벤트 리스너 등록
-  wsSetListeners: (connectionId: string, listeners: {
-    onopen?: () => void;
-    onmessage?: (event: { data: string }) => void;
-    onerror?: (error: Error) => void;
-    onclose?: () => void;
-  }) => {
+  wsSetListeners: (connectionId: string, listeners: WsListeners) => {
     wsEventListeners.set(connectionId, listeners);
+    const pending = wsPendingEvents.get(connectionId) ?? [];
+    wsPendingEvents.delete(connectionId);
+    pending.forEach(event => event(listeners));
   },
 });
 

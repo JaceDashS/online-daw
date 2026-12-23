@@ -110,3 +110,12 @@
 - Test: [electron-tests.ts](../../../../scripts/sync-tests/electron-tests.ts) — sockets of a reloaded renderer are closed, including ones still connecting · a destroyed renderer closes its sockets and receives no more events
 
 [Specification](../../../specs/collaboration/14-connection-flow.md#desktop-socket-ownership) · [Design](../../../design/collaboration/14-connection-flow.md#desktop-socket-ownership)
+
+## Desktop Socket Events
+
+- Input — 등록 전에 도착한 메시지·종료, 거절되는 전송
+- Steps — 연결한 뒤 수신 함수를 지정하고 메시지를 보낸다.
+- Result — 메시지가 순서대로 전달되고 종료·전송 실패가 상태와 오류로 나타난다.
+- Test: [electron-tests.ts](../../../../scripts/sync-tests/electron-tests.ts) — events that arrive before listeners are delivered, and a failed send is reported · a socket that closes before the listeners are set is not reported as open
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#desktop-socket-events) · [Design](../../../design/collaboration/14-connection-flow.md#desktop-socket-events)

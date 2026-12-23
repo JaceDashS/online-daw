@@ -110,3 +110,47 @@ test('a destroyed renderer closes its sockets and receives no more events', asyn
   assert.equal(await closed, true);
   assert.equal(sender.listenerCount('did-navigate'), 0);
 });
+
+test('events that arrive before listeners are delivered, and a failed send is reported', async () => {
+  let connectionId = '';
+  invoke = async (channel, args) => {
+    if (channel === 'ws-connect') connectionId = (args as { connectionId: string }).connectionId;
+    if (channel === 'ws-send') throw new Error('WebSocket is not connected');
+  };
+  const emit = (channel: string, payload: object = {}) => ipcListeners.get(channel)!({}, { connectionId, ...payload });
+  Object.assign(globalThis, { window: { electronAPI: {
+    ...api,
+    wsConnect: async (target: string) => {
+      const id = await (api.wsConnect as (url: string) => Promise<string>)(target);
+      emit('ws-message', { data: 'first' });
+      return id;
+    },
+  } } });
+  try {
+    const socket = await new ElectronTransport().connectWebSocket(url);
+    emit('ws-message', { data: 'second' });
+    const received: string[] = [];
+    const errors: string[] = [];
+    socket.onerror = error => errors.push(error.message);
+    socket.onmessage = event => received.push(event.data);
+    assert.deepEqual(received, ['first', 'second']);
+    socket.send('x');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(errors, ['WebSocket is not connected']);
+    assert.equal(socket.readyState, 3);
+  } finally { Reflect.deleteProperty(globalThis, 'window'); }
+});
+
+test('a socket that closes before the listeners are set is not reported as open', async () => {
+  let connectionId = '';
+  invoke = async (channel, args) => {
+    if (channel !== 'ws-connect') return;
+    connectionId = (args as { connectionId: string }).connectionId;
+    ipcListeners.get('ws-close-event')!({}, { connectionId });
+  };
+  Object.assign(globalThis, { window: { electronAPI: api } });
+  try {
+    const socket = await new ElectronTransport().connectWebSocket(url);
+    assert.equal(socket.readyState, 3);
+  } finally { Reflect.deleteProperty(globalThis, 'window'); }
+});
