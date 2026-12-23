@@ -132,6 +132,8 @@ export class SignalingClient {
   
   // 중복 연결 방지: 연결 중인 Promise 저장
   private connectingPromise: Promise<void> | null = null;
+  private cancelConnection: (() => void) | null = null;
+  private reconnectEnabled = true;
 
   constructor(_serverUrl?: string) {
     // Transport 인스턴스 가져오기 (플랫폼 자동 감지)
@@ -147,139 +149,87 @@ export class SignalingClient {
    * WebSocket 연결
    */
   async connect(): Promise<void> {
-    const OPEN = 1; // WebSocket.OPEN 상수
-    const CONNECTING = 0; // WebSocket.CONNECTING 상수
-    
-    // 이미 연결되어 있으면 즉시 반환
-    if (this.ws && this.ws.readyState === OPEN) {
-      return; // 이미 연결됨
-    }
-
-    // 이미 연결 중이면 기존 Promise 반환 (중복 연결 방지)
-    if (this.connectingPromise) {
-      verboseLog('[SignalingClient] Connection already in progress, waiting...');
-      return this.connectingPromise;
-    }
-
-    // CONNECTING 상태일 때도 기존 연결 완료 대기
-    if (this.ws && this.ws.readyState === CONNECTING) {
-      verboseLog('[SignalingClient] WebSocket is connecting, waiting for completion...');
-      return new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          reject(new Error('WebSocket connection timeout: Unable to connect to server. Please check your connection and try again.'));
-        }, 10000);
-
-        const originalOnOpen = this.ws!.onopen;
-        this.ws!.onopen = () => {
-          clearTimeout(timeout);
-          if (originalOnOpen) {
-            originalOnOpen();
-          }
-          resolve();
-        };
-
-        const originalOnError = this.ws!.onerror;
-        this.ws!.onerror = (error) => {
-          clearTimeout(timeout);
-          if (originalOnError) {
-            originalOnError(error);
-          }
-          reject(new Error('WebSocket connection failed. Please check your connection and try again.'));
-        };
-      });
-    }
-
-    // wss://{API host}/online-sequencer/signaling?clientId=...
+    if (this.connectingPromise) return this.connectingPromise;
+    if (this.connected) return;
     const wsUrl = buildWebSocketUrl('/signaling', { clientId: this.clientId });
-    verboseLog('Connecting to WebSocket:', wsUrl);
-    
-    // WebSocket 연결 타임아웃 (10초)
-    let resolveOpen: (() => void) | null = null;
-    let rejectOpen: ((error: Error) => void) | null = null;
-    const openPromise = new Promise<void>((resolve, reject) => {
+    this.reconnectEnabled = true;
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    let active = true;
+    let settled = false;
+    let socket: IWebSocket | null = null;
+    let resolveOpen!: () => void;
+    let rejectOpen!: (error: Error) => void;
+    const pending = new Promise<void>((resolve, reject) => {
       resolveOpen = resolve;
       rejectOpen = reject;
     });
-    const connectionTimeout = setTimeout(() => {
-      if (this.ws && this.ws.readyState !== OPEN) {
-        this.ws.close();
-        console.error('[SignalingClient] WebSocket connection timeout');
-        this.connectingPromise = null; // Promise 초기화
-        rejectOpen?.(new Error('WebSocket connection timeout: Unable to connect to server. Please check your connection and try again.'));
+    this.connectingPromise = pending;
+    const settle = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (this.connectingPromise === pending) this.connectingPromise = null;
+      if (error) rejectOpen(error);
+      else resolveOpen();
+    };
+    const stop = (error: Error, reconnect: boolean) => {
+      if (!active) return;
+      active = false;
+      settle(error);
+      if (this.ws === socket) this.ws = null;
+      this.isConnected = false;
+      if (this.cancelConnection === cancel) this.cancelConnection = null;
+      socket?.close();
+      if (reconnect && this.reconnectEnabled && this.reconnectAttempts < this.maxReconnectAttempts) {
+        this.scheduleReconnect();
       }
+    };
+    const cancel = () => stop(new Error('WebSocket connection canceled'), false);
+    this.cancelConnection = cancel;
+    const timeout = setTimeout(() => {
+      stop(new Error('WebSocket connection timeout: Unable to connect to server. Please check your connection and try again.'), true);
     }, 10000);
-    
-    // 연결 Promise 생성 (중복 방지)
-    this.connectingPromise = (async () => {
-      try {
-        // Transport를 통해 WebSocket 연결
-        this.ws = await this.transport.connectWebSocket(wsUrl);
-
-        this.ws.onopen = () => {
-          clearTimeout(connectionTimeout);
-          this.isConnected = true;
-          this.reconnectAttempts = 0;
-          this.connectingPromise = null; // 연결 완료 시 Promise 초기화
-          verboseLog('WebSocket connection opened');
-          
-          // 재연결 시 룸 상태 복원
-          if (this.roomCode) {
-            this.restoreRoomState().catch((error) => {
-              console.error('[SignalingClient] Failed to restore room state:', error);
-            });
-          }
-          resolveOpen?.();
-        };
-
-        this.ws.onmessage = (event) => {
-          try {
-            const message: ServerToClientMessage = JSON.parse(event.data);
-            verboseLog('Received message:', JSON.stringify(message, null, 2));
-            this.handleMessage(message);
-          } catch (error) {
-            console.error('[SignalingClient] Error parsing message:', error);
-          }
-        };
-
-        this.ws.onerror = (error) => {
-          clearTimeout(connectionTimeout);
-          this.connectingPromise = null; // 에러 시 Promise 초기화
-          console.error('[SignalingClient] WebSocket error:', error);
-          rejectOpen?.(new Error('WebSocket connection failed. Please check your connection and try again.'));
-        };
-
-        this.ws.onclose = () => {
-          clearTimeout(connectionTimeout);
-          this.isConnected = false;
-          this.connectingPromise = null; // 종료 시 Promise 초기화
-          // 자동 재연결 시도
-          if (this.reconnectAttempts < this.maxReconnectAttempts) {
-            this.scheduleReconnect();
-          }
-        };
-
-        // 이미 OPEN 상태인 경우(예: Electron Transport) 즉시 처리
-        if (this.ws.readyState === OPEN) {
-          this.ws.onopen?.();
-        }
-
-        return openPromise;
-      } catch (error) {
-        clearTimeout(connectionTimeout);
-        this.connectingPromise = null; // 에러 시 Promise 초기화
-        console.error('[SignalingClient] Failed to create WebSocket:', error);
-        throw error instanceof Error ? error : new Error('Failed to create WebSocket connection');
+    const open = () => {
+      if (!active || settled) return;
+      this.isConnected = true;
+      this.reconnectAttempts = 0;
+      settle();
+      if (this.roomCode) {
+        this.restoreRoomState().catch(error => console.error('[SignalingClient] Failed to restore room state:', error));
       }
-    })();
-
-    return this.connectingPromise;
+    };
+    // The deadline settles pending even while the platform is still creating a socket.
+    void Promise.resolve().then(() => this.transport.connectWebSocket(wsUrl)).then(created => {
+      if (!active) { created.close(); return; }
+      socket = created;
+      this.ws = created;
+      created.onopen = open;
+      created.onmessage = event => {
+        if (!active) return;
+        try {
+          this.handleMessage(JSON.parse(event.data) as ServerToClientMessage);
+        } catch (error) {
+          console.error('[SignalingClient] Error parsing message:', error);
+        }
+      };
+      created.onerror = () => stop(new Error('WebSocket connection failed. Please check your connection and try again.'), true);
+      created.onclose = () => stop(new Error('WebSocket closed before connection completed'), true);
+      if (created.readyState === 1) open();
+      else if (created.readyState !== 0) stop(new Error('WebSocket closed before connection completed'), true);
+    }, error => {
+      stop(error instanceof Error ? error : new Error('Failed to create WebSocket connection'), true);
+    });
+    return pending;
   }
 
   /**
    * 재연결 스케줄링
    */
   private scheduleReconnect(): void {
-    if (this.reconnectTimer !== null) {
+    if (!this.reconnectEnabled || this.reconnectTimer !== null) {
       return; // 이미 스케줄됨
     }
 
@@ -287,6 +237,7 @@ export class SignalingClient {
     const delay = this.reconnectDelay * Math.pow(2, this.reconnectAttempts - 1); // 지수 백오프
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null;
+      if (!this.reconnectEnabled) return;
       this.connect().catch((error) => {
         console.error('[SignalingClient] Reconnect failed:', error);
       });
@@ -753,12 +704,13 @@ export class SignalingClient {
    * 연결 종료
    */
   disconnect(): void {
+    this.reconnectEnabled = false;
     if (this.reconnectTimer !== null) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
 
-    if (this.roomCode) {
+    if (this.roomCode && this.connected) {
       // 룸 나가기 메시지 전송
       this.sendWebSocketMessage({
         action: 'leave',
@@ -767,10 +719,9 @@ export class SignalingClient {
       });
     }
 
-    if (this.ws) {
-      this.ws.close();
-      this.ws = null;
-    }
+    this.cancelConnection?.();
+    this.cancelConnection = null;
+    this.ws = null;
 
     this.isConnected = false;
     this.roomCode = null;

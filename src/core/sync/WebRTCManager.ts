@@ -31,6 +31,7 @@ export class WebRTCManager {
   
   // コールバック
   private messageCallbacks: Array<(message: P2PMessage) => void> = [];
+  private connectionGeneration = 0;
   private connectionStateCallbacks: Map<string, Array<(state: ConnectionState) => void>> = new Map();
   private dataChannelOpenCallbacks: Map<string, Array<() => void>> = new Map();
   private pendingIceCandidates: Map<string, RTCIceCandidateInit[]> = new Map();
@@ -184,7 +185,7 @@ export class WebRTCManager {
       }
 
       if (state === 'failed' || state === 'closed') {
-        this.disconnect();
+        this.disconnect(true);
       }
     };
 
@@ -388,10 +389,12 @@ export class WebRTCManager {
 
   /**
    * 모든 WebRTC 연결을 종료합니다.
+   * @param preservePendingMessages - Keep queued edits when reconnecting within the same room.
    */
-  disconnect(): void {
+  disconnect(preservePendingMessages = false): void {
+    this.connectionGeneration += 1;
     for (const peerId of this.receivers.keys()) this.clearTransfer(peerId);
-    this.pendingMessages.clear();
+    if (!preservePendingMessages) this.pendingMessages.clear();
     this.outboundFrames.clear();
     this.versions.clear();
     this.awaitingSnapshot.clear();
@@ -408,6 +411,8 @@ export class WebRTCManager {
           this.hostConnection.dataChannel.close();
         }
         if (this.hostConnection.connection) {
+          this.hostConnection.connection.onconnectionstatechange = null;
+          this.hostConnection.connection.onicecandidate = null;
           this.hostConnection.connection.close();
         }
         this.hostConnection = null;
@@ -415,7 +420,7 @@ export class WebRTCManager {
     }
 
     // コールバック初期化
-    this.messageCallbacks = [];
+    // Message listeners belong to this manager and survive peer reconnection.
     this.connectionStateCallbacks.clear();
     this.dataChannelOpenCallbacks.clear();
   }
@@ -432,6 +437,7 @@ export class WebRTCManager {
   }
 
   private setupDataChannel(dataChannel: RTCDataChannel, peerId: string): void {
+    const generation = this.connectionGeneration;
     if (!this.isHost && peerId !== 'host' && this.pendingMessages.has('host')) {
       this.pendingMessages.set(peerId, [...this.pendingMessages.get('host')!, ...(this.pendingMessages.get(peerId) ?? [])]);
       this.pendingMessages.delete('host');
@@ -452,9 +458,13 @@ export class WebRTCManager {
       }
     });
     this.receivers.set(peerId, receiver);
+    const isCurrent = () => generation === this.connectionGeneration && this.receivers.get(peerId) === receiver;
     dataChannel.bufferedAmountLowThreshold = 64 * 1024;
-    dataChannel.onbufferedamountlow = () => this.flushPendingMessages(peerId, dataChannel);
+    dataChannel.onbufferedamountlow = () => {
+      if (isCurrent()) this.flushPendingMessages(peerId, dataChannel);
+    };
     dataChannel.onopen = () => {
+      if (!isCurrent()) return;
 
       // DataChannel open 콜백 호출
       const callbacks = this.dataChannelOpenCallbacks.get(peerId);
@@ -496,6 +506,7 @@ export class WebRTCManager {
     };
 
     dataChannel.onmessage = (event) => {
+      if (!isCurrent()) return;
       try {
         const message = receiver.receive(event.data);
         if (!message) return;

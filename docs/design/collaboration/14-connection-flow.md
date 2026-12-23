@@ -1,0 +1,37 @@
+# Connection Lifetime
+
+[SignalingClient.connect](../../../src/core/sync/SignalingClient.ts)는 진행 중인 연결 요청을 공유한다. 소켓 생성 전부터 타이머를 시작하며, 열림 이벤트와 이미 열린 소켓의 즉시 처리는 같은 완료 함수를 호출한다. `disconnect`는 재연결을 해제하고 이전 콜백을 무효화한다. 늦게 도착한 소켓은 닫는다.
+
+```mermaid
+flowchart LR
+  A[Connect] --> B{Socket opened}
+  B -->|Yes| C[Resolve once]
+  B -->|Timeout or early close| D[Reject and schedule retry]
+  A -->|Disconnect| E[Cancel without retry]
+```
+
+- Input: 소켓 생성이 끝나기 전 사용자가 연결을 해제한다.
+- Steps: 뒤늦게 소켓이 반환된다.
+- Result: 연결 결과는 취소로 유지되고 소켓은 닫힌다.
+
+[Specification](../../specs/collaboration/14-connection-flow.md#connection-lifetime) · [Architecture](../../architecture/20-data-flow.md) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md)
+
+## Failed Join
+
+[CollaborationManager](../../../src/core/sync/CollaborationManager.ts)는 방 참여 요청이나 피어 연결에 실패하면 방 코드와 호스트 ID를 지우고 동기화 구독, 피어 연결, 시그널링과 재시도 타이머를 정리한다. [로컬 파일 열기](../app/30-project-save-load-specification.md#collaboration)가 다시 가능해진다.
+
+[Tests](../../testing/test-cases/collaboration/14-connection-flow.md#failed-join)
+
+## Guest Rejoin
+
+[CollaborationManager](../../../src/core/sync/CollaborationManager.ts)는 방에 새로 참여할 때 게스트용 [WebRTCManager](../../../src/core/sync/WebRTCManager.ts)를 만들고 메시지 수신 함수를 한 번 등록한다. 같은 방에서 피어 연결만 복구할 때는 수신 함수와 게스트의 전송 대기 메시지를 유지한다. 퇴장 시 대기열과 방별 구독은 지우고 화면에 등록된 재생 및 연결 상태 구독은 유지한다. 종료한 연결이나 교체된 매니저에서 늦게 도착한 메시지는 현재 프로젝트에 적용하지 않는다.
+
+```mermaid
+flowchart LR
+    A[Join or rejoin] --> B[Create guest manager]
+    B --> C[Register message handler once]
+    C --> D[Receive current snapshot and edits]
+    E[Reconnect peer in same room] --> D
+```
+
+[Specification](../../specs/collaboration/14-connection-flow.md#guest-rejoin) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#guest-rejoin)

@@ -1,0 +1,31 @@
+# Connection Lifetime
+
+- Input: 즉시 열리는 소켓과 생성이 지연되는 모의 소켓
+- Steps: 열림 이벤트를 중복 전달하고, 열리기 전 종료, 시간 초과, 명시적 종료와 일반 연결 끊김을 각각 재현한다.
+- Result: 방 복원은 한 번만 실행된다. 이전 콜백은 새 연결에 영향을 주지 않고, 사용자가 종료하면 자동 재연결하지 않는다. 일반적인 연결 끊김 후에는 재시도한다.
+- Test: [electron-transport-tests.ts](../../../../scripts/unit-tests/electron-transport-tests.ts) — signaling settles once, rejects early close and pending platform timeout, and ignores disconnected sockets
+
+[Design](../../../design/collaboration/14-connection-flow.md)
+
+## Failed Join
+
+- Input — 참여를 허용한 방과 시그널링 또는 피어 연결 오류
+- Steps — 게스트가 방 참여를 시도하고 각 단계에서 오류를 발생시킨다.
+- Result — 연결 자원을 정리하고 방 코드를 해제한다. 로컬 프로젝트 열기가 다시 허용된다.
+- Test — [Sync tests](../../../../scripts/sync-tests/index.ts) · [Load rules](../../../specs/app/30-project-save-load-specification.md#collaboration)
+
+## Guest Rejoin
+
+- Input — 별도 Chromium 창의 호스트와 게스트, 최초 한 번만 실패하는 WebRTC 연결 제안
+- Steps — 실패 후 같은 화면에서 다시 참여한다. MIDI를 추가하고 퇴장한 뒤 로컬 곡을 열고 다시 참여한다. 호스트가 추가된 트랙의 이름을 바꾸고 재생한 뒤 정지한다.
+- Result — 각 재참여 시 게스트는 현재 호스트의 프로젝트를 받고 트랙 이름 변경과 재생 및 정지 상태가 게스트 화면에 반영된다.
+- Test — [WebRTC workflow](../../../../e2e/collaboration.spec.ts)
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#guest-rejoin) · [Design](../../../design/collaboration/14-connection-flow.md#guest-rejoin)
+
+## Peer Reconnection
+
+- Input — 전송 대기 중인 편집과 기존 데이터 채널
+- Steps — 같은 방에서 피어 연결을 재설정하고 이전 채널과 새 채널에 각각 메시지를 전달한 뒤 퇴장한다.
+- Result — 재연결 중인 게스트의 대기열은 유지된다. 새 채널의 메시지만 한 번 처리하며 퇴장 시 대기열을 비운다.
+- Test — [Sync tests](../../../../scripts/sync-tests/index.ts) · [Design](../../../design/collaboration/14-connection-flow.md#guest-rejoin)

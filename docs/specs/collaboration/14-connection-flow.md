@@ -8,6 +8,16 @@
 
 ---
 
+## Connection Lifetime
+
+연결 시도는 한 번만 완료되며 재연결마다 방을 최대 한 번 복원한다. 10초 동안 연결되지 않거나 열리기 전에 닫힌 소켓은 실패로 처리한다. 사용자가 명시적으로 종료한 뒤에는 이전 연결 요청으로 자동 재접속하지 않는다.
+
+- Input: 이미 열린 소켓을 반환하고 열림 이벤트도 전달하는 Electron 환경
+- Steps: 기존 방에 재연결한다.
+- Result: 기존 방의 복원 요청은 한 번만 실행된다.
+
+[Design](../../design/collaboration/14-connection-flow.md) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md)
+
 ## 1. 호스트 세션 시작
 
 ```mermaid
@@ -113,3 +123,13 @@ sequenceDiagram
 ```
 
 ---
+
+## Guest Rejoin
+
+참여에 실패하거나 방을 나간 게스트가 같은 화면에서 다시 참여하면 호스트의 최신 프로젝트와 후속 편집을 받아야 한다. 이전 연결의 편집은 새 세션에 적용하지 않는다.
+
+- Input — 호스트와 첫 연결 협상에서 오류를 겪은 게스트
+- Steps — 새로고침 없이 다시 참여하고 호스트가 트랙 이름을 변경한다.
+- Result — 게스트에게 호스트의 곡이 표시되고 트랙 이름 변경도 반영된다.
+
+[Design](../../design/collaboration/14-connection-flow.md#guest-rejoin) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#guest-rejoin)

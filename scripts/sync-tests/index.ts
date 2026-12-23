@@ -480,6 +480,7 @@ test('SyncManager: master volume changes remain local', () => {
   manager.disconnect();
 });
 
+
 test('CollaborationManager: disconnect disposes the active SyncManager', () => {
   let syncDisconnectCount = 0;
   let webRTCDisconnectCount = 0;
@@ -686,7 +687,20 @@ test('WebRTCManager: dispatches each data-channel message once for both roles', 
     handleMessage({ data: JSON.stringify(message) });
 
     assert.deepEqual(receivedMessages, [message]);
+    const pending = (manager as unknown as { pendingMessages: Map<string, P2PMessage[]> }).pendingMessages;
+    pending.set('peer-1', [message]);
+    manager.disconnect(true);
+    assert.deepEqual(pending.get('peer-1'), [message]);
+
+    // The same manager reconnects with one listener; old channel callbacks are inert.
+    const nextChannel = {} as RTCDataChannel;
+    setupDataChannel(nextChannel, 'peer-1');
+    handleMessage({ data: JSON.stringify({ ...message, id: 'stale' }) });
+    const nextMessage = { ...message, id: 'after-reconnect' };
+    nextChannel.onmessage!({ data: JSON.stringify(nextMessage) } as MessageEvent);
+    assert.deepEqual(receivedMessages, [message, nextMessage]);
     manager.disconnect();
+    assert.equal(pending.size, 0);
   }
 });
 

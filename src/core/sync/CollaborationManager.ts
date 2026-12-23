@@ -61,28 +61,26 @@ export class CollaborationManager {
     this.p2pMessageCallbacks.forEach(cb => cb(message));
   }
 
-  private attachWebRTCMessageBridge(): void {
-    this.webRTCManager.onMessage((message) => {
-      this.dispatchP2PMessage(message);
+  private createWebRTCManager(isHost: boolean): WebRTCManager {
+    const manager = new WebRTCManager(this.clientId, isHost);
+    manager.setSignalingCallback((message) => {
+      if (this.webRTCManager === manager) this.sendSignalingMessage(message);
     });
+    manager.onMessage((message) => {
+      if (this.webRTCManager === manager && this.roomCode !== null) this.dispatchP2PMessage(message);
+    });
+    return manager;
   }
 
   constructor(serverUrl?: string) {
     this.clientId = getOrCreateClientId();
     this.signalingClient = new SignalingClient(serverUrl);
-    this.webRTCManager = new WebRTCManager(this.clientId, false); // 초기값: 게스트
+    this.webRTCManager = this.createWebRTCManager(false);
 
     // SignalingClient로부터 시그널링 메시지 콜백
     this.signalingClient.onSignalingMessage((message) => {
       this.handleSignalingMessage(message);
     });
-
-    // WebRTCManager로부터 시그널링 메시지 전송 콜백 설정
-    this.webRTCManager.setSignalingCallback((message) => {
-      this.sendSignalingMessage(message);
-    });
-
-    this.attachWebRTCMessageBridge();
 
     // 재연결 시 룸 상태 복원 콜백 등록
     this.signalingClient.onRoomRestore(async () => {
@@ -105,12 +103,8 @@ export class CollaborationManager {
     this.isHost = true;
     this.hostId = this.clientId;
 
-    this.webRTCManager = new WebRTCManager(this.clientId, true);
-    this.webRTCManager.setSignalingCallback((message) => {
-      this.sendSignalingMessage(message);
-    });
-
-    this.attachWebRTCMessageBridge();
+    this.webRTCManager.disconnect();
+    this.webRTCManager = this.createWebRTCManager(true);
 
     this.syncManager = new SyncManager(this);
 
@@ -161,18 +155,24 @@ export class CollaborationManager {
     this.roomCode = roomCode;
     this.hostId = roomInfo.hostId;
 
-    // SignalingClient로 참여 요청
-    const hostInfo = await this.signalingClient.joinRoom(roomCode);
-
-    // Initialize SyncManager (guest mode)
-    this.syncManager = new SyncManager(this);
-
-    // Connect WebRTC
     try {
+      // A former host must use a guest transport; each instance owns one bridge.
+      this.webRTCManager.disconnect();
+      this.webRTCManager = this.createWebRTCManager(false);
+      // Signaling registration can fail before a SyncManager is created.
+      const hostInfo = await this.signalingClient.joinRoom(roomCode);
+      this.syncManager = new SyncManager(this);
       await this.connectToHost(hostInfo.hostId);
     } catch (error) {
+      this.roomCode = null;
+      this.hostId = null;
       this.syncManager?.disconnect();
       this.syncManager = null;
+      this.webRTCManager.disconnect();
+      this.signalingClient.disconnect();
+      this.p2pReconnectTimers.forEach(timer => clearTimeout(timer));
+      this.p2pReconnectTimers.clear();
+      this.p2pReconnectAttempts.clear();
       throw error;
     }
   }
@@ -446,6 +446,9 @@ export class CollaborationManager {
     }
     // 게스트는 SignalingClient.disconnect()가 자동으로 leave 메시지를 전송
 
+    // Ignore delayed messages from the room while its resources are closing.
+    this.roomCode = null;
+
     // SyncManager가 등록한 구독과 타이머를 먼저 정리합니다.
     this.syncManager?.disconnect();
     this.syncManager = null;
@@ -458,10 +461,8 @@ export class CollaborationManager {
 
     // 상태 초기화
     this.isHost = false;
-    this.roomCode = null;
     this.hostId = null;
-    this.p2pMessageCallbacks = [];
-    this.connectionStateCallbacks = [];
+    // UI listeners belong to the manager; SyncManager removed its own subscriptions above.
     this.seenP2PMessageIds.clear();
     
     // 재연결 타이머 정리
@@ -606,6 +607,7 @@ export class CollaborationManager {
             throw new Error('Host ID not available');
           }
           
+          this.webRTCManager.disconnect(true);
           await this.connectToHost(this.hostId);
         }
       } catch (error) {
