@@ -573,22 +573,28 @@ export class CollaborationManager {
       return;
     }
 
-    try {
-      if (this.isHost) {
-        // 호스트: 룸에 다시 등록
-        // 서버 재시작 시 룸이 없을 수 있으므로 새 룸 생성
-        const newRoomCode = await this.signalingClient.registerRoom(this.clientId);
-        if (newRoomCode !== this.roomCode) {
-          // 룸 코드가 변경되었음 (서버 재시작으로 인한)
-          console.warn(`[CollaborationManager] Room code changed after server restart: ${this.roomCode} -> ${newRoomCode}`);
-          this.roomCode = newRoomCode;
-          // 호스트는 새 룸 코드로 계속 진행 (게스트는 수동으로 새 룸에 조인해야 함)
-          this.sessionChangeCallbacks.forEach(cb => cb(newRoomCode));
-        }
-      } else {
+    if (!this.isHost) {
+      try {
         // 게스트: 룸에 다시 조인
         await this.signalingClient.joinRoom(this.roomCode);
-        // P2P 재연결은 별도로 처리 (P2P 재연결 로직에서)
+      } catch (error) {
+        // 조인 허용 시간이 지나면 항상 거절됩니다. P2P 연결은 시그널링 없이 유지되므로 그대로 둡니다.
+        console.warn('[CollaborationManager] Could not rejoin signaling; keeping the peer connection:',
+          error instanceof Error ? error.message : error);
+      }
+      return;
+    }
+
+    try {
+      // 호스트: 룸에 다시 등록
+      // 서버 재시작 시 룸이 없을 수 있으므로 새 룸 생성
+      const newRoomCode = await this.signalingClient.registerRoom(this.clientId);
+      if (newRoomCode !== this.roomCode) {
+        // 룸 코드가 변경되었음 (서버 재시작으로 인한)
+        console.warn(`[CollaborationManager] Room code changed after server restart: ${this.roomCode} -> ${newRoomCode}`);
+        this.roomCode = newRoomCode;
+        // 호스트는 새 룸 코드로 계속 진행 (게스트는 수동으로 새 룸에 조인해야 함)
+        this.sessionChangeCallbacks.forEach(cb => cb(newRoomCode));
       }
     } catch (error) {
       // "Room not found" 에러는 서버 재시작으로 인한 것으로 간주

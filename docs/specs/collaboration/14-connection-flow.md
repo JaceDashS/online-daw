@@ -175,3 +175,9 @@ sequenceDiagram
 재연결한 호스트의 방을 복원할 수 없으면 협업 세션을 끝내고 화면을 대기 상태로 바꾼다. 새 룸 코드를 받으면 화면에 새 코드를 표시한다.
 
 [Design](../../design/collaboration/14-connection-flow.md#host-room-restore) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#host-room-restore)
+
+## Guest Signaling Restore
+
+조인 허용 시간이 지나 게스트가 시그널링에 다시 참가하지 못해도 P2P 연결과 세션은 유지하고, 오류를 반복해 기록하지 않는다.
+
+[Design](../../design/collaboration/14-connection-flow.md#guest-signaling-restore) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#guest-signaling-restore)

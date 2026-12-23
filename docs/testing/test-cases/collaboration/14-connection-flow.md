@@ -92,3 +92,12 @@
 - Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a host whose room cannot be restored ends the whole session and tells the UI · a host restored into a new room reports the new code
 
 [Specification](../../../specs/collaboration/14-connection-flow.md#host-room-restore) · [Design](../../../design/collaboration/14-connection-flow.md#host-room-restore)
+
+## Guest Signaling Restore
+
+- Input — 조인이 닫힌 방 또는 사라진 방
+- Steps — 게스트의 방 복원을 실행한다.
+- Result — 룸 코드와 P2P 자원이 유지되고 오류 로그가 없다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a guest that cannot rejoin signaling keeps its P2P session
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#guest-signaling-restore) · [Design](../../../design/collaboration/14-connection-flow.md#guest-signaling-restore)

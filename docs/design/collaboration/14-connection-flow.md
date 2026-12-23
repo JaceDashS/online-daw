@@ -77,3 +77,9 @@ flowchart LR
 `CollaborationManager.restoreRoomState`는 `Room not found`이면 `disconnect`를 호출한다. `onSessionChange`는 새 룸 코드 또는 `null`을 알리며 `CollaborationButtons`가 화면을 맞춘다.
 
 [Specification](../../specs/collaboration/14-connection-flow.md#host-room-restore) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#host-room-restore)
+
+## Guest Signaling Restore
+
+게스트의 `restoreRoomState` 실패는 경고 한 번만 남기며 룸 코드를 지우지 않는다. 서버 조인 정책은 바꾸지 않는다.
+
+[Specification](../../specs/collaboration/14-connection-flow.md#guest-signaling-restore) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#guest-signaling-restore)

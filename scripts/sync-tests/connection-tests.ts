@@ -294,6 +294,19 @@ test('a host restored into a new room reports the new code', async () => {
   assert.deepEqual(sessions, ['5678']);
 });
 
+test('a guest that cannot rejoin signaling keeps its P2P session', async () => {
+  for (const message of ['Room is not accepting new participants', 'Room not found']) {
+    mock.restoreAll();
+    const errors = mock.method(console, 'error', () => {});
+    mock.method(console, 'warn', () => {});
+    const { manager, calls, restore } = restoring(false, async () => { throw new Error(message); });
+    await restore();
+    assert.equal(manager.getRoomCode(), '1234');
+    assert.deepEqual(calls, []);
+    assert.equal(errors.mock.callCount(), 0);
+  }
+});
+
 test('a guest stays blocked after a broken snapshot and gives up after three retries', () => {
   quiet();
   const sent: P2PMessage[] = [];
