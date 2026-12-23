@@ -104,3 +104,10 @@ See [Sample Decoding Test Cases](10-sample-decoding.md) for bundled decoder fail
 - Steps: Terminate the clock worker, send the next clock command and deliver a tick from the new worker.
 - Result: The existing subscriber receives the tick and the new worker uses the configured interval.
 - Test: [playback-clock-tests.ts](../../../../scripts/unit-tests/playback-clock-tests.ts) — playback clock survives worker cleanup
+
+## Backward Seek Within One Millisecond
+
+- Input: Two positions set within the same millisecond, 5 s and then 0 s.
+- Steps: Start the playback time store.
+- Result: The playhead starts at 0 s. Only worker clock ticks are throttled, never an explicit position.
+- Test: [playback-clock-tests.ts](../../../../scripts/unit-tests/playback-clock-tests.ts) — same-millisecond backward seek

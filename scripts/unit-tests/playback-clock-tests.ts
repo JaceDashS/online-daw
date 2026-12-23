@@ -3,7 +3,7 @@ import {
   seekPlaybackClock, setPlaybackClockInterval, terminatePlaybackClockWorker,
 } from '../../src/utils/playbackClock';
 import {
-  getPlaybackTime, subscribePlaybackTime,
+  getPlaybackTime, setPlaybackRunning, setPlaybackTime, subscribePlaybackTime,
 } from '../../src/utils/playbackTimeStore';
 
 class FakeWorker {
@@ -38,4 +38,13 @@ revived.tick(7);
 assert.equal(getPlaybackTime(), 7, 'ticks still reach the time store after cleanup');
 assert.equal(seen.at(-1), 7);
 console.log('PASS playback clock survives worker cleanup');
+
+// 同じミリ秒内の後方シーク
+now += 5;
+setPlaybackTime(5);
+setPlaybackTime(0);
+setPlaybackRunning(true);
+assert.equal(getPlaybackTime(), 0, 'a deliberate seek wins over an earlier value in the same millisecond');
+setPlaybackRunning(false);
 unsubscribe();
+console.log('PASS same-millisecond backward seek');

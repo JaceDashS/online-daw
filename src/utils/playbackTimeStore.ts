@@ -179,12 +179,13 @@ function scheduleFrame(): void {
  * 소스 재생 시간을 업데이트합니다
  * 
  * @param time - 새로운 소스 시간 (초)
+ * @param isSeek - 사용자가 지정한 위치면 true. 클럭 틱과 달리 항상 적용합니다
  */
-function updateSource(time: number): void {
+function updateSource(time: number, isSeek = false): void {
   const nowPerf = getPerfNow();
   const timeSinceLastUpdate = nowPerf - lastSourceUpdatePerf;
 
-  if (timeSinceLastUpdate < MIN_SOURCE_UPDATE_INTERVAL_MS && hasSource) {
+  if (!isSeek && timeSinceLastUpdate < MIN_SOURCE_UPDATE_INTERVAL_MS && hasSource) {
     if (time > sourceTime) {
       sourceTime = time;
       sourcePerf = nowPerf;
@@ -265,7 +266,7 @@ export function subscribePlaybackTime(listener: PlaybackListener): () => void {
  */
 export function setPlaybackTime(time: number): void {
   if (!Number.isFinite(time)) return;
-  updateSource(time);
+  updateSource(time, true);
   displayTime = time;
   if (listeners.size > 0) {
     if (isRunning) {
