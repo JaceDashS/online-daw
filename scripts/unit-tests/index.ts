@@ -970,6 +970,14 @@ test('zero division, zero tempo and a zero time signature numerator never reach 
   assert.deepEqual(timing?.timeSigMap, [{ tick: 0, num: 4, den: 4 }]);
 });
 
+test('notes without a Note Off are closed at the end of the track', () => {
+  // Two notes held, the track ends 200 ticks after the last Note On.
+  const data = [0, 0x90, 60, 80, 96, 0x90, 64, 70, 0x81, 0x48, 0xff, 0x2f, 0];
+  const part = importMidiFileToProject(Uint8Array.from([...smfHeader(1), ...smfChunk('MTrk', data)])).midiParts[0];
+  assert.deepEqual(part.notes.map(n => [n.note, n.startTick, n.durationTicks]), [[60, 0, 296], [64, 96, 200]]);
+  assert.equal(part.durationTicks, 296);
+});
+
 test('running-status ProgramChange stops at the track chunk boundary', () => {
   for (const [tail, programs] of [
     [[7, 35], [33, 35]], // Last byte in the chunk is the program payload.

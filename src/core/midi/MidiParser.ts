@@ -514,7 +514,7 @@ interface NoteOnInfo {
   velocity: number;
 }
 
-function convertMidiEventsToNotes(events: EventWithAbsoluteTick[]): MidiNote[] {
+function convertMidiEventsToNotes(events: EventWithAbsoluteTick[], trackEndTick: number): MidiNote[] {
   // 동일 채널/피치의 중첩 노트를 처리하기 위해 스택 구조 사용 (FIFO)
   // key: "channel-note", value: NoteOnInfo[] (배열로 스택 구현)
   const noteOns: Map<string, NoteOnInfo[]> = new Map();
@@ -558,6 +558,20 @@ function convertMidiEventsToNotes(events: EventWithAbsoluteTick[]): MidiNote[] {
           noteOns.delete(key);
         }
       }
+    }
+  }
+  
+  // Note Off 없이 트랙이 끝난 음은 버리지 않고 트랙 끝에서 닫는다.
+  for (const pending of noteOns.values()) {
+    for (const noteOn of pending) {
+      if (trackEndTick <= noteOn.tick) continue;
+      notes.push({
+        note: noteOn.note,
+        velocity: noteOn.velocity,
+        channel: noteOn.channel,
+        startTick: noteOn.tick,
+        durationTicks: trackEndTick - noteOn.tick,
+      });
     }
   }
   
@@ -612,7 +626,8 @@ function convertTrackToParts(
     e => e.event.type === 'ControlChange'
   );
 
-  const notes = convertMidiEventsToNotes(noteEvents);
+  // absoluteTick은 이제 EndOfTrack을 포함한 마지막 이벤트의 시각이다.
+  const notes = convertMidiEventsToNotes(noteEvents, absoluteTick);
   const controlChanges = convertMidiEventsToControlChanges(ccEvents);
 
   if (notes.length === 0 && controlChanges.length === 0) {

@@ -636,7 +636,7 @@ interface MidiProjectTiming {
 3. SMPTE 형식이면 에러 발생
 4. PPQN 형식이면 `timing.ppqn`에 저장
 5. 트랙별 이벤트 파싱 (Format 0은 단일 트랙, Format 1은 멀티 트랙)
-6. NoteOn/NoteOff 쌍을 노트로 변환 (FIFO 방식)
+6. NoteOn/NoteOff 쌍을 노트로 변환 (FIFO 방식). Note Off가 없는 음은 트랙 끝에서 닫음
 7. Tempo/Time Signature 메타 이벤트를 Map으로 변환
 8. Control Change 이벤트 파싱 및 저장
 9. 미지원 이벤트는 무시 (단, **트랙 파싱 정합을 위해 이벤트 바이트는 정확히 스킵**)

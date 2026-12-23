@@ -35,3 +35,10 @@
 - Steps: Import each file.
 - Result: Truncation, the long value and division 0 fail at once with a clear error. Unknown chunks and extra header bytes are skipped. Zero tempo and numerator are ignored. A wrong track length with EndOfTrack still loads.
 - Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — a truncated track with a huge or negative length fails quickly with a clear error · a wrong track length is tolerated when EndOfTrack is present · variable-length quantities longer than four bytes are rejected · unknown chunks and a longer MThd are skipped · zero division, zero tempo and a zero time signature numerator never reach the project
+
+## Notes Without Note Off
+
+- Input: A track with two held notes whose EndOfTrack is at tick 296.
+- Steps: Import the file.
+- Result: Both notes end at tick 296.
+- Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — notes without a Note Off are closed at the end of the track
