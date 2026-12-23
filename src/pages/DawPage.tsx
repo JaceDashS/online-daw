@@ -6,8 +6,7 @@ import TrackList, { type TrackListRef } from '../components/TrackList/TrackList'
 import MeasureRuler from '../components/EventDisplay/MeasureRuler';
 import EventDisplay from '../components/EventDisplay/EventDisplay';
 import Inspector from '../components/Inspector/Inspector';
-import DeveloperPanel from '../components/Inspector/DeveloperPanel';
-import AdminPreviewPanel from '../components/Inspector/AdminPreviewPanel';
+import AdminPanels from '../components/Inspector/AdminPanels';
 import Mixer from '../components/Mixer/Mixer';
 import FloatingButton from '../components/Floating/FloatingButton';
 import { getProject, updateBpm, updateTimeSignature, subscribeToProjectChanges, subscribeToTrackChanges, setProject, updateTrack } from '../store/projectStore';
@@ -376,8 +375,7 @@ const DawPage: React.FC = () => {
           style={{ width: `${ui.inspectorWidth}px` }}
         >
           <Inspector selectedTrackId={ui.selectedTrackId || undefined} />
-          <DeveloperPanel />
-          <AdminPreviewPanel />
+          <AdminPanels />
         </div>
         )}
       </div>

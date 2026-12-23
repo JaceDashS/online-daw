@@ -288,3 +288,11 @@ test('keeps the track list aligned with the vertically scrolled arrangement', as
     return Math.round((after[0] - before[0]) - (after[1] - before[1]));
   }).toBe(0);
 });
+
+test('loads the developer panel on demand in development mode', async ({ page }) => {
+  await importQaProject(page);
+  const panel = page.getByText('LATENCY HINT', { exact: true });
+  await expect(panel).toHaveCount(0);
+  for (let i = 0; i < 10; i++) await page.getByTitle(/^Switch to (light|dark) mode$/).click();
+  await expect(panel).toBeVisible();
+});

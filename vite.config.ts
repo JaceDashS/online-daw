@@ -32,7 +32,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          // react-dom/client는 별도 진입점이라 따로 적어야 vendor 청크로 간다.
+          'react-vendor': ['react', 'react-dom', 'react-dom/client', 'react-router-dom'],
         },
       },
     },

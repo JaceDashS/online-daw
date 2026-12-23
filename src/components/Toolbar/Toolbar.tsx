@@ -8,7 +8,6 @@ import ZoomControl from './ZoomControl';
 import TimelinePosition from './TimelinePosition';
 import ThemeToggle from './ThemeToggle';
 import AccountButton from './AccountButton';
-import CollaborationButtons from './CollaborationButtons';
 import SaveLoadButtons from './SaveLoadButtons';
 import PanelToggleButtons from './PanelToggleButtons';
 import { useUIState } from '../../store/uiStore';
@@ -20,6 +19,9 @@ import { ticksToMeasurePure, getTimeSignature, getPpqn } from '../../utils/midiT
  * 툴바 컴포넌트 Props
  * 프로젝트의 주요 컨트롤을 제공하는 상단 툴바입니다.
  */
+// 협업 코드(WebRTC, 시그널링, 동기화)는 첫 화면에 필요 없으므로 따로 받는다.
+const CollaborationButtons = React.lazy(() => import('./CollaborationButtons'));
+
 interface ToolbarProps {
   /** 현재 BPM */
   bpm: number;
@@ -103,7 +105,9 @@ const Toolbar: React.FC<ToolbarProps> = ({
       <div className={styles.toolbarTop}>
         <div className={styles.toolbarLeft}>
           <SaveLoadButtons />
-          <CollaborationButtons />
+          <React.Suspense fallback={null}>
+            <CollaborationButtons />
+          </React.Suspense>
         </div>
         <div className={styles.toolbarCenter}>
           <TransportControls />
