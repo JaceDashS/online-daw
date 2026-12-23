@@ -11,3 +11,10 @@
 - Test — `scripts/unit-tests/audio-engine-lifecycle-tests.ts`.
 
 [Design](../../../design/audio/30-mixer-smoothing.md)
+
+## Longest Delay Division
+
+- Input: A delay with the 4 beat division at 30 BPM in 4/4.
+- Steps: Apply the effect parameters.
+- Result: The delay time is 8 s. Slower imported timing is limited to the same 8 s.
+- Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — Delay keeps the longest division at the slowest tempo

@@ -1,4 +1,8 @@
 import type { Effect } from '../../types/project';
+import { BPM_CONSTANTS } from '../../constants/ui';
+
+// Inspector에서 고를 수 있는 가장 긴 분할(4박)을 최저 BPM의 4분음표 박으로 담는 길이 (초)
+const MAX_DELAY_SECONDS = 4 * 60 / BPM_CONSTANTS.MIN;
 
 /**
  * Delay 이펙터 클래스
@@ -20,8 +24,7 @@ export class DelayEffect {
     this.inputGain = context.createGain();
     this.inputGain.gain.value = 1;
 
-    // Delay node (최대 1초 딜레이 지원)
-    this.delayNode = context.createDelay(1);
+    this.delayNode = context.createDelay(MAX_DELAY_SECONDS);
     this.delayNode.delayTime.value = 0;
 
     // Feedback gain
@@ -76,9 +79,8 @@ export class DelayEffect {
     // division 박자만큼의 딜레이 타임 계산
     const delayTimeInSeconds = division * secondsPerBeat;
     
-    // DelayNode의 최대 딜레이 시간(1초)을 초과하면 1초로 제한
-    // 더 긴 딜레이가 필요한 경우 여러 DelayNode를 연결하거나 다른 방법 사용 필요
-    return Math.min(delayTimeInSeconds, 1.0);
+    // 가져온 파일의 더 느린 템포 등은 DelayNode의 최대 길이로 제한한다.
+    return Math.min(delayTimeInSeconds, MAX_DELAY_SECONDS);
   }
 
   /**

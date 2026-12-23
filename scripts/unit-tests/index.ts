@@ -7,6 +7,7 @@ import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
 import { readSustainRanges, editSustainRanges } from '../../src/domain/sustainRanges';
 import { planMidiMerge } from '../../src/core/midi/importPlan';
 import { Metronome } from '../../src/core/audio/Metronome';
+import { DelayEffect } from '../../src/core/effects/Delay';
 import { resolveSustainDrawEndTime } from '../../src/hooks/useSustainPedal';
 import { bpmToMpqn, measureToTicks, ticksToMeasure, ticksToSeconds } from '../../src/utils/midiTickUtils';
 import { canOpenPartEditor, createPartDragResetState, getPartClickSelectionMode } from '../../src/components/EventDisplay/EventDisplayLogic';
@@ -539,6 +540,21 @@ test('Metronome keeps recent tick keys when the audio clock is far ahead of the 
   for (let beat = 0; beat <= 1000; beat++) metronome.playTick(beat * 0.5, 10_000);
   metronome.playTick(500, 10_000);
   assert.equal(started, 1001, 'a tick that was just scheduled is not scheduled again');
+});
+
+test('Delay keeps the longest division at the slowest tempo', () => {
+  let maxDelay = 0;
+  const param = () => ({ value: 0 });
+  const node = () => ({ gain: param(), delayTime: param(), connect() {}, disconnect() {} });
+  const nodes: ReturnType<typeof node>[] = [];
+  const delay = new DelayEffect({
+    createGain: node,
+    createDelay: (max: number) => { maxDelay = max; nodes.push(node()); return nodes[0]; },
+  } as unknown as AudioContext);
+  delay.setTiming(30, [4, 4]);
+  delay.updateParams({ type: 'delay', enabled: true, params: { delayDivision: 4 } });
+  assert.equal(nodes[0].delayTime.value, 8);
+  assert.ok(maxDelay >= 8, `createDelay(${maxDelay}) cannot hold 8 s`);
 });
 
 test('countActiveBars lights bars from the bottom and only changes at thresholds', () => {
