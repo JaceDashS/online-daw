@@ -27,3 +27,13 @@
 - Result: 놓은 시점의 위치로 확정되며 더 움직이지 않는다.
 
 [Design](../../design/editor/30-midieditor.md#release-outside-piano-roll) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#release-outside-piano-roll)
+
+## Sustain Range Drag Limit
+
+서스테인 범위를 끌면 길이를 유지한 채 파트 시작과 끝 안에서만 움직인다. 퀀타이즈한 뒤에도 같다.
+
+- Input: 길이 1920틱 파트의 480틱부터 960틱까지인 페달
+- Steps: 오른쪽 끝 너머로 끈다.
+- Result: 범위는 1440틱부터 1920틱까지다.
+
+[Design](../../design/editor/30-midieditor.md#sustain-range-drag-limit) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#sustain-range-drag-limit)

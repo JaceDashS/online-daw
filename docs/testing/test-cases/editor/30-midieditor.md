@@ -249,3 +249,12 @@
 - Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — a note drag released outside the piano roll ends
 
 [Specification](../../../specs/editor/30-midieditor.md#release-outside-piano-roll) · [Design](../../../design/editor/30-midieditor.md#release-outside-piano-roll)
+
+## Sustain Range Drag Limit
+
+- Input — 1920틱 파트의 480~960틱 페달
+- Steps — 끝 너머와 시작 너머로 옮긴다.
+- Result — 길이를 유지하고 파트 안에 남는다.
+- Test — [Unit tests](../../../../scripts/unit-tests/index.ts) — a dragged sustain range keeps its length and stays inside the part
+
+[Specification](../../../specs/editor/30-midieditor.md#sustain-range-drag-limit) · [Design](../../../design/editor/30-midieditor.md#sustain-range-drag-limit)

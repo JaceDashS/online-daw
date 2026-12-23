@@ -8,7 +8,7 @@ import { readSustainRanges, editSustainRanges } from '../../src/domain/sustainRa
 import { planMidiMerge } from '../../src/core/midi/importPlan';
 import { Metronome } from '../../src/core/audio/Metronome';
 import { DelayEffect } from '../../src/core/effects/Delay';
-import { resolveSustainDrawEndTime } from '../../src/hooks/useSustainPedal';
+import { moveSustainRange, resolveSustainDrawEndTime } from '../../src/hooks/useSustainPedal';
 import { bpmToMpqn, measureToTicks, ticksToMeasure, ticksToSeconds } from '../../src/utils/midiTickUtils';
 import { canOpenPartEditor, createPartDragResetState, getPartClickSelectionMode } from '../../src/components/EventDisplay/EventDisplayLogic';
 import { calculateMarqueeSelectedPartIds, calculatePartDropPosition, calculatePartResizePreview, calculateSelectionRectangle, calculateSplitPreviewX, rebasePartNotesToStartTick } from '../../src/components/EventDisplay/EventDisplayCalculations';
@@ -1425,6 +1425,14 @@ test('resolveSustainDrawEndTime preserves drag length and defaults clicks to one
   approxEqual(resolveSustainDrawEndTime(2, 4.5, 50, 0.5), 4.5);
   approxEqual(resolveSustainDrawEndTime(2, 2.02, 50, 0.5), 2.5);
   approxEqual(resolveSustainDrawEndTime(2, undefined, 50, 0.5), 2.5);
+});
+
+test('a dragged sustain range keeps its length and stays inside the part', () => {
+  const range = { startTick: 480, endTick: 960 };
+  assert.deepEqual(moveSustainRange(range, 5000, 1920), { startTick: 1440, endTick: 1920 });
+  assert.deepEqual(moveSustainRange(range, -5000, 1920), { startTick: 0, endTick: 480 });
+  // 퀀타이즈가 끝 너머로 당겨도 파트 안에 남는다.
+  assert.deepEqual(moveSustainRange(range, 960, 1920, () => 1920), { startTick: 1440, endTick: 1920 });
 });
 
 test('Glassy Snow applies independent sustain to every measure of both MIDI tracks', () => {

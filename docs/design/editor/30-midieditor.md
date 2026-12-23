@@ -33,3 +33,12 @@ flowchart LR
 - Output — 확정된 노트와 초기화된 드래그 상태
 
 [Specification](../../specs/editor/30-midieditor.md#release-outside-piano-roll) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#release-outside-piano-roll) · [Architecture](../../architecture/20-data-flow.md)
+
+## Sustain Range Drag Limit
+
+[useSustainPedal.ts](../../../src/hooks/useSustainPedal.ts)의 `moveSustainRange`가 미리보기와 결과에 같은 제한을 적용한다.
+
+- Input — 범위, 이동 tick, 파트 길이
+- Output — 길이가 같은 제한된 범위
+
+[Specification](../../specs/editor/30-midieditor.md#sustain-range-drag-limit) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#sustain-range-drag-limit) · [Architecture](../../architecture/20-data-flow.md)

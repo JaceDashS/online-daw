@@ -16,6 +16,18 @@ export function resolveSustainDrawEndTime(
   return hasDragged ? pointerEndTime : startTime + secondsPerBeat;
 }
 
+/** 길이를 유지한 채 옮기되 파트 밖으로 나가지 않게 한다. */
+export function moveSustainRange(
+  range: { startTick: number; endTick: number },
+  deltaTick: number,
+  durationTicks: number,
+  snapTick: (tick: number) => number = tick => tick
+): { startTick: number; endTick: number } {
+  const length = range.endTick - range.startTick;
+  const startTick = Math.max(0, Math.min(snapTick(range.startTick + deltaTick), durationTicks - length));
+  return { startTick, endTick: startTick + length };
+}
+
 /**
  * useSustainPedal 훅 Props
  * Phase 7.9.4: 서스테인 페달 로직을 훅으로 추출
@@ -169,16 +181,12 @@ export const useSustainPedal = ({
       if (isDraggingSustainRange && sustainDragStart) {
         const deltaSeconds = (x - sustainDragStart.mouseX) / currentPixelsPerSecond;
         const deltaTick = mapper.tickDelta(sustainDragStart.startTick, deltaSeconds);
-        let newStartTick = Math.max(0, sustainDragStart.startTick + deltaTick);
-        let newEndTick = Math.max(newStartTick, sustainDragStart.endTick + deltaTick);
-        
-        // 퀀타이즈 적용 (마디 기준)
-        if (isQuantizeEnabled) {
-          newStartTick = Math.max(0, mapper.snapTick(newStartTick));
-          newEndTick = newStartTick + sustainDragStart.endTick - sustainDragStart.startTick;
-        }
-        
-        setSustainDragPreview({ startTick: newStartTick, endTick: newEndTick });
+        setSustainDragPreview(moveSustainRange(
+          sustainDragStart,
+          deltaTick,
+          part?.durationTicks ?? Infinity,
+          isQuantizeEnabled ? tick => mapper.snapTick(tick) : undefined
+        ));
         return;
       }
 
