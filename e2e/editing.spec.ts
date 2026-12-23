@@ -205,3 +205,21 @@ test('wheel over the BPM field changes the tempo without scrolling the toolbar',
   await page.waitForTimeout(300);
   expect(await panel.evaluate(element => element.scrollTop)).toBe(0);
 });
+
+test('a note resize that ends where it started keeps redo', async ({ page }) => {
+  await openClipWithBothNotes(page);
+  await page.keyboard.press('ArrowRight');
+  await expectStarts(page, 120, 600);
+  await page.keyboard.press('Control+z');
+  await expectStarts(page, 0, 480);
+  const box = (await note(page, 60).boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width - 2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 30, y, { steps: 4 });
+  await expect.poll(async () => (await note(page, 60).boundingBox())!.width).toBeLessThan(box.width);
+  await page.mouse.move(box.x + box.width - 2, y, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.press('Control+Shift+Z');
+  await expectStarts(page, 120, 600);
+});

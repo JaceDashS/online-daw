@@ -42,3 +42,12 @@ flowchart LR
 - Output — 길이가 같은 제한된 범위
 
 [Specification](../../specs/editor/30-midieditor.md#sustain-range-drag-limit) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#sustain-range-drag-limit) · [Architecture](../../architecture/20-data-flow.md)
+
+## Unchanged Resize
+
+[useNoteResize.ts](../../../src/hooks/useNoteResize.ts)는 시작 위치와 길이가 모두 처음 값이면 노트를 갱신하지 않는다.
+
+- Input — 리사이즈 미리보기
+- Output — 값이 달라진 경우에만 히스토리 하나
+
+[Specification](../../specs/editor/30-midieditor.md#unchanged-resize) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#unchanged-resize) · [Architecture](../../architecture/20-data-flow.md)

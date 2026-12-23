@@ -136,7 +136,11 @@ export const useNoteResize = ({
     };
 
     const handleResizeUp = () => {
-      if (resizePreview && resizingNoteIndex >= 0) {
+      // 처음 값으로 돌아온 리사이즈는 기록하지 않아야 다시 실행할 항목이 남는다.
+      if (resizePreview && resizingNoteIndex >= 0 && (
+        resizePreview.startTick !== resizeStartPos.originalStartTick ||
+        resizePreview.durationTicks !== resizeStartPos.originalDurationTicks
+      )) {
         updateNoteInMidiPart(partId, resizingNoteIndex, {
           startTick: resizePreview.startTick,
           durationTicks: resizePreview.durationTicks,

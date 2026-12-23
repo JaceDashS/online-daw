@@ -258,3 +258,12 @@
 - Test — [Unit tests](../../../../scripts/unit-tests/index.ts) — a dragged sustain range keeps its length and stays inside the part
 
 [Specification](../../../specs/editor/30-midieditor.md#sustain-range-drag-limit) · [Design](../../../design/editor/30-midieditor.md#sustain-range-drag-limit)
+
+## Unchanged Resize
+
+- Input — 다시 실행할 노트 이동이 남은 상태
+- Steps — 노트 끝을 줄였다가 되돌리고 놓은 뒤 다시 실행한다.
+- Result — 노트 이동이 적용된다.
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — a note resize that ends where it started keeps redo
+
+[Specification](../../../specs/editor/30-midieditor.md#unchanged-resize) · [Design](../../../design/editor/30-midieditor.md#unchanged-resize)

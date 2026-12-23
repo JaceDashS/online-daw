@@ -37,3 +37,13 @@
 - Result: 범위는 1440틱부터 1920틱까지다.
 
 [Design](../../design/editor/30-midieditor.md#sustain-range-drag-limit) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#sustain-range-drag-limit)
+
+## Unchanged Resize
+
+처음 길이로 되돌린 채 끝낸 리사이즈는 실행 취소 기록을 만들지 않아 다시 실행할 항목이 남는다.
+
+- Input: 노트 이동을 실행 취소한 상태
+- Steps: 노트 끝을 줄였다가 원래 위치로 되돌리고 놓은 뒤 다시 실행한다.
+- Result: 노트 이동이 다시 적용된다.
+
+[Design](../../design/editor/30-midieditor.md#unchanged-resize) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#unchanged-resize)
