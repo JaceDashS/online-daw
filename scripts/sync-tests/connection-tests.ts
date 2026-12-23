@@ -326,3 +326,121 @@ test('a guest stays blocked after a broken snapshot and gives up after three ret
   assert.equal(sent.filter(m => m.type === 'state-request').length, 4);
   manager.disconnect();
 });
+
+function reconnecting() {
+  const context = guestManager();
+  const states: string[] = [];
+  const counts = { disconnect: 0, baseline: 0 };
+  const { manager } = context;
+  Object.assign(manager, { syncManager: { disconnect: () => {}, requestInitialState: () => { counts.baseline++; } } });
+  const disconnect = manager.disconnect.bind(manager);
+  manager.disconnect = () => { counts.disconnect++; disconnect(); };
+  manager.onConnectionStateChange((_peer, state) => states.push(state));
+  return { ...context, states, counts };
+}
+
+test('a short disconnect that recovers by itself keeps the connection', async () => {
+  quiet();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const { manager, connect, offers, states, counts } = reconnecting();
+  await connect();
+  const [peer] = FakePeer.all;
+  peer.emit('connected');
+  peer.emit('disconnected');
+  await advance(3000);
+  peer.emit('connected');
+  await advance(60_000);
+  assert.equal(offers(), 1);
+  assert.deepEqual(states, ['connected', 'connecting', 'connected']);
+  assert.equal(counts.disconnect, 0);
+  manager.disconnect();
+});
+
+test('a successful retry keeps the session and asks for a new baseline', async () => {
+  quiet();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const { manager, connect, offers, states, counts } = reconnecting();
+  await connect();
+  FakePeer.all[0].emit('failed');
+  await advance(1500);
+  assert.equal(offers(), 2);
+  const channel = (manager as unknown as { webRTCManager: { hostConnection: { dataChannel: FakeChannel } } })
+    .webRTCManager.hostConnection.dataChannel;
+  FakePeer.all[1].emit('connected');
+  channel.readyState = 'open';
+  channel.onopen!();
+  await advance(60_000);
+  assert.equal(counts.baseline, 1);
+  assert.deepEqual(states, ['connecting', 'connected']);
+  assert.equal(manager.getRoomCode(), '1234');
+  manager.disconnect();
+});
+
+test('used up retries end the session once', async () => {
+  quiet();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const { manager, connect, offers, states, counts } = reconnecting();
+  await connect();
+  await advance(120_000);
+  assert.equal(offers(), 4);
+  assert.equal(counts.disconnect, 1);
+  assert.equal(states.filter(state => state === 'closed').length, 1);
+  assert.ok(!states.includes('failed') && !states.includes('disconnected'));
+  assert.equal(manager.getRoomCode(), null);
+});
+
+test('leaving during a retry cancels every timer', async () => {
+  quiet();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  for (const state of ['failed', 'disconnected']) {
+    const { manager, connect, offers, states } = reconnecting();
+    await connect();
+    FakePeer.all.at(-1)!.emit(state);
+    manager.disconnect();
+    await advance(120_000);
+    assert.equal(offers(), 1);
+    assert.deepEqual(states, ['connecting']);
+  }
+});
+
+test('a queued large edit survives a peer reconnect', () => {
+  quiet();
+  const guest = new WebRTCManager('guest', false, { iceServers: [] });
+  const internal = guest as unknown as {
+    setupDataChannel(channel: unknown, id: string): void;
+    hostConnection: unknown;
+  };
+  const sent: string[] = [];
+  const open = () => {
+    const channel = { readyState: 'open', bufferedAmount: 0, close() {}, send: (p: string) => sent.push(p),
+      onmessage: null as null | ((event: { data: string }) => void) };
+    internal.hostConnection = { id: 'host', dataChannel: channel, connection: { sctp: { maxMessageSize: 1000 }, close() {} } };
+    internal.setupDataChannel(channel, 'host');
+    return channel;
+  };
+  open().onmessage!({ data: JSON.stringify({ id: 's', type: 'initial-state', from: 'host', timestamp: 1, protocolVersion: 3 }) });
+  guest.disconnect(true);
+  guest.sendToHost({ id: 'large', type: 'change', from: 'guest', timestamp: 2, data: 'x'.repeat(5000) });
+  open();
+  guest.sendToHost({ id: 'after', type: 'ping', from: 'guest', timestamp: 3 });
+  assert.ok(sent.length > 2, 'the queued edit is sent in frames');
+  assert.ok(sent.every(frame => JSON.parse(frame).type !== 'error'));
+  guest.disconnect();
+});
+
+test('a kicked guest cannot reconnect with a new offer', async () => {
+  quiet();
+  const manager = new CollaborationManager();
+  const sent: unknown[] = [];
+  const webRTC = new WebRTCManager('host', true, { iceServers: [] });
+  Object.assign(manager, { roomCode: '1234', isHost: true, webRTCManager: webRTC });
+  const client = (manager as unknown as { signalingClient: SignalingClient }).signalingClient;
+  client.kickParticipant = async () => {};
+  client.sendSignalingMessage = message => { sent.push(message); };
+  await manager.kickParticipant('guest');
+  (client as unknown as { signalingCallbacks: Array<(m: object) => void> }).signalingCallbacks[0](
+    { type: 'offer', from: 'guest', to: manager.getClientId(), data: { sdp: offer } });
+  await flush();
+  assert.equal(webRTC.getPeerConnectionState('guest'), null);
+  assert.deepEqual(sent, []);
+});

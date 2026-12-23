@@ -113,3 +113,17 @@ flowchart LR
 `CollaborationButtons`의 `room-closed` 처리는 `CollaborationManager.disconnect`를 호출한다.
 
 [Specification](../../specs/collaboration/14-connection-flow.md#host-ends-room) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#host-ends-room)
+
+## Host Link Recovery
+
+`CollaborationManager.handleHostState`는 재시도 중의 끊김·실패를 화면에 `connecting`으로 알린다. `attemptP2PReconnect`가 세 번을 모두 쓰면 `closed`를 한 번 알리고 `disconnect`를 호출한다. `WebRTCManager.disconnect(true)`는 협상한 프로토콜 버전을 유지해 대기 중인 큰 편집도 분할 전송한다.
+
+```mermaid
+flowchart LR
+    A[Disconnected] -->|5 s without recovery| B[Retry 1 to 3]
+    F[Failed] --> B
+    B -->|Connected| C[New baseline]
+    B -->|All used| D[Closed then disconnect]
+```
+
+[Specification](../../specs/collaboration/14-connection-flow.md#host-link-recovery) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#host-link-recovery)

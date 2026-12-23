@@ -146,3 +146,37 @@
 - Test: [collaboration.spec.ts](../../../../e2e/collaboration.spec.ts) — keeps the toolbars consistent after a link drop and after the host ends the room
 
 [Specification](../../../specs/collaboration/14-connection-flow.md#host-ends-room) · [Design](../../../design/collaboration/14-connection-flow.md#host-ends-room)
+
+## Host Link Recovery
+
+### Retry Succeeds
+- Input — 연결된 게스트의 호스트 연결
+- Steps — 연결을 `failed`로 만들고 첫 재시도가 성공하게 한다.
+- Result — 세션이 유지되고 새 기준을 요청하며 이후 호스트 편집이 보인다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a successful retry keeps the session and asks for a new baseline · [collaboration.spec.ts](../../../../e2e/collaboration.spec.ts) — keeps a guest session through a peer retry and ends it when retries are used up
+
+### Short Disconnect
+- Input — 3초 뒤 회복하는 `disconnected`
+- Steps — 끊김과 회복을 차례로 발생시킨다.
+- Result — 새 offer와 세션 종료가 없다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a short disconnect that recovers by itself keeps the connection
+
+### Retries Used Up
+- Input — 모든 재시도가 실패하는 게스트
+- Steps — 세 번의 재시도를 진행한 뒤 로컬 파일을 열고 다시 참가한다.
+- Result — "Host disconnected"가 한 번 표시되고 파일 열기와 참가가 가능하다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — used up retries end the session once · [collaboration.spec.ts](../../../../e2e/collaboration.spec.ts) — keeps a guest session through a peer retry and ends it when retries are used up
+
+### Leave During Retry
+- Input — 재시도를 기다리는 게스트
+- Steps — Leave를 누르고 시간을 진행한다.
+- Result — 추가 offer와 세션 상태 변화가 없다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — leaving during a retry cancels every timer · [collaboration.spec.ts](../../../../e2e/collaboration.spec.ts) — keeps a guest session through a peer retry and ends it when retries are used up
+
+### Queued Edit and Kicked Guest
+- Input — 재연결 중 쌓인 큰 편집, 강퇴한 참가자의 새 offer
+- Steps — 새 채널을 열고, 호스트에 offer를 전달한다.
+- Result — 편집은 분할 전송되고 offer에는 답하지 않는다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a queued large edit survives a peer reconnect · a kicked guest cannot reconnect with a new offer
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#host-link-recovery) · [Design](../../../design/collaboration/14-connection-flow.md#host-link-recovery)

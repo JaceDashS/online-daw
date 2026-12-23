@@ -205,3 +205,9 @@ Electron에서 렌더러를 새로고침하거나 창을 닫으면 그 화면이
 호스트가 방을 끝내면 게스트는 협업 연결을 모두 정리해 파일 열기와 다시 참가가 가능해진다.
 
 [Design](../../design/collaboration/14-connection-flow.md#host-ends-room) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#host-ends-room)
+
+## Host Link Recovery
+
+게스트의 호스트 연결이 `disconnected`이면 5초 동안 자연 회복을 기다리고, 실패했거나 회복하지 않으면 위의 재시도를 시작한다. 재시도 중에는 세션을 유지하며 호스트를 "Connecting..."으로 표시하고 Leave는 모든 타이머를 취소한다. 재시도를 모두 쓰면 연결을 한 번 정리하고 "Host disconnected"를 표시하며, 이후 파일 열기와 새 참가가 가능하다. 재연결 중 편집은 대기열에 두었다가 새 채널에서 상태 요청보다 먼저 보내고, 이어서 호스트의 새 기준을 받는다. 호스트는 강퇴한 참가자의 offer를 받지 않는다.
+
+[Design](../../design/collaboration/14-connection-flow.md#host-link-recovery) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#host-link-recovery) · [Error handling](18-error-handling.md)

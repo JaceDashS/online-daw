@@ -20,7 +20,7 @@
 |---|---|
 | 1. 네트워크 연결 실패 | WebSocket 연결 10초 제한. 끊기면 최대 5회, 1초부터 지수 백오프로 재연결. 재연결되면 호스트는 재등록, 게스트는 재참가 시도 |
 | 2. 룸 코드 중복 | 룸 코드는 서버가 비어 있는 값으로 생성. 고갈 시 409 `NO_AVAILABLE_ROOM_CODES` → "No room codes are available right now…" |
-| 3. 호스트 연결 끊김 | 게스트의 호스트 연결 상태가 끊김·실패·닫힘으로 바뀌면 "Host disconnected" 표시 후 종료 |
+| 3. 호스트 연결 끊김 | 끊김은 5초, 실패는 즉시 기다린 뒤 최대 세 번(1·2·4초 간격) 다시 연결. 그동안 참가자 목록은 "Connecting..."이고 Leave 가능. 모두 실패하면 "Host disconnected" 표시 후 종료. `room-closed`·`kicked`·`room-session-expired`·사용자 퇴장은 재시도 없이 바로 종료 |
 | 4. 참가자 연결 끊김·강퇴 | `participant-left`로 목록에서 제거. 강퇴는 REST kick(Bearer) 후 즉시 목록에서 제거. 게스트는 `kicked`를 받으면 "You have been kicked from the session"(서버가 항상 보내지는 않음). 재참가는 403 `KICKED` |
 | 5. NAT/방화벽 | 공개 STUN 2개 + 선택 TURN(환경 변수). 별도 진단 UI 없음 |
 | 6. 동시 편집 충돌 | `ConflictResolver`: 같은 대상 변경은 Last-Write-Wins(타임스탬프, 같으면 clientId 사전순). OT·3-way merge는 미구현 |

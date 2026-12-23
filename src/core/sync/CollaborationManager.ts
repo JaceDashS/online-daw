@@ -48,6 +48,10 @@ export class CollaborationManager {
   private p2pReconnectTimers: Map<string, number> = new Map();
   private offerTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly offerTimeoutMs = 15000;
+  // 一時的な'disconnected'は自然に回復することがあるため、少し待ってから再接続します。
+  private disconnectGraceTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly disconnectGraceMs = 5000;
+  private kickedParticipants = new Set<string>();
 
   private dispatchP2PMessage(message: P2PMessage): void {
     const messageId = getP2PMessageIdentity(message);
@@ -110,6 +114,7 @@ export class CollaborationManager {
 
     this.webRTCManager.disconnect();
     this.webRTCManager = this.createWebRTCManager(true);
+    this.kickedParticipants.clear();
 
     this.syncManager = new SyncManager(this);
 
@@ -137,6 +142,9 @@ export class CollaborationManager {
     // 서버에 강퇴 요청
     await this.signalingClient.kickParticipant(this.roomCode, participantId);
     
+    // 강퇴한 참가자의 재연결 offer는 받지 않습니다.
+    this.kickedParticipants.add(participantId);
+
     // WebRTC 연결 종료
     this.webRTCManager.removeGuest(participantId);
     
@@ -175,7 +183,7 @@ export class CollaborationManager {
       this.syncManager = null;
       this.webRTCManager.disconnect();
       this.signalingClient.disconnect();
-      this.clearOfferTimer();
+      this.clearPeerTimers();
       this.p2pReconnectTimers.forEach(timer => clearTimeout(timer));
       this.p2pReconnectTimers.clear();
       this.p2pReconnectAttempts.clear();
@@ -187,7 +195,7 @@ export class CollaborationManager {
    * 게스트: 호스트와 P2P 연결
    */
   private async connectToHost(hostId: string): Promise<void> {
-    this.clearOfferTimer();
+    this.clearPeerTimers();
 
     // Offer 생성
     const offer = await this.webRTCManager.connectToHost(hostId);
@@ -202,33 +210,7 @@ export class CollaborationManager {
     const currentHostId = this.hostId;
     if (currentHostId) {
       this.webRTCManager.onConnectionStateChange(currentHostId, (state) => {
-        // 연결 상태 콜백 호출
-        this.connectionStateCallbacks.forEach(cb => cb(currentHostId, state));
-        
-        if (state === 'disconnected' || state === 'failed') {
-          // P2P 재연결 시도
-          this.attemptP2PReconnect(currentHostId, 'guest').catch((error) => {
-            console.error(`[CollaborationManager] P2P reconnect failed for host ${currentHostId}:`, error);
-          });
-        } else if (state === 'connected') {
-          // 재연결 성공: 재시도 횟수 리셋
-          this.clearOfferTimer();
-          this.p2pReconnectAttempts.delete(currentHostId);
-          const timer = this.p2pReconnectTimers.get(currentHostId);
-          if (timer) {
-            clearTimeout(timer);
-            this.p2pReconnectTimers.delete(currentHostId);
-          }
-        } else if (state === 'closed') {
-          // 완전히 종료된 경우 재연결 시도하지 않음
-          this.clearOfferTimer();
-          this.p2pReconnectAttempts.delete(currentHostId);
-          const timer = this.p2pReconnectTimers.get(currentHostId);
-          if (timer) {
-            clearTimeout(timer);
-            this.p2pReconnectTimers.delete(currentHostId);
-          }
-        }
+        this.handleHostState(currentHostId, state);
       });
     }
 
@@ -244,10 +226,51 @@ export class CollaborationManager {
     this.offerTimer = setTimeout(() => {
       this.offerTimer = null;
       if (this.webRTCManager.getHostConnectionState() === 'connected') return;
-      this.attemptP2PReconnect(hostId, 'guest').catch((error) => {
-        console.error(`[CollaborationManager] P2P reconnect failed for host ${hostId}:`, error);
-      });
+      this.retryHostConnection(hostId);
     }, this.offerTimeoutMs);
+  }
+
+  /**
+   * 게스트의 호스트 연결 상태. 재시도 중의 끊김은 화면에 'connecting'으로 알리고,
+   * 재시도를 모두 쓴 뒤에만 'closed'를 알립니다.
+   */
+  private handleHostState(hostId: string, state: ConnectionState): void {
+    const report = (value: ConnectionState) => this.connectionStateCallbacks.forEach(cb => cb(hostId, value));
+    if (state === 'connected') {
+      // 재연결 성공: 재시도 횟수 리셋
+      this.clearPeerTimers();
+      this.clearReconnectTimer(hostId);
+      this.p2pReconnectAttempts.delete(hostId);
+      report(state);
+    } else if (state === 'disconnected') {
+      report('connecting');
+      this.disconnectGraceTimer ??= setTimeout(() => {
+        this.disconnectGraceTimer = null;
+        this.retryHostConnection(hostId);
+      }, this.disconnectGraceMs);
+    } else if (state === 'failed' || state === 'closed') {
+      report('connecting');
+      this.retryHostConnection(hostId);
+    } else {
+      report(state);
+    }
+  }
+
+  private retryHostConnection(hostId: string): void {
+    this.attemptP2PReconnect(hostId, 'guest').catch((error) => {
+      console.error(`[CollaborationManager] P2P reconnect failed for host ${hostId}:`, error);
+    });
+  }
+
+  private clearPeerTimers(): void {
+    this.clearOfferTimer();
+    if (this.disconnectGraceTimer !== null) clearTimeout(this.disconnectGraceTimer);
+    this.disconnectGraceTimer = null;
+  }
+
+  private clearReconnectTimer(peerId: string): void {
+    clearTimeout(this.p2pReconnectTimers.get(peerId));
+    this.p2pReconnectTimers.delete(peerId);
   }
 
   private clearOfferTimer(): void {
@@ -317,6 +340,7 @@ export class CollaborationManager {
     if (this.isHost) {
       // 호스트: 게스트로부터 offer 받거나 ICE candidate 수신
       if (message.type === 'offer') {
+        if (this.kickedParticipants.has(message.from)) return;
         await this.handleGuestOffer(message.from, message.data.sdp!);
       } else if (message.type === 'ice-candidate') {
         await this.webRTCManager.addIceCandidate(message.from, message.data.candidate!);
@@ -500,7 +524,7 @@ export class CollaborationManager {
     this.seenP2PMessageIds.clear();
     
     // 재연결 타이머 정리
-    this.clearOfferTimer();
+    this.clearPeerTimers();
     this.p2pReconnectTimers.forEach(timer => clearTimeout(timer));
     this.p2pReconnectTimers.clear();
     this.p2pReconnectAttempts.clear();
@@ -619,17 +643,23 @@ export class CollaborationManager {
    */
   async attemptP2PReconnect(peerId: string, role: 'host' | 'guest'): Promise<void> {
     const attempts = this.p2pReconnectAttempts.get(peerId) || 0;
-    
-    if (attempts >= this.maxP2pReconnectAttempts) {
-      console.warn(`[CollaborationManager] Max P2P reconnect attempts reached for ${peerId}`);
-      return;
-    }
 
     // 이미 재연결 시도 중이면 스킵
     if (this.p2pReconnectTimers.has(peerId)) {
       return;
     }
 
+    if (attempts >= this.maxP2pReconnectAttempts) {
+      console.warn(`[CollaborationManager] Max P2P reconnect attempts reached for ${peerId}`);
+      if (role === 'guest' && this.roomCode !== null) {
+        // 화면이 호스트 ID를 확인할 수 있도록 알린 뒤 세션을 정리합니다.
+        this.connectionStateCallbacks.forEach(cb => cb(peerId, 'closed'));
+        this.disconnect();
+      }
+      return;
+    }
+
+    if (role === 'guest') this.clearPeerTimers();
     this.p2pReconnectAttempts.set(peerId, attempts + 1);
     
     // 지수 백오프: 1초, 2초, 4초

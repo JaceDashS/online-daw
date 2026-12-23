@@ -305,6 +305,7 @@ export class WebRTCManager {
     }
 
     this.clearTransfer(guestId);
+    this.versions.delete(guestId);
     this.pendingMessages.delete(guestId);
     const peerInfo = this.guestConnections.get(guestId);
     if (peerInfo) {
@@ -429,9 +430,12 @@ export class WebRTCManager {
   disconnect(preservePendingMessages = false): void {
     this.connectionGeneration += 1;
     for (const peerId of this.receivers.keys()) this.clearTransfer(peerId);
-    if (!preservePendingMessages) this.pendingMessages.clear();
+    if (!preservePendingMessages) {
+      this.pendingMessages.clear();
+      // 같은 호스트에 재연결할 때는 협상한 버전을 유지해야 대기 중인 큰 편집을 분할해 보낼 수 있습니다.
+      this.versions.clear();
+    }
     this.outboundFrames.clear();
-    this.versions.clear();
     this.awaitingSnapshot.clear();
 
     if (this.isHost) {
@@ -466,7 +470,6 @@ export class WebRTCManager {
   private clearTransfer(peerId: string) {
     this.receivers.get(peerId)?.clear();
     this.receivers.delete(peerId);
-    this.versions.delete(peerId);
     this.outboundFrames.delete(peerId);
     this.awaitingSnapshot.delete(peerId);
   }

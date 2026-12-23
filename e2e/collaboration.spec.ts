@@ -108,7 +108,7 @@ test('shares snapshots and live edits over native WebRTC while keeping mute and 
 });
 
 async function hostAndJoin(host: Page, guest: Page, code: string): Promise<void> {
-  await host.goto('/');
+  if (host.url() === 'about:blank') await host.goto('/');
   await host.getByTitle('Collaboration', { exact: true }).hover();
   await host.getByTitle('Start hosting a new session', { exact: true }).click();
   await host.getByTitle('Room participants', { exact: true }).click();
@@ -161,6 +161,82 @@ test('keeps the toolbars consistent after a link drop and after the host ends th
     await expect(guest.getByText('The host has ended the session', { exact: true })).toBeVisible();
     await guest.locator('input[accept=".json"]').setInputFiles(qaProject);
     await expect(trackHeader(guest, 'QA Piano')).toBeVisible();
+  } finally {
+    await Promise.all([guestContext.close(), hostContext.close()]);
+  }
+});
+
+test('keeps a guest session through a peer retry and ends it when retries are used up', async ({ browser }) => {
+  const options = { baseURL: appOrigin, viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' } as const;
+  const hostContext = await browser.newContext(options);
+  const guestContext = await browser.newContext(options);
+  const signaling = createSignalingFixture();
+  try {
+    await signaling.install(hostContext);
+    await signaling.install(guestContext);
+    await guestContext.addInitScript(() => {
+      const Peer = window.RTCPeerConnection;
+      const createOffer = Peer.prototype.createOffer;
+      const peers: RTCPeerConnection[] = [];
+      Object.assign(window, {
+        testPeers: peers,
+        failOffers: (fail: boolean) => {
+          Peer.prototype.createOffer = fail
+            ? (): Promise<never> => Promise.reject(new Error('Offer blocked'))
+            : createOffer;
+        },
+      });
+      window.RTCPeerConnection = class extends Peer {
+        constructor(configuration?: RTCConfiguration) {
+          super(configuration);
+          peers.push(this);
+        }
+      };
+    });
+    type TestWindow = Window & { testPeers: RTCPeerConnection[]; failOffers(fail: boolean): void };
+    const host = await hostContext.newPage();
+    const guest = await guestContext.newPage();
+    await importQaProject(host);
+    await hostAndJoin(host, guest, signaling.roomCode);
+    await expect(trackHeader(guest, 'QA Piano')).toBeVisible({ timeout: 12_000 });
+    const peerState = () => guest.evaluate(() => (window as unknown as TestWindow).testPeers.at(-1)?.connectionState);
+    const failPeer = () => guest.evaluate(() => {
+      const peer = (window as unknown as TestWindow).testPeers.at(-1)!;
+      Object.defineProperty(peer, 'connectionState', { configurable: true, get: () => 'failed' });
+      peer.dispatchEvent(new Event('connectionstatechange'));
+    });
+
+    // One successful retry: the guest stays in the room and receives new host edits.
+    await expect.poll(peerState).toBe('connected');
+    await failPeer();
+    await expect.poll(() => guest.evaluate(() => (window as unknown as TestWindow).testPeers.length)).toBe(2);
+    await expect.poll(peerState, { timeout: 12_000 }).toBe('connected');
+    await expect(guest.getByTitle('Room participants', { exact: true })).toBeVisible();
+    await renameTrack(host, 'QA Piano', 'After retry');
+    await expect(trackHeader(guest, 'After retry')).toBeVisible({ timeout: 12_000 });
+
+    // All retries fail: the session ends once and the guest can open files and join again.
+    await guest.evaluate(() => (window as unknown as TestWindow).failOffers(true));
+    await failPeer();
+    await expect(guest.getByText('Host disconnected', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await guest.evaluate(() => (window as unknown as TestWindow).failOffers(false));
+    await guest.locator('input[accept=".json"]').setInputFiles(qaProject);
+    await expect(trackHeader(guest, 'QA Piano')).toBeVisible();
+    await guest.getByTitle('Collaboration', { exact: true }).hover();
+    await guest.getByTitle('Join an existing session', { exact: true }).click();
+    await guest.getByPlaceholder('0000').fill(signaling.roomCode);
+    await guest.getByTitle('Join', { exact: true }).click();
+    await expect(trackHeader(guest, 'After retry')).toBeVisible({ timeout: 12_000 });
+
+    // Leaving while a retry is pending ends the session without another attempt.
+    await expect.poll(peerState).toBe('connected');
+    await guest.getByTitle('Room participants', { exact: true }).click();
+    const count = await guest.evaluate(() => (window as unknown as TestWindow).testPeers.length);
+    await failPeer();
+    await guest.getByTitle('Leave session', { exact: true }).click();
+    await expect(guest.getByTitle('Collaboration', { exact: true })).toBeVisible();
+    await guest.waitForTimeout(2000);
+    expect(await guest.evaluate(() => (window as unknown as TestWindow).testPeers.length)).toBe(count);
   } finally {
     await Promise.all([guestContext.close(), hostContext.close()]);
   }
