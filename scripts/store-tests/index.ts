@@ -11,10 +11,14 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   createProjectSnapshot,
   getProject,
+  getDocumentGeneration,
+  findMidiPartById,
+  findMidiPartsByTrackId,
   restoreProjectFromSnapshot,
   setProject,
   updateProjectImmutable,
@@ -33,10 +37,16 @@ import {
 } from '../../src/store/projectActions';
 import { addTrack, findTrack } from '../../src/store/actions/trackActions';
 import { migrateProjectAtLoad } from '../../src/store/projectMigration';
-import { updateNoteInMidiPart } from '../../src/store/actions/noteActions';
+import { addNoteToMidiPart, updateNoteInMidiPart } from '../../src/store/actions/noteActions';
+import { addMidiPart, cloneMultipleMidiParts, updateMultipleMidiParts } from '../../src/store/midiPartActions';
+import { calculatePartDropPosition } from '../../src/components/EventDisplay/EventDisplayCalculations';
+import { ticksToMeasurePure } from '../../src/utils/midiTickUtils';
+import { undoMidiPart, redoMidiPart, undoMidiPartLevel, redoMidiPartLevel } from '../../src/store/projectStore';
 import { createPartTimeMapper } from '../../src/domain/timing/partTimeMapper';
 import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
 import type { Project, Track } from '../../src/types/project';
+import { getMidiPartHistory } from '../../src/store/history/noteHistory';
+import { getPartLevelHistory, getHistoryGeneration } from '../../src/store/history/partHistory';
 
 type TestFn = () => void;
 
@@ -118,6 +128,171 @@ test('projectState: setProject updates current project and rebuilds indexes', ()
   assert.equal(findTrack('indexed-track')?.name, 'Indexed Track');
 });
 
+test('projectState: malformed loads preserve document, indexes, histories and notifications', () => {
+  const original = createTestProject();
+  const note = { note: 60, velocity: 100, startTick: 0, durationTicks: 480 };
+  const part = { id: 'retained-part', trackId: 'track-1', startTick: 0, durationTicks: 480, notes: [] };
+  setProject(original);
+  addMidiPart(part);
+  addNoteToMidiPart(part.id, note);
+  addNoteToMidiPart(part.id, { ...note, note: 62 });
+  undoMidiPart(part.id);
+  const retainedPart = findMidiPartById(part.id)!;
+  const noteHistory = getMidiPartHistory(part.id);
+  const savedNoteHistory = structuredClone(noteHistory);
+  const partHistory = structuredClone(getPartLevelHistory());
+  const generation = getDocumentGeneration();
+  const historyGeneration = getHistoryGeneration();
+  let notifications = 0;
+  const unsubscribers = [
+    subscribeToProjectChanges(() => notifications++),
+    subscribeToTrackChanges(() => notifications++),
+  ];
+  const timing = createTestProject().timing!;
+  const malformed: Record<string, unknown>[] = [
+    { timing: {} },
+    ...[null, false, 0, ''].map(timing => ({ timing })),
+    ...[0, -1, 1.5, NaN, Infinity].map(ppqn => ({ timing: { ...timing, ppqn } })),
+    { timing: { ...timing, tempoMap: {} } },
+    { timing: { ...timing, timeSigMap: null } },
+    ...[NaN, Infinity, -1].map(tick => ({ timing: { ...timing, tempoMap: [{ tick, mpqn: 500000 }] } })),
+    ...[0, NaN, Infinity].map(mpqn => ({ timing: { ...timing, tempoMap: [{ tick: 0, mpqn }] } })),
+    ...[NaN, -1].map(tick => ({ timing: { ...timing, timeSigMap: [{ tick, num: 4, den: 4 }] } })),
+    { timing: { ...timing, timeSigMap: [{ tick: 0, num: 0, den: 4 }] } },
+    { timing: { ...timing, timeSigMap: [{ tick: 0, num: 4, den: Infinity }] } },
+    { tracks: null }, { tracks: {} }, { tracks: [null] }, { tracks: [{ id: 5 }] },
+    { midiParts: null }, { midiParts: {} }, { midiParts: [null] }, { midiParts: [{}] },
+  ];
+  const candidatePart = { ...part, notes: [note], controlChanges: [{ tick: 0, controller: 64, value: 127 }] };
+  malformed.push(
+    ...[0, 3, null, '2', NaN].map(version => ({ version })),
+    { tracks: [createTrack('duplicate'), createTrack('duplicate')] },
+    { midiParts: [candidatePart, candidatePart] },
+    ...[{ trackId: 'missing' }, { trackId: 1 }, { startTick: Infinity }, { durationTicks: -1 },
+      { notes: null }, { notes: {} }, { notes: [null] }, { notes: [{}] },
+      { controlChanges: null }, { controlChanges: {} }, { controlChanges: [null] },
+      { controlChanges: [{}] }].map(fields => ({ midiParts: [{ ...candidatePart, ...fields }] })),
+    ...[{ note: 128 }, { note: 1.5 }, { velocity: -1 }, { velocity: NaN },
+      { channel: 16 }, { channel: null }, { releaseVelocity: 128 },
+      { startTick: Infinity }, { durationTicks: NaN }, { durationTicks: -1 }]
+      .map(fields => ({ midiParts: [{ ...candidatePart, notes: [{ ...note, ...fields }] }] })),
+    ...[{ tick: NaN }, { controller: 128 }, { value: -1 }, { channel: 16 }]
+      .map(fields => ({ midiParts: [{ ...candidatePart,
+        controlChanges: [{ ...candidatePart.controlChanges[0], ...fields }] }] })),
+    ...[null, {}, [null], [{ type: 'delay', enabled: true, params: null }]]
+      .map(effects => ({ tracks: [{ ...createTrack('track-1'), effects }] })),
+    { masterEffects: [null] },
+    ...[{ name: undefined }, { name: null }, { instrument: undefined }, { instrument: 1 },
+      { volume: undefined }, { volume: NaN }, { volume: Infinity }, { pan: undefined }, { pan: NaN },
+      { solo: undefined }, { solo: 1 }, { mute: null }, { mute: 'false' },
+      { mutedBySolo: undefined }, { previousMute: 0 }]
+      .map(fields => ({ tracks: [{ ...createTrack('track-1'), ...fields }] })),
+  );
+  try {
+    for (const fields of malformed) {
+      assert.throws(() => setProject({ ...createTestProject(), ...fields } as Project));
+      assert.equal(getProject(), original);
+      assert.equal(getDocumentGeneration(), generation);
+      assert.equal(getHistoryGeneration(), historyGeneration);
+      assert.equal(findTrack('track-1'), original.tracks[0]);
+      assert.equal(findMidiPartById(part.id), retainedPart);
+      assert.deepEqual(findMidiPartsByTrackId('track-1'), [retainedPart]);
+      assert.equal(getMidiPartHistory(part.id), noteHistory);
+      assert.deepEqual(noteHistory, savedNoteHistory);
+      assert.deepEqual(getPartLevelHistory(), partHistory);
+      assert.equal(notifications, 0);
+    }
+  } finally {
+    unsubscribers.forEach(unsubscribe => unsubscribe());
+  }
+  undoMidiPart(part.id);
+  assert.deepEqual(findMidiPartById(part.id)!.notes, []);
+  redoMidiPart(part.id);
+  assert.deepEqual(findMidiPartById(part.id)!.notes, [note]);
+  undoMidiPartLevel();
+  assert.equal(findMidiPartById(part.id), undefined);
+  redoMidiPartLevel();
+  assert.deepEqual(findMidiPartById(part.id)!.notes, [note]);
+});
+
+test('projectState: valid empty timing maps and legacy timing defaults still load', () => {
+  const project = createTestProject();
+  project.timing = { ppqn: 960, tempoMap: [], timeSigMap: [] };
+  const generation = getDocumentGeneration();
+  setProject(project);
+  assert.equal(getDocumentGeneration(), generation + 1);
+  assert.equal(getProject(), project);
+  const legacy = { version: 1, bpm: 90, timeSignature: [3, 4], tracks: [], midiParts: [] } as unknown as Project;
+  setProject(legacy);
+  assert.equal(getDocumentGeneration(), generation + 2);
+  assert.equal(getProject().version, 2);
+  assert.equal(getProject().timing!.tempoMap[0].mpqn, Math.round(60000000 / 90));
+  assert.deepEqual(getProject().timing!.timeSigMap[0], { tick: 0, num: 3, den: 4 });
+  setProject({ version: 2 } as Project, true);
+  assert.equal(getDocumentGeneration(), generation + 3);
+  assert.deepEqual(getProject().tracks, []);
+  assert.deepEqual(getProject().midiParts, []);
+  assert.equal(getProject().timing!.tempoMap[0].mpqn, 500000);
+});
+
+test('projectState: signed offsets, trimmed notes, optional channels and zero-length CC parts load', () => {
+  const project = createTestProject();
+  project.midiParts = [{ id: 'trimmed', trackId: 'track-1', startTick: 480, durationTicks: 120,
+    notes: [{ note: 0, velocity: 0, startTick: -120.5, durationTicks: 960,
+      channel: 0, releaseVelocity: 127 }, { note: 127, velocity: 127, startTick: 960, durationTicks: 0 }],
+    controlChanges: [{ tick: -120.5, controller: 0, value: 0, channel: 15 }] },
+  { id: 'cc-only', trackId: 'track-1', startTick: 0, durationTicks: 0, notes: [],
+    controlChanges: [{ tick: 0, controller: 127, value: 127 }] }];
+  const saved = JSON.parse(JSON.stringify(project));
+  setProject(saved);
+  assert.deepEqual(getProject(), project);
+});
+
+test('projectState: actual measure-based legacy parts and notes migrate before validation', () => {
+  for (const version of [undefined, 1]) {
+    const legacy = { version, bpm: 120, timeSignature: [4, 4], tracks: [createTrack('track-1')],
+      midiParts: [{ id: 'legacy', trackId: 'track-1', measureStart: 1, measureDuration: 2,
+        notes: [{ note: 60, velocity: 100, measureStart: 0.5, measureDuration: 0.25 }],
+        controlChanges: [{ tick: -120, controller: 64, value: 127 }] }] };
+    setProject(legacy as unknown as Project);
+    const part = getProject().midiParts[0];
+    assert.equal(part.startTick, 1920);
+    assert.equal(part.durationTicks, 3840);
+    assert.equal(part.notes[0].startTick, 960);
+    assert.equal(part.notes[0].durationTicks, 480);
+    assert.equal(part.controlChanges![0].tick, -120);
+    assert.equal(getProject().version, 2);
+    for (const controlChanges of [null, {}, [null]]) {
+      assert.throws(() => setProject({ ...legacy,
+        midiParts: [{ ...legacy.midiParts[0], controlChanges }] } as unknown as Project));
+    }
+  }
+});
+
+test('projectState: generated QA fixture and finite track gains above unity still load', () => {
+  const fixture = JSON.parse(readFileSync(new URL('../../case-tests/fixtures/qa-project.json', import.meta.url), 'utf8')) as Project;
+  setProject(fixture);
+  assert.deepEqual(getProject(), fixture);
+  const project = createTestProject();
+  project.tracks[0].volume = 1.2;
+  project.tracks[0].previousMute = false;
+  setProject(project);
+  assert.equal(getProject().tracks[0].volume, 1.2);
+});
+
+test('projectState: legacy conversion preserves an existing nondefault PPQN', () => {
+  const project = createTestProject();
+  project.version = 1;
+  project.timing!.ppqn = 960;
+  project.midiParts = [{ id: 'legacy-960', trackId: 'track-1', measureStart: 1, measureDuration: 2,
+    notes: [{ note: 60, velocity: 100, measureStart: 0.5, measureDuration: 0.25 }] }] as unknown as Project['midiParts'];
+  setProject(project);
+  const part = getProject().midiParts[0];
+  assert.equal(getProject().timing!.ppqn, 960);
+  assert.deepEqual([part.startTick, part.durationTicks, part.notes[0].startTick, part.notes[0].durationTicks],
+    [3840, 7680, 1920, 960]);
+});
+
 test('a note moved and resized after a tempo change keeps its playback timing on reload', () => {
   const project = createTestProject();
   const timing = project.timing!;
@@ -150,6 +325,7 @@ test('a note moved and resized after a tempo change keeps its playback timing on
   assert.equal(event.startTime, reopened.partStartSeconds + local.startTime);
   assert.equal(event.duration, local.duration);
 });
+
 
 test('projectState: createProjectSnapshot creates a deep clone', () => {
   resetProject();

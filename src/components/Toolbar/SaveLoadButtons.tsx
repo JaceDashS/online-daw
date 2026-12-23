@@ -634,10 +634,12 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     const hasTracks = Array.isArray(project.tracks);
     const hasMidiParts = Array.isArray(project.midiParts);
     
-    // timing 필드가 있어야 함
-    const hasTiming = project.timing !== undefined;
+    const supportedVersion = project.version === undefined || project.version === 1 || project.version === 2;
+    const legacy = project.version === undefined || project.version === 1;
+    // Legacy files receive timing defaults and measure conversion in setProject.
+    const hasTiming = project.timing !== undefined || legacy;
     
-    return hasTracks && hasMidiParts && hasTiming;
+    return supportedVersion && hasTracks && hasMidiParts && hasTiming;
   };
 
   const handleConfirmLoad = () => {

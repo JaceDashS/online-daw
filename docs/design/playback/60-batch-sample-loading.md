@@ -33,7 +33,7 @@
 - `src/core/audio/PlaybackController.ts`: 재생 시작 전 프리페치
 - `src/utils/audioPreload.ts`: 프로젝트 기반 프리페치 유틸리티
 - `src/store/actions/trackActions.ts`: 트랙 추가/악기 변경 시 프리페치
-- `src/store/projectState.ts`: 프로젝트 로드 시 프리페치
+- `src/store/projectState.ts`는 [프로젝트 교체](../app/30-project-save-load-specification.md) 시 자동 프리페치를 실행하지 않는다.
 
 ---
 

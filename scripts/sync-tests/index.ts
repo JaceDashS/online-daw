@@ -222,7 +222,8 @@ test('SyncManager: onGuestConnected sends JSON-safe initial project state', () =
   assert.equal(mock.sentToGuest[0].guestId, 'guest-1');
 
   const message = mock.sentToGuest[0].message;
-  const projectState = message.data?.projectState as Record<string, unknown>;
+  assert.ok(message.data && typeof message.data === 'object' && 'projectState' in message.data);
+  const projectState = message.data.projectState as Record<string, unknown>;
 
   assert.equal(message.type, 'initial-state');
   assert.ok(message.id.length > 0);
@@ -453,6 +454,7 @@ test('buffered clip operations respect removal, updates, missing parents and dup
 test('remote track overflow is accepted and host order converges after concurrent append', () => {
   const base = createTestProject();
   base.tracks = Array.from({ length: 10 }, (_, i) => createTrack(`t${i}`));
+  base.midiParts[0].trackId = 't0';
   setProject(base, true);
   const peer = createMockCollaborationManager({ clientId: 'guest', isHost: false });
   const receiver = new SyncManager(peer.manager);

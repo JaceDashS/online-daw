@@ -74,6 +74,7 @@
   - 완료 조건: 새 프로젝트/파일 로드/협업 초기 상태 적용 시 노트·파트 히스토리와 지연 기록을 초기화하거나 프로젝트별 격리한다. 교체 직후 이전 작업이 새 프로젝트를 변경하지 않아야 한다.
 
 - [ ] **D-05 · P1 · JSON 검증 및 성공 후 상태 교체**
+  - [프로젝트 교체 검사](../testing/test-cases/app/30-project-save-load-specification.md)에서 버전, 타이밍, 중복 ID, 파트의 트랙 참조, 음표·컨트롤 값과 이펙트 구조를 확인한 뒤 상태를 교체한다.
   - 근거: [SaveLoadButtons.tsx](../../src/components/Toolbar/SaveLoadButtons.tsx):666의 검증은 배열 여부와 timing 존재만 확인한다. [projectState.ts](../../src/store/projectState.ts):114는 후속 처리가 성공하기 전에 전역 객체를 교체한다.
   - 재현 확인: `{version:2,tracks:[],midiParts:[],timing:{}}`를 로드하면 예외가 나지만 현재 프로젝트는 잘못된 객체로 바뀐다.
   - 완료 조건: 버전, timing 내부 구조, 유한한 수치·범위, ID 중복·참조를 검증하고 준비 완료 뒤 상태를 교체한다. 실패 시 기존 프로젝트·히스토리·저장 대상은 유지된다. 지원하는 레거시 형식도 마이그레이션 전에 잘못 거절되지 않도록 별도 검사한다.

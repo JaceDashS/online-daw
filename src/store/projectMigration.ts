@@ -14,7 +14,14 @@ import {
  */
 export const migrateProjectAtLoad = (project: Project): Project => {
   if (needsMigration(project)) {
-    const migrated = migrateProjectToTicks(project);
+    // Preserve rejection of malformed controller data before legacy helpers clone it.
+    for (const part of project.midiParts) {
+      if (part.controlChanges !== undefined && (!Array.isArray(part.controlChanges)
+        || !part.controlChanges.every(cc => cc && typeof cc === 'object'))) {
+        throw new Error('Invalid MIDI control changes');
+      }
+    }
+    const migrated = migrateProjectToTicks(project, project.timing?.ppqn);
     
     // timing 필드가 없으면 레거시 bpm/timeSignature로부터 생성
     if (!migrated.timing) {
@@ -24,6 +31,7 @@ export const migrateProjectAtLoad = (project: Project): Project => {
       migrated.timing = createSimpleTiming(bpm, timeSignature);
     }
     
+    migrated.midiParts = migrated.midiParts.map(part => migrateLegacyPart(part, migrated.timing!));
     return migrated;
   }
   return project;

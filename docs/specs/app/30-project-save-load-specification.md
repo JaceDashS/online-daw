@@ -232,14 +232,16 @@ flowchart TD
     A[사용자가 Load 클릭] --> B[파일 선택<br/>JSON 파일]
     B --> C[FileReader로 파일 읽기]
     C --> D[JSON 파싱]
-    D --> E{타입 검증<br/>isValidSavedProject}
+    D --> E{파일 구조 검사<br/>isValidProject}
     
     E -->|실패| E1[에러 메시지 표시<br/>파일 형식 오류]
     E -->|성공| F[midiFileName 필드 확인]
     
     F --> G[setProject 호출<br/>내부에서 마이그레이션 처리]
     
-    G --> H[전체 프로젝트 데이터 복원<br/>노트 데이터 포함]
+    G --> K{타이밍과 ID 검사}
+    K -->|실패| E1
+    K -->|성공| H[전체 프로젝트 데이터 복원<br/>노트 데이터 포함]
     
     H --> I{UI 상태 복원<br/>현재 미구현}
     I -->|미구현| I1[로케이터 범위 복원 안됨]
@@ -272,7 +274,7 @@ flowchart TD
 ### JSON 파일 검증
 
 ```typescript
-// 실제 구현: tracks, midiParts, timing만 검증
+// 파일 선택 단계의 1차 검사
 function isValidProject(obj: unknown): obj is Project {
   if (typeof obj !== 'object' || obj === null) {
     return false;
@@ -283,13 +285,20 @@ function isValidProject(obj: unknown): obj is Project {
   // 필수 필드 검증 (실제 구현 기준)
   const hasTracks = Array.isArray(project.tracks);
   const hasMidiParts = Array.isArray(project.midiParts);
-  const hasTiming = project.timing !== undefined;
-  
-  return hasTracks && hasMidiParts && hasTiming;
+  const legacy = project.version === undefined || project.version === 1;
+  return hasTracks && hasMidiParts && (legacy || (project.version === 2 && project.timing !== undefined));
 }
-
-// 참고: version, midiFileName 등은 현재 검증에서 제외됨
 ```
+
+## Project Replacement
+
+파일의 버전은 1 또는 2여야 하며 버전이 없으면 레거시 형식으로 처리한다. 트랙 ID와 파트 ID는 각 종류 안에서 고유해야 한다. 파트는 존재하는 트랙을 참조해야 한다. 변환 후 시간 정보, 음표, 컨트롤 변경과 이펙트 구조를 확인한다. 검증에 실패하면 현재 작업, 실행 취소 기록과 빠른 저장 대상을 유지해야 한다.
+
+- Input: 작업 중인 곡 A와 `timing: {}`인 JSON 파일 B
+- Steps: B를 연 뒤 A에서 마지막 편집을 실행 취소한다.
+- Result: B는 열리지 않고 A의 마지막 편집만 취소된다. 빠른 저장 대상은 A로 유지된다.
+
+[Design](../../design/app/30-project-save-load-specification.md) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md)
 
 ## 구현 현황
 

@@ -100,6 +100,9 @@ export const getProject = (): Project => {
  * timing 필드가 없으면 레거시 bpm/timeSignature로부터 생성합니다.
  */
 export const setProject = (project: Project, skipMigration = false): void => {
+  if (project.version !== undefined && project.version !== 1 && project.version !== 2) {
+    throw new Error('Unsupported project version');
+  }
   let projectToLoad = project;
   
   // 마이그레이션이 필요한지 확인하고 실행
@@ -108,24 +111,26 @@ export const setProject = (project: Project, skipMigration = false): void => {
   }
   
   // 마이그레이션용: timing 필드가 없으면 레거시 프로젝트의 bpm/timeSignature로부터 생성
-  if (!projectToLoad.timing) {
+  if (projectToLoad.timing === undefined || ((projectToLoad.version ?? 1) < 2 && !projectToLoad.timing)) {
     const legacyProject = projectToLoad as LegacyProject; // 마이그레이션을 위해 레거시 필드 접근
     const bpm = legacyProject.bpm ?? 120;
     const timeSignature = legacyProject.timeSignature ?? [4, 4];
     projectToLoad.timing = createSimpleTimingFromTiming(bpm, timeSignature);
   }
   
-  // 프로젝트 설정
+  // midiParts와 tracks 배열이 없으면 초기화
+  if (projectToLoad.midiParts === undefined) {
+    projectToLoad.midiParts = [];
+  }
+  if (projectToLoad.tracks === undefined) {
+    projectToLoad.tracks = [];
+  }
+
+  validateProjectForLoad(projectToLoad);
+
+  // 프로젝트 설정은 검증이 끝난 후에만 수행합니다.
   const replaced = projectToLoad !== currentProject;
   currentProject = projectToLoad;
-  
-  // midiParts와 tracks 배열이 없으면 초기화
-  if (!currentProject.midiParts) {
-    currentProject.midiParts = [];
-  }
-  if (!currentProject.tracks) {
-    currentProject.tracks = [];
-  }
   
   // 인덱스 재구축 (프로젝트 로드 시)
   rebuildIndexes(currentProject);
@@ -150,6 +155,62 @@ export const setProject = (project: Project, skipMigration = false): void => {
   // 파티타임 확인 (프로젝트 로드 시)
   void Promise.resolve().then(checkAndUpdatePartyTime);
 };
+
+function validateProjectForLoad(project: Project): void {
+  const timing = project.timing;
+  const positive = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0;
+  const validTick = (value: unknown): boolean =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
+  if (!timing || !Number.isInteger(timing.ppqn) || !positive(timing.ppqn)
+    || !Array.isArray(timing.tempoMap) || !Array.isArray(timing.timeSigMap)
+    || !timing.tempoMap.every(event => event && validTick(event.tick) && positive(event.mpqn))
+    || !timing.timeSigMap.every(event => event && validTick(event.tick)
+      && positive(event.num) && positive(event.den))) {
+    throw new Error('Invalid project timing');
+  }
+  if (!Array.isArray(project.tracks) || !Array.isArray(project.midiParts)
+    || !project.tracks.every(track => track && typeof track === 'object' && typeof track.id === 'string')
+    || !project.midiParts.every(part => part && typeof part === 'object' && typeof part.id === 'string')) {
+    throw new Error('Invalid project tracks or MIDI parts');
+  }
+  const finite = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value);
+  const midiByte = (value: unknown): boolean =>
+    Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 127;
+  const channel = (value: unknown): boolean => value === undefined
+    || (Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 15);
+  const effects = (value: unknown): boolean => value === undefined
+    || (Array.isArray(value) && value.every(effect => effect && typeof effect === 'object'
+      && ['eq', 'delay', 'reverb'].includes(effect.type) && typeof effect.enabled === 'boolean'
+      && effect.params && typeof effect.params === 'object' && !Array.isArray(effect.params)
+      && Object.values(effect.params).every(param => param === undefined || finite(param))));
+  const trackIds = new Set(project.tracks.map(track => track.id));
+  const partIds = new Set(project.midiParts.map(part => part.id));
+  if (trackIds.size !== project.tracks.length || partIds.size !== project.midiParts.length
+    || !project.tracks.every(track => typeof track.name === 'string' && typeof track.instrument === 'string'
+      && finite(track.volume) && finite(track.pan)
+      && typeof track.solo === 'boolean' && typeof track.mute === 'boolean'
+      && typeof track.mutedBySolo === 'boolean'
+      && (track.previousMute === undefined || typeof track.previousMute === 'boolean')
+      && effects(track.effects)) || !effects(project.masterEffects)) {
+    throw new Error('Invalid project IDs or effects');
+  }
+  for (const part of project.midiParts) {
+    if (!trackIds.has(part.trackId) || !validTick(part.startTick) || !validTick(part.durationTicks)
+      || !Array.isArray(part.notes)
+      || !part.notes.every(note => note && typeof note === 'object'
+        && finite(note.startTick) && validTick(note.durationTicks)
+        && midiByte(note.note) && midiByte(note.velocity) && channel(note.channel)
+        && (note.releaseVelocity === undefined || midiByte(note.releaseVelocity)))
+      || (part.controlChanges !== undefined && (!Array.isArray(part.controlChanges)
+        || !part.controlChanges.every(cc => cc && typeof cc === 'object' && finite(cc.tick)
+          && midiByte(cc.controller) && midiByte(cc.value) && channel(cc.channel))))) {
+      throw new Error('Invalid MIDI part data');
+    }
+  }
+}
 
 /**
  * 프로젝트의 스냅샷을 생성합니다 (딥 클론).
