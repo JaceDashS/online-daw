@@ -142,3 +142,19 @@ test('a slow project read does not replace a file opened after it', async ({ pag
   await expect(trackHeader(page, 'QA Piano')).toBeVisible();
   await expect(trackHeader(page, 'Stale file')).toHaveCount(0);
 });
+
+test('one undo removes every clip of a merged MIDI import', async ({ page }) => {
+  await importQaProject(page);
+  // 두 트랙에 같은 음을 하나씩 담은 Format 1 파일이다.
+  const lane = '4d54726b0000000d00903c608360803c0000ff2f00';
+  await page.locator(midiInput).setInputFiles({ name: 'two.mid', mimeType: 'audio/midi',
+    buffer: Buffer.from(`4d546864000000060001000201e0${lane}${lane}`, 'hex') });
+  await page.getByText('Start as new project').click();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  const imported = page.locator('[data-part-id^="part-"]');
+  await expect(imported).toHaveCount(2);
+  await page.keyboard.press('Control+z');
+  await expect(imported).toHaveCount(0);
+  await page.keyboard.press('Control+y');
+  await expect(imported).toHaveCount(2);
+});

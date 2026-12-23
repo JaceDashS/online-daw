@@ -107,3 +107,12 @@
 - Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — a slow project read does not replace a file opened after it
 
 [Specification](../../../specs/app/30-project-save-load-specification.md#latest-file-wins) · [Design](../../../design/app/30-project-save-load-specification.md#latest-file-wins)
+
+## Undo A Merged Import
+
+- Input — 클립이 여러 개인 MIDI 파일
+- Steps — 현재 프로젝트에 합치고 실행 취소한다.
+- Result — 합친 클립이 모두 사라진다.
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — one undo removes every clip of a merged MIDI import
+
+[Specification](../../../specs/app/30-project-save-load-specification.md#undo-a-merged-import) · [Design](../../../design/app/30-project-save-load-specification.md#undo-a-merged-import)

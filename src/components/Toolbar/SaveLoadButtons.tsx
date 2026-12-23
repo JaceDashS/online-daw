@@ -14,7 +14,7 @@ import { useWindowWidth } from '../../hooks/useWindowWidth';
 import { BREAKPOINTS } from '../../constants/ui';
 import { useUIState } from '../../store/uiStore';
 import { secondsToTicksPure, getTimeSignature, getPpqn } from '../../utils/midiTickUtils';
-import { addMidiPart } from '../../store/midiPartActions';
+import { addMidiParts } from '../../store/midiPartActions';
 import { addTrack } from '../../store/actions/trackActions';
 
 /**
@@ -682,7 +682,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       try {
         const plan = planMidiMerge(pendingProject, getProject(), startFromTrack, importToSingleTrack, generateUUID());
         plan.tracks.forEach(track => addTrack(track));
-        plan.parts.forEach(part => addMidiPart(part));
+        addMidiParts(plan.parts);
       } catch (error) {
         alert(error instanceof Error ? error.message : 'Failed to merge MIDI.');
         return;

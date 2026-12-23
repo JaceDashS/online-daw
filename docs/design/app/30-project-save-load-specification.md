@@ -87,3 +87,12 @@ flowchart LR
 - Output — 나중 파일의 내용이 남는다.
 
 [Specification](../../specs/app/30-project-save-load-specification.md#latest-file-wins) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#latest-file-wins) · [Architecture](../../architecture/20-data-flow.md)
+
+## Undo A Merged Import
+
+[midiPartActions.ts](../../../src/store/midiPartActions.ts)의 `addMidiParts`가 파트 묶음을 히스토리 하나로 기록한다.
+
+- Input — 클립이 여러 개인 MIDI 파일
+- Output — 합친 클립이 모두 사라진다.
+
+[Specification](../../specs/app/30-project-save-load-specification.md#undo-a-merged-import) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#undo-a-merged-import) · [Architecture](../../architecture/20-data-flow.md)

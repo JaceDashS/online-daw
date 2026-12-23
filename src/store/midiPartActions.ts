@@ -75,6 +75,16 @@ export const addMidiPart = (part: MidiPart, skipHistory = false): void => {
   notifyMidiPartChange({ type: 'add', part: structuredClone(partToAdd) });
 };
 
+/** 여러 파트를 추가하고 실행 취소 한 번으로 모두 지울 수 있게 기록한다. */
+export const addMidiParts = (parts: MidiPart[]): void => {
+  if (parts.length === 0) return;
+  parts.forEach(part => addMidiPart(part, true));
+  addPartLevelHistoryEntry({
+    type: 'cloneMultipleParts',
+    clones: parts.map(part => ({ originalPartId: part.id, clonedPart: structuredClone(part) })),
+  });
+};
+
 /**
  * MIDI 파트를 프로젝트에서 삭제합니다.
  * 

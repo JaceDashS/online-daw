@@ -460,3 +460,13 @@ MIDI 불러오기 방식을 묻는 대화상자가 열리면 File 메뉴는 닫�
 - Result: 나중 파일의 내용이 남는다.
 
 [Design](../../design/app/30-project-save-load-specification.md#latest-file-wins) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#latest-file-wins)
+
+## Undo A Merged Import
+
+현재 프로젝트에 합친 MIDI의 클립은 파트 실행 취소 한 번으로 모두 사라진다. 새 트랙은 남는다.
+
+- Input: 클립이 여러 개인 MIDI 파일
+- Steps: 현재 프로젝트에 합치고 실행 취소한다.
+- Result: 합친 클립이 모두 사라진다.
+
+[Design](../../design/app/30-project-save-load-specification.md#undo-a-merged-import) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#undo-a-merged-import)
