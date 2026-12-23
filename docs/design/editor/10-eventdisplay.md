@@ -99,3 +99,16 @@ flowchart LR
 - Result: 가로 스크롤로 파트까지 이동할 수 있다.
 
 [Specification](../../specs/editor/10-eventdisplay.md#arrangement-grid) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#arrangement-grid) · [Architecture](../../architecture/20-data-flow.md)
+
+## Stale Selection
+
+[usePruneStaleSelection](../../../src/hooks/usePruneStaleSelection.ts)은 프로젝트 변경 때마다 선택한 트랙, 파트, 편집 중인 파트, 호버한 파트가 남아 있는지 확인하고 사라진 것만 해제한다.
+
+- Input: 프로젝트 변경 이벤트와 현재 선택
+- Output: 존재하는 대상만 남은 선택
+
+- Input: 선택한 트랙의 삭제 이벤트
+- Steps: 트랙과 파트의 존재 여부를 확인한다.
+- Result: 해당 선택이 비워진다.
+
+[Specification](../../specs/editor/10-eventdisplay.md#stale-selection) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#stale-selection) · [Architecture](../../architecture/20-data-flow.md)

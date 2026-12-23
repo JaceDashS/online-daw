@@ -310,3 +310,12 @@
 - Test — [Timeline unit tests](../../../../scripts/unit-tests/timeline-ui-tests.ts) · [Sequencer E2E](../../../../e2e/sequencer.spec.ts)
 
 [Specification](../../../specs/editor/10-eventdisplay.md#arrangement-grid) · [Design](../../../design/editor/10-eventdisplay.md#arrangement-grid)
+
+## Stale Selection
+
+- Input — 선택한 파트
+- Steps — UI 조작 없이 그 파트의 트랙을 삭제한다.
+- Result — Duplicate가 비활성화되고 Inspector에 선택된 트랙이 없다고 표시된다.
+- Test — [Sequencer E2E](../../../../e2e/sequencer.spec.ts)
+
+[Specification](../../../specs/editor/10-eventdisplay.md#stale-selection) · [Design](../../../design/editor/10-eventdisplay.md#stale-selection)

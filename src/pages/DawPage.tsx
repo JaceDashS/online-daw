@@ -16,6 +16,7 @@ import { addEffectToMaster } from '../store/projectActions';
 import type { Effect } from '../types/project';
 import { useUIState } from '../store/uiStore';
 import { useResize } from '../hooks/useResize';
+import { usePruneStaleSelection } from '../hooks/usePruneStaleSelection';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { UI_CONSTANTS } from '../constants/ui';
 import { APP_VERSION } from '../constants/app';
@@ -275,6 +276,8 @@ const DawPage: React.FC = () => {
 
   // 전역 키보드 단축키 처리 (Phase 6.2: 훅으로 분리)
   useKeyboardShortcuts();
+
+  usePruneStaleSelection();
 
   return (
     <div className={styles.dawContainer} style={{ '--tracklist-width': `${ui.trackListWidth}px` } as React.CSSProperties}>

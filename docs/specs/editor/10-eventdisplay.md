@@ -67,3 +67,13 @@
 - Result — 파트의 왼쪽 끝과 5마디 눈금이 같은 위치에 있다.
 
 [Design](../../design/editor/10-eventdisplay.md#arrangement-grid) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#arrangement-grid)
+
+## Stale Selection
+
+실행 취소나 협업 편집으로 선택한 트랙이나 파트가 사라지면 그 선택은 해제되어야 한다.
+
+- Input — 선택한 파트가 속한 트랙
+- Steps — 다른 참여자가 트랙을 삭제한다.
+- Result — Inspector는 선택 없음 상태가 되고 Duplicate는 비활성화된다.
+
+[Design](../../design/editor/10-eventdisplay.md#stale-selection) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#stale-selection)

@@ -252,3 +252,18 @@ test('finishes a clip drag when the window loses focus', async ({ page }) => {
   await page.mouse.up();
   expect(await left()).toBe(dropped);
 });
+
+test('drops the selection of a track and clip that were removed elsewhere', async ({ page }) => {
+  await importQaProject(page);
+  await page.locator('[data-part-id="qa-short-1"]').click();
+  const duplicate = page.getByText('Duplicate', { exact: true }).locator('..');
+  await expect(duplicate).not.toHaveClass(/disabled/);
+  // Removal without any UI action stands in for a collaborator or an undo.
+  await page.evaluate(async () => {
+    const store = await import('/src/store/projectStore.ts' as string);
+    const trackId = store.getProject().midiParts.find((part: { id: string }) => part.id === 'qa-short-1').trackId;
+    store.removeTrack(trackId);
+  });
+  await expect(duplicate).toHaveClass(/disabled/);
+  await expect(page.getByText('No track selected')).toBeVisible();
+});
