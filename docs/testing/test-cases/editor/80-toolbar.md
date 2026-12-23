@@ -128,3 +128,10 @@
 - Steps — 너비를 바꾸며 툴바의 모든 컨트롤을 확인한다.
 - Result — 겹치거나 화면 밖으로 나간 컨트롤이 없다. 한 줄에 다 들어가지 않으면 오른쪽 묶음이 다음 줄로 넘어가고, 패널 토글은 모든 데스크톱 너비에서 보인다.
 - Test — [Toolbar layout E2E](../../../../e2e/toolbar-layout.spec.ts)
+
+## Fractional Tempo Display
+
+- Input — 템포가 545455 µs/박(약 109.99991 BPM)인 프로젝트와 497925 µs/박(약 120.5 BPM)인 프로젝트
+- Steps — 프로젝트를 열고 BPM 입력란을 본다. 입력란을 눌렀다가 아무것도 입력하지 않고 나간다.
+- Result — 각각 `110`과 `120.5`로 보인다. 저장된 템포 값은 바뀌지 않는다.
+- Test — [Editing E2E](../../../../e2e/editing.spec.ts)

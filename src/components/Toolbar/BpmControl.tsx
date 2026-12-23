@@ -7,10 +7,13 @@ interface BpmControlProps {
   onBpmChange?: (bpm: number) => void;
 }
 
+// 저장된 템포에서 역산한 BPM은 109.99991처럼 어긋나므로 표시할 때만 소수 첫째 자리로 맞춘다.
+const formatBpm = (bpm: number) => String(Math.round(bpm * 10) / 10);
+
 const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }) => {
   const [bpm, setBpm] = useState(initialBpm);
   const [previousInitialBpm, setPreviousInitialBpm] = useState(initialBpm);
-  const [inputValue, setInputValue] = useState<string>(initialBpm.toString());
+  const [inputValue, setInputValue] = useState<string>(formatBpm(initialBpm));
   const [isDragging, setIsDragging] = useState(false);
   const [dragStartY, setDragStartY] = useState(0);
   const [dragStartBpm, setDragStartBpm] = useState(0);
@@ -25,7 +28,7 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
     setPreviousInitialBpm(initialBpm);
     if (!isInputFocused && initialBpm !== bpm) {
       setBpm(initialBpm);
-      setInputValue(initialBpm.toString());
+      setInputValue(formatBpm(initialBpm));
     }
   }
 
@@ -50,9 +53,9 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
 
   const handleInputBlur = () => {
     // 입력하지 않았으면 가져온 소수 템포나 그 사이의 원격 변경을 덮어쓰지 않는다.
-    if (inputValue === bpm.toString()) {
+    if (inputValue === formatBpm(bpm)) {
       setBpm(initialBpm);
-      setInputValue(initialBpm.toString());
+      setInputValue(formatBpm(initialBpm));
       setIsInputFocused(false);
       return;
     }
@@ -79,7 +82,7 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
 
   const handleInputFocus = () => {
     setIsInputFocused(true);
-    setInputValue(bpm.toString());
+    setInputValue(formatBpm(bpm));
   };
 
   const handleWheel = (e: WheelEvent) => {
@@ -184,7 +187,7 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
             type="text"
             inputMode="numeric"
             className={styles.input}
-            value={isInputFocused ? inputValue : bpm.toString()}
+            value={isInputFocused ? inputValue : formatBpm(bpm)}
             onChange={handleInputChange}
             onFocus={handleInputFocus}
             onBlur={handleInputBlur}

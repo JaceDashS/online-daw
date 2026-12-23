@@ -159,15 +159,14 @@ test('one undo removes every clip of a merged MIDI import', async ({ page }) => 
   await expect(imported).toHaveCount(2);
 });
 
-test('leaving the BPM field without typing keeps an imported fractional tempo', async ({ page }) => {
+for (const [mpqn, shown] of [[497925, '120.5'], [545455, '110']] as const) test(`leaving the BPM field without typing keeps an imported tempo shown as ${shown}`, async ({ page }) => {
   await importQaProject(page);
   const fractional = JSON.parse(readFileSync(qaProject, 'utf8'));
-  fractional.timing.tempoMap[0].mpqn = 512821; // 약 117 BPM
+  fractional.timing.tempoMap[0].mpqn = mpqn;
   await page.locator(jsonInput).setInputFiles({ name: 'fractional.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(fractional)) });
   const bpm = page.locator('input[inputmode="numeric"]').first();
-  await expect(bpm).toHaveValue(/^116\.9/);
-  const shown = await bpm.inputValue();
+  await expect(bpm).toHaveValue(shown);
   await bpm.focus();
   await bpm.blur();
   await expect(bpm).toHaveValue(shown);
