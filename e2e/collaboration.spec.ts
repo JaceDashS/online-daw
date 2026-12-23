@@ -3,10 +3,18 @@ import { appOrigin } from './fixtures/origins';
 import { importQaProject, qaProject, trackHeader } from './fixtures/sequencer';
 import { createSignalingFixture } from './fixtures/signaling';
 
+// 브라우저가 드물게 연결을 완성하지 못하면 앱이 15초 뒤 다시 시도하므로, 그 회복까지 기다린다.
+const joinTimeout = 30_000;
+test.describe.configure({ timeout: 120_000 });
+
 async function renameTrack(page: Page, previous: string, next: string): Promise<void> {
   const header = trackHeader(page, previous);
-  await header.getByText(previous, { exact: true }).dblclick();
   const input = page.getByRole('textbox', { name: 'Track name', exact: true });
+  // 샘플 로딩 화면이 두 번째 클릭을 가로막을 수 있다.
+  await expect(async () => {
+    await header.getByText(previous, { exact: true }).dblclick({ timeout: 5_000 });
+    await expect(input).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: joinTimeout });
   await input.fill(next);
   await input.press('Enter');
   await expect(trackHeader(page, next)).toBeVisible();
@@ -48,7 +56,7 @@ test('shares snapshots and live edits over native WebRTC while keeping mute and 
     await guest.getByTitle('Join', { exact: true }).click();
     await expect(guest.getByText('First offer failed', { exact: true })).toBeVisible();
     await guest.getByTitle('Join', { exact: true }).click();
-    await expect(trackHeader(guest, 'QA Piano')).toBeVisible({ timeout: 12_000 });
+    await expect(trackHeader(guest, 'QA Piano')).toBeVisible({ timeout: joinTimeout });
     await expect(trackHeader(guest, 'Host snapshot track')).toBeVisible();
 
     await trackHeader(guest, 'QA Piano').getByTitle('Mute', { exact: true }).click();
@@ -94,7 +102,7 @@ test('shares snapshots and live edits over native WebRTC while keeping mute and 
     await guest.getByTitle('Join an existing session', { exact: true }).click();
     await guest.getByPlaceholder('0000').fill(signaling.roomCode);
     await guest.getByTitle('Join', { exact: true }).click();
-    await expect(trackHeader(guest, 'Duet')).toBeVisible({ timeout: 12_000 });
+    await expect(trackHeader(guest, 'Duet')).toBeVisible({ timeout: joinTimeout });
     await renameTrack(host, 'Duet', 'Rejoined duet');
     await expect(trackHeader(guest, 'Rejoined duet')).toBeVisible();
     await host.getByRole('button', { name: 'Play', exact: true }).click();
@@ -145,7 +153,7 @@ test('keeps the toolbars consistent after a link drop and after the host ends th
     await expect(host.getByText('Participants (2/4)')).toBeVisible();
 
     await expect.poll(() => host.evaluate(() =>
-      (window as unknown as { testPeers: RTCPeerConnection[] }).testPeers.at(-1)?.connectionState)).toBe('connected');
+      (window as unknown as { testPeers: RTCPeerConnection[] }).testPeers.at(-1)?.connectionState), { timeout: joinTimeout }).toBe('connected');
 
     // A short network drop must not remove the guest from the host list for good.
     await host.evaluate(() => {
@@ -198,7 +206,7 @@ test('keeps a guest session through a peer retry and ends it when retries are us
     const guest = await guestContext.newPage();
     await importQaProject(host);
     await hostAndJoin(host, guest, signaling.roomCode);
-    await expect(trackHeader(guest, 'QA Piano')).toBeVisible({ timeout: 12_000 });
+    await expect(trackHeader(guest, 'QA Piano')).toBeVisible({ timeout: joinTimeout });
     const peerState = () => guest.evaluate(() => (window as unknown as TestWindow).testPeers.at(-1)?.connectionState);
     const failPeer = () => guest.evaluate(() => {
       const peer = (window as unknown as TestWindow).testPeers.at(-1)!;
@@ -208,12 +216,13 @@ test('keeps a guest session through a peer retry and ends it when retries are us
 
     // One successful retry: the guest stays in the room and receives new host edits.
     await expect.poll(peerState).toBe('connected');
+    const firstPeers = await guest.evaluate(() => (window as unknown as TestWindow).testPeers.length);
     await failPeer();
-    await expect.poll(() => guest.evaluate(() => (window as unknown as TestWindow).testPeers.length)).toBe(2);
-    await expect.poll(peerState, { timeout: 12_000 }).toBe('connected');
+    await expect.poll(() => guest.evaluate(() => (window as unknown as TestWindow).testPeers.length)).toBe(firstPeers + 1);
+    await expect.poll(peerState, { timeout: joinTimeout }).toBe('connected');
     await expect(guest.getByTitle('Room participants', { exact: true })).toBeVisible();
     await renameTrack(host, 'QA Piano', 'After retry');
-    await expect(trackHeader(guest, 'After retry')).toBeVisible({ timeout: 12_000 });
+    await expect(trackHeader(guest, 'After retry')).toBeVisible({ timeout: joinTimeout });
 
     // All retries fail: the session ends once and the guest can open files and join again.
     await guest.evaluate(() => (window as unknown as TestWindow).failOffers(true));
@@ -226,7 +235,7 @@ test('keeps a guest session through a peer retry and ends it when retries are us
     await guest.getByTitle('Join an existing session', { exact: true }).click();
     await guest.getByPlaceholder('0000').fill(signaling.roomCode);
     await guest.getByTitle('Join', { exact: true }).click();
-    await expect(trackHeader(guest, 'After retry')).toBeVisible({ timeout: 12_000 });
+    await expect(trackHeader(guest, 'After retry')).toBeVisible({ timeout: joinTimeout });
 
     // Leaving while a retry is pending ends the session without another attempt.
     await expect.poll(peerState).toBe('connected');
