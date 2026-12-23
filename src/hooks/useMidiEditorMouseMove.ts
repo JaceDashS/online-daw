@@ -139,7 +139,7 @@ export const useMidiEditorMouseMove = ({
           const noteX = noteStartTime * currentPixelsPerSecond;
           const noteWidth = noteDuration * currentPixelsPerSecond;
           const laneIndex = note.note;
-          const lane = lanes.find(l => l.index === laneIndex);
+          const lane = lanes[lanes.length - 1 - laneIndex];
           
           if (!lane) continue;
           
@@ -202,7 +202,7 @@ export const useMidiEditorMouseMove = ({
           const noteX = noteStartTime * currentPixelsPerSecond;
           const noteWidth = noteDuration * currentPixelsPerSecond;
           const laneIndex = note.note;
-          const lane = lanes.find(l => l.index === laneIndex);
+          const lane = lanes[lanes.length - 1 - laneIndex];
           
           if (!lane) continue;
           

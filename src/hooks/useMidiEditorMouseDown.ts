@@ -188,8 +188,9 @@ export const useMidiEditorMouseDown = ({
         const { startTime: noteStartTime, duration: noteDuration } = mapper.rangeToLocal(noteStartTickRelative, noteDurationTicks);
         const noteX = noteStartTime * currentPixelsPerSecond;
         const noteWidth = noteDuration * currentPixelsPerSecond;
+        // 레인은 높은 음부터 담겨 있어 음높이로 바로 찾는다.
         const laneIndex = note.note;
-        const lane = lanes.find(l => l.index === laneIndex);
+        const lane = lanes[lanes.length - 1 - laneIndex];
         
         if (!lane) continue;
         
@@ -239,8 +240,9 @@ export const useMidiEditorMouseDown = ({
         const { startTime: noteStartTime, duration: noteDuration } = mapper.rangeToLocal(noteStartTickRelative, noteDurationTicks);
         const noteX = noteStartTime * currentPixelsPerSecond;
         const noteWidth = noteDuration * currentPixelsPerSecond;
+        // 레인은 높은 음부터 담겨 있어 음높이로 바로 찾는다.
         const laneIndex = note.note;
-        const lane = lanes.find(l => l.index === laneIndex);
+        const lane = lanes[lanes.length - 1 - laneIndex];
         
         if (!lane) continue;
         
@@ -316,8 +318,9 @@ export const useMidiEditorMouseDown = ({
       const { startTime: noteStartTime, duration: noteDuration } = mapper.rangeToLocal(noteStartTickRelative, noteDurationTicks);
       const noteX = noteStartTime * currentPixelsPerSecond;
       const noteWidth = noteDuration * currentPixelsPerSecond;
+      // 레인은 높은 음부터 담겨 있어 음높이로 바로 찾는다.
       const laneIndex = note.note;
-      const lane = lanes.find(l => l.index === laneIndex);
+      const lane = lanes[lanes.length - 1 - laneIndex];
       
       if (!lane) continue;
       
