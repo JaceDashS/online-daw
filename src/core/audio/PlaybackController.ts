@@ -52,6 +52,12 @@ function voiceKey(event: NoteEvent): string {
     event.note.velocity ?? 100, event.startTime, event.duration]);
 }
 
+/** 메트로놈 박 위치를 결정하는 값들. 달라지면 예약한 틱을 다시 만듭니다 */
+function getClickTimingKey(project: Project): string {
+  const tempo = project.timing?.tempoMap.map(event => `${event.tick}:${event.mpqn}`).join(',') ?? '';
+  return `${getBpm(project)}:${getTimeSignature(project).join('/')}:${project.timing?.ppqn ?? ''}:${tempo}`;
+}
+
 type FutureVoice = { key: string; trackId: string; audioTime: number; resumedStart?: number; cancel?: () => void };
 
 export class PlaybackController {
@@ -190,13 +196,10 @@ export class PlaybackController {
       }
       if (event.type === 'midiPart' || event.type === 'track') this.queueEventRefresh();
       if (event.type === 'bpm' || event.type === 'timeSignature') {
-        const bpm = getBpm(project);
-        const timeSignature = getTimeSignature(project);
-        const key = `${bpm}:${timeSignature.join('/')}`;
+        const key = getClickTimingKey(project);
         if (key !== this.clickTimingKey) this.clickTimingDirty = true;
         this.clickTimingKey = key;
-        this.engine.setTiming(bpm, timeSignature);
-        this.metronome.setTiming(bpm, timeSignature);
+        this.applyTiming(project);
         this.queueEventRefresh();
       }
       
@@ -258,11 +261,16 @@ export class PlaybackController {
 
     // 초기 타이밍 설정
     const project = getProject();
+    this.clickTimingKey = getClickTimingKey(project);
+    this.applyTiming(project);
+  }
+
+  /** 딜레이(첫 템포 기준)와 메트로놈(템포맵 전체)에 타이밍을 적용합니다 */
+  private applyTiming(project: Project): void {
     const bpm = getBpm(project);
     const timeSignature = getTimeSignature(project);
-    this.clickTimingKey = `${bpm}:${timeSignature.join('/')}`;
     this.engine.setTiming(bpm, timeSignature);
-    this.metronome.setTiming(bpm, timeSignature);
+    this.metronome.setTiming(bpm, timeSignature, project.timing);
   }
 
   /**
@@ -288,12 +296,8 @@ export class PlaybackController {
 
   private applyProjectSettings(project: Project): void {
     this.updateTrackGates(project);
-      // BPM과 time signature 업데이트
-      const bpm = getBpm(project);
-      const timeSignature = getTimeSignature(project);
-      this.engine.setTiming(bpm, timeSignature);
-      this.metronome.setTiming(bpm, timeSignature);
-    
+    this.applyTiming(project);
+
     // 마스터 볼륨/패닝/이펙트 업데이트
     this.engine.updateMasterVolume(project.masterVolume ?? 1);
     this.engine.updateMasterPan(project.masterPan ?? 0);
@@ -376,18 +380,13 @@ export class PlaybackController {
     const currentProject = this.projectSnapshot ?? project;
     this.updateTrackGates(currentProject);
 
-    // BPM과 time signature 설정
-    const bpm = getBpm(currentProject);
-    const timeSignature = getTimeSignature(currentProject);
-    this.engine.setTiming(bpm, timeSignature);
-    
     // 메트로놈 초기화
     const context = this.engine.getContext();
     const masterGain = this.engine.getMasterGain();
     if (context && masterGain) {
       this.metronome.setContext(context, masterGain);
-      this.metronome.setTiming(bpm, timeSignature);
     }
+    this.applyTiming(currentProject);
 
     // 마스터 볼륨/패닝/이펙트 초기화
     this.engine.updateMasterVolume(currentProject.masterVolume ?? 1);

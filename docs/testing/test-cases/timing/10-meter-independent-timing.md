@@ -57,3 +57,10 @@
 - Input: A 960-PPQN source containing two tracks and a 480-PPQN destination with nine tracks.
 - Steps: Merge starting at track 9, then try starting at track 10.
 - Result: The first merge reuses track 9 and adds track 10; one source quarter remains one destination quarter. The second request on the original nine-track project fails before adding anything.
+
+## Metronome follows the tempo map
+
+- Input: PPQN 480, 4/4, 120 BPM from tick 0 and 60 BPM from tick 1920.
+- Steps: Schedule metronome ticks from 1 s up to 5 s.
+- Result: Clicks at 1, 1.5, 2, 3 and 4 s. The click at 2 s is the accent of the second measure.
+- Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — Metronome clicks follow every tempo change of the tempo map

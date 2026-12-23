@@ -45,7 +45,7 @@ PPQN은 항상 "4분음표 기준"이며, 박자 단위(예: 4/8) 변경은 박�
   - 초당 tick = `ppqn * 1,000,000 / mpqn` (템포 구간별)
   - 분모(`beatUnit`)는 마디·박 배치(`ticksPerBeat`, `ticksPerMeasure`, 룰러, 그리드, 메트로놈 박)에만 사용
   - 룰러·그리드의 박 길이(초) = `(60 / bpm) * (4 / beatUnit)`
-  - 메트로놈 박 길이도 같은 식을 사용 (`src/core/audio/Metronome.ts`)
+  - 메트로놈 박 길이도 같은 식을 사용하며, 템포가 바뀌면 템포맵의 각 구간에 맞춰 클릭 (`src/core/audio/Metronome.ts`)
   - 예: 6/8 @120 BPM → 4분음표 480 tick = 0.5초, 8분음표 박 = 0.25초, 한 마디(1440 tick) = 1.5초
   - 시나리오: [Meter Independent Timing](../../testing/test-cases/timing/10-meter-independent-timing.md)
 - 비정상 PPQN 처리:

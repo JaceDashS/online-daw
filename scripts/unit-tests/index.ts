@@ -500,6 +500,25 @@ test('Metronome bounds active fades and cancels ticks queued for after a seek', 
   assert.deepEqual(sources[2].stopTimes, []);
 });
 
+test('Metronome clicks follow every tempo change of the tempo map', () => {
+  const times: number[] = [];
+  const metronome = new Metronome();
+  metronome.setContext({
+    currentTime: 0, sampleRate: 48000,
+    createBuffer: (_channels: number, length: number) => ({ duration: 0.05, getChannelData: () => new Float32Array(length) }),
+  } as unknown as AudioContext, {} as GainNode);
+  metronome.playTick = (time: number) => { times.push(time); };
+  // 120 BPM for one 4/4 measure, then 60 BPM.
+  metronome.setTiming(120, [4, 4], {
+    ppqn: 480,
+    tempoMap: [{ tick: 0, mpqn: 500000 }, { tick: 1920, mpqn: 1000000 }],
+  });
+  metronome.scheduleTicks(1, 5, 0);
+  assert.deepEqual(times, [1, 1.5, 2, 3, 4]);
+  assert.equal(metronome.getMeasureNumber(5.9), 1);
+  assert.equal(metronome.getBeatNumber(3), 1);
+});
+
 test('countActiveBars lights bars from the bottom and only changes at thresholds', () => {
   assert.equal(countActiveBars(-Infinity), 0);
   assert.equal(countActiveBars(Number.NaN), 0);

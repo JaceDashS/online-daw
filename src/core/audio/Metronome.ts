@@ -1,9 +1,11 @@
 /**
  * 메트로놈 오디오 엔진
- * BPM에 맞춰 틱 소리를 재생합니다.
+ * 템포맵에 맞춰 틱 소리를 재생합니다.
  * 마디 시작 시 더 뚜렷한 소리를 재생합니다.
  */
 
+import { compileTempoMap, bpmToMpqn } from '../../domain/timing/timingConversions';
+import type { TempoEvent } from '../../types/project';
 import { interruptVoice, trackVoice, type AudioVoice } from './voiceInterruption';
 
 export class Metronome {
@@ -12,8 +14,9 @@ export class Metronome {
   private tickBuffer: AudioBuffer | null = null;
   private accentBuffer: AudioBuffer | null = null;
   private volume: number = 0.3; // 기본 볼륨 (0-1)
-  private bpm: number = 120;
   private timeSignature: [number, number] = [4, 4];
+  private ppqn = 480;
+  private tempo = compileTempoMap([], 480);
   private scheduledTicks = new Set<number>(); // 이미 스케줄된 틱 시간 추적
   private activeVoices = new Set<AudioVoice>();
 
@@ -28,23 +31,27 @@ export class Metronome {
   }
 
   /**
-   * BPM과 타임 시그니처를 설정합니다
+   * 템포와 타임 시그니처를 설정합니다.
+   * timing이 없거나 템포맵이 비어 있으면 bpm 하나를 곡 전체에 적용합니다.
    */
-  setTiming(bpm: number, timeSignature: [number, number]): void {
-    this.bpm = bpm;
+  setTiming(bpm: number, timeSignature: [number, number], timing?: { tempoMap: TempoEvent[]; ppqn: number }): void {
     this.timeSignature = timeSignature;
+    this.ppqn = timing?.ppqn ?? 480;
+    const tempoMap = timing?.tempoMap.length ? timing.tempoMap : [{ tick: 0, mpqn: bpmToMpqn(bpm) }];
+    this.tempo = compileTempoMap(tempoMap, this.ppqn);
   }
 
   /**
-   * 초당 박 수를 계산합니다.
-   * BPM은 4분음표 기준이고, 메트로놈 박은 박자표 분모 단위입니다.
-   * 박 길이 = (60 / bpm) * (4 / beatUnit) 초
-   * 예: 6/8 @120 BPM → 8분음표 박 0.25초, 마디 1.5초
+   * 메트로놈 박 하나의 tick 길이입니다.
+   * 박은 박자표 분모 단위이고 PPQN은 4분음표 기준입니다. 예: 6/8, PPQN 480 → 240
    */
-  private getBeatsPerSecond(): number {
-    const beatUnit = this.timeSignature[1];
-    const secondsPerBeat = (60 / this.bpm) * (4 / beatUnit);
-    return 1 / secondsPerBeat;
+  private getBeatTicks(): number {
+    return this.ppqn * 4 / this.timeSignature[1];
+  }
+
+  /** 재생 시간까지 지난 박의 수 (부동소수점 오차로 경계가 밀리지 않도록 보정) */
+  private getElapsedBeats(playbackTime: number): number {
+    return Math.floor(this.tempo.secondsToTick(playbackTime) / this.getBeatTicks() + 1e-9);
   }
 
   /**
@@ -163,9 +170,7 @@ export class Metronome {
    * @returns 박자 번호 (0부터 시작, 마디 시작 = 0)
    */
   getBeatNumber(playbackTime: number): number {
-    const beatsPerSecond = this.getBeatsPerSecond();
-    const beatNumber = Math.floor(playbackTime * beatsPerSecond);
-    return beatNumber % this.timeSignature[0];
+    return this.getElapsedBeats(playbackTime) % this.timeSignature[0];
   }
 
   /**
@@ -175,9 +180,7 @@ export class Metronome {
    * @returns 마디 번호 (0부터 시작)
    */
   getMeasureNumber(playbackTime: number): number {
-    const beatsPerSecond = this.getBeatsPerSecond();
-    const totalBeats = Math.floor(playbackTime * beatsPerSecond);
-    return Math.floor(totalBeats / this.timeSignature[0]);
+    return Math.floor(this.getElapsedBeats(playbackTime) / this.timeSignature[0]);
   }
 
   /**
@@ -192,15 +195,15 @@ export class Metronome {
       return;
     }
 
-    const beatsPerSecond = this.getBeatsPerSecond();
+    const beatTicks = this.getBeatTicks();
     const beatsPerMeasure = this.timeSignature[0];
 
     // 윈도우 내의 첫 번째 박자와 마지막 박자 계산
-    const startBeat = Math.floor(windowStart * beatsPerSecond);
-    const endBeat = Math.ceil(windowEnd * beatsPerSecond);
+    const startBeat = Math.floor(this.tempo.secondsToTick(windowStart) / beatTicks);
+    const endBeat = Math.ceil(this.tempo.secondsToTick(windowEnd) / beatTicks);
 
     for (let beat = startBeat; beat <= endBeat; beat++) {
-      const beatTime = beat / beatsPerSecond;
+      const beatTime = this.tempo.tickToSeconds(beat * beatTicks);
       
       // 윈도우 내에 있는지 확인
       if (beatTime < windowStart || beatTime >= windowEnd) {
@@ -214,4 +217,3 @@ export class Metronome {
     }
   }
 }
-
