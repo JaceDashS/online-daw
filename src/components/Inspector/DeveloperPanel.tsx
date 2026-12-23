@@ -95,35 +95,35 @@ const DeveloperPanel: React.FC = () => {
     }
   };
 
+  /**
+   * 입력란에는 실제로 적용될 값만 남긴다. 비었거나 거절된 입력은 현재 값으로 되돌린다.
+   */
   const commitNumberInput = (
     rawValue: string,
-    fallbackValue: number,
-    onCommit: (value: number) => void,
-    clamp?: (value: number) => number,
-    revertInput?: () => void
+    currentValue: number,
+    setInput: (value: string) => void,
+    normalize: (value: number) => number,
+    onCommit: (value: number) => void
   ) => {
-    if (rawValue.trim() === '') {
-      return;
-    }
     const parsed = Number(rawValue);
-    if (!Number.isFinite(parsed)) {
-      onCommit(fallbackValue);
+    const nextValue = rawValue.trim() === '' || !Number.isFinite(parsed) ? currentValue : normalize(parsed);
+    setInput(String(nextValue));
+    if (nextValue === currentValue) {
       return;
     }
-    const nextValue = clamp ? clamp(parsed) : parsed;
-    if (nextValue === fallbackValue) {
-      return;
-    }
-    void runApproved(() => onCommit(nextValue), revertInput);
+    void runApproved(() => onCommit(nextValue), () => setInput(String(currentValue)));
   };
+
+  const clampTo = (max: number, value: number) => Math.max(0, Math.min(max, value));
+  const roundToHundredths = (value: number) => Math.round(value * 100) / 100;
 
   const handleDriftCommit = () => {
     commitNumberInput(
       driftInput,
       ui.playbackDriftMs,
-      (value) => ui.setPlaybackDriftMs(Math.round(value)),
-      (value) => Math.max(0, Math.min(500, value)),
-      () => setDriftInput(String(ui.playbackDriftMs))
+      setDriftInput,
+      (value) => Math.round(clampTo(500, value)),
+      (value) => ui.setPlaybackDriftMs(value)
     );
   };
 
@@ -131,13 +131,12 @@ const DeveloperPanel: React.FC = () => {
     commitNumberInput(
       pitchOffsetInput,
       ui.pitchOffsetMaxMs,
+      setPitchOffsetInput,
+      (value) => Math.round(clampTo(20, value)),
       (value) => {
-        const nextValue = Math.round(value);
-        ui.setPitchOffsetMaxMs(nextValue);
-        playbackController.getEngine().setPitchOffsetMaxMs(nextValue);
-      },
-      (value) => Math.max(0, Math.min(20, value)),
-      () => setPitchOffsetInput(String(ui.pitchOffsetMaxMs))
+        ui.setPitchOffsetMaxMs(value);
+        playbackController.getEngine().setPitchOffsetMaxMs(value);
+      }
     );
   };
 
@@ -145,13 +144,12 @@ const DeveloperPanel: React.FC = () => {
     commitNumberInput(
       lookaheadInput,
       ui.scheduleLookaheadSeconds,
+      setLookaheadInput,
+      (value) => roundToHundredths(clampTo(5, value)),
       (value) => {
-        const nextValue = Math.round(value * 100) / 100;
-        ui.setScheduleLookaheadSeconds(nextValue);
-        playbackController.setScheduleLookaheadSeconds(nextValue);
-      },
-      (value) => Math.max(0, Math.min(5, value)),
-      () => setLookaheadInput(String(ui.scheduleLookaheadSeconds))
+        ui.setScheduleLookaheadSeconds(value);
+        playbackController.setScheduleLookaheadSeconds(value);
+      }
     );
   };
 
@@ -174,12 +172,9 @@ const DeveloperPanel: React.FC = () => {
     commitNumberInput(
       overscanInput,
       ui.timelineOverscanMultiplier,
-      (value) => {
-        const nextValue = Math.round(value * 100) / 100;
-        ui.setTimelineOverscanMultiplier(nextValue);
-      },
-      (value) => Math.max(0, Math.min(2, value)),
-      () => setOverscanInput(String(ui.timelineOverscanMultiplier))
+      setOverscanInput,
+      (value) => roundToHundredths(clampTo(2, value)),
+      (value) => ui.setTimelineOverscanMultiplier(value)
     );
   };
 

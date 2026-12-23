@@ -75,3 +75,10 @@
 - Steps: Click a track name and press Add Effect immediately, before the double-click interval ends.
 - Result: The clicked track is selected at once and the effect belongs to that track, not to the master channel.
 - Test: `e2e/sequencer.spec.ts` → "applies an inspector action to the track clicked just before it"
+
+## Developer Panel Input Values
+
+- Input — 범위를 벗어난 값(`-3`) 또는 빈 입력
+- Steps — 개발자 패널의 숫자 입력란에 넣고 포커스를 옮긴다.
+- Result — 입력란이 실제 적용 중인 값(범위로 자른 값 또는 기존 값)을 보여 준다.
+- Test — [Panels E2E](../../../../e2e/panels.spec.ts)

@@ -19,3 +19,17 @@ test('a QA note survives later server checks', async ({ page }) => {
   await expect(page.getByText('ONLINE', { exact: true })).toBeVisible();
   await expect(note).toHaveValue('my observation');
 });
+
+test('developer panel inputs show the value in effect', async ({ page }) => {
+  await page.goto('/');
+  for (let i = 0; i < 10; i += 1) await page.getByTitle(/Switch to (light|dark) mode/).click();
+  const input = (label: string) => page.getByText(label, { exact: true }).locator('..').locator('input');
+
+  await input('PITCH OFFSET').fill('-3');
+  await input('PITCH OFFSET').blur();
+  await expect(input('PITCH OFFSET')).toHaveValue('0');
+
+  await input('OVERSCAN').fill('');
+  await input('OVERSCAN').blur();
+  await expect(input('OVERSCAN')).toHaveValue('0.5');
+});
