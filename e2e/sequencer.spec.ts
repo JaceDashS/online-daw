@@ -296,3 +296,19 @@ test('loads the developer panel on demand in development mode', async ({ page })
   for (let i = 0; i < 10; i++) await page.getByTitle(/^Switch to (light|dark) mode$/).click();
   await expect(panel).toBeVisible();
 });
+
+test('keeps the audio engine through a cancelled unload and a back/forward cache visit', async ({ page }) => {
+  await importQaProject(page);
+  const audioTime = () => page.evaluate(async () => {
+    const audio = await import('/src/core/audio/PlaybackController.ts' as string);
+    return audio.playbackController.getEngine().getCurrentTime() as number;
+  });
+  await page.keyboard.press('Space');
+  await expect.poll(audioTime).toBeGreaterThan(0.3);
+  const before = await audioTime();
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+  });
+  await expect.poll(audioTime).toBeGreaterThan(before + 0.3);
+});

@@ -172,23 +172,16 @@ const DawPage: React.FC = () => {
     };
   }, []);
   
-  // 브라우저 이벤트에 cleanup 등록
+  // 페이지가 실제로 사라질 때만 리소스를 해제한다.
+  // beforeunload는 취소될 수 있고, persisted인 페이지는 뒤로/앞으로 캐시에서 그대로 돌아온다.
   useEffect(() => {
-    const handleBeforeUnload = () => {
-      // 동기적으로 처리하기 위해 void로 호출 (완료를 기다리지 않음)
-      void cleanupAllResources();
-    };
-    
-    const handlePageHide = () => {
-      // 페이지 숨김 시에도 리소스 해제
+    const handlePageHide = (event: PageTransitionEvent) => {
+      if (event.persisted) return;
       void cleanupAllResources();
     };
 
-    window.addEventListener('beforeunload', handleBeforeUnload);
     window.addEventListener('pagehide', handlePageHide);
-
     return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
       window.removeEventListener('pagehide', handlePageHide);
     };
   }, []);
