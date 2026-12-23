@@ -5,9 +5,11 @@
 
 import type { MeasureMarker } from './EventDisplayTypes';
 import type { TempoEvent, MidiPart } from '../../types/project';
+import { createPartTimeMapper } from '../../domain/timing/partTimeMapper';
 import { ticksToSecondsPure, secondsToTicksPure, ticksToMeasurePure } from '../../utils/midiTickUtils';
 import type { CalculateDropPositionParams, CalculatePartResizePreviewParams, CalculateSplitPreviewParams, DropPositionResult, ResizeState } from './EventDisplayLogicTypes';
 import { TIMELINE_CONSTANTS } from '../../constants/ui';
+import { createArrangementGrid, type ArrangementGrid } from './arrangementGrid';
 
 /**
  * 마디 마커를 계산합니다.
@@ -46,54 +48,42 @@ export function calculateMeasureMarkers(
 }
 
 export function calculateMeasureMarkersInRange(
-  bpm: number,
-  timeSignature: [number, number],
+  grid: ArrangementGrid,
   pixelsPerSecond: number,
   startTime: number,
   rangeStartTime: number,
-  rangeEndTime: number,
-  maxMeasures: number = 150
+  rangeEndTime: number
 ): MeasureMarker[] {
-  const beatsPerMeasure = timeSignature[0];
-  const beatUnit = timeSignature[1];
-  const noteValueRatio = 4 / beatUnit;
-  const secondsPerBeat = (60 / bpm) * noteValueRatio;
-  const secondsPerMeasure = beatsPerMeasure * secondsPerBeat;
-  if (secondsPerMeasure <= 0) {
-    return [];
-  }
-
-  const startMeasure = Math.max(0, Math.floor(rangeStartTime / secondsPerMeasure));
-  const endMeasure = Math.min(maxMeasures, Math.ceil(rangeEndTime / secondsPerMeasure));
   const markers: MeasureMarker[] = [];
-  for (let i = startMeasure; i <= endMeasure; i++) {
-    const measureTime = i * secondsPerMeasure;
-    const xPosition = (measureTime - startTime) * pixelsPerSecond;
-    markers.push({ measure: i, x: xPosition });
+  const endMeasure = grid.measureAt(rangeEndTime) + 1;
+  for (let i = grid.measureAt(rangeStartTime); i <= endMeasure; i++) {
+    markers.push({ measure: i, x: (grid.measureTime(i) - startTime) * pixelsPerSecond });
   }
   return markers;
 }
 
+// 마지막 클립 뒤에 남겨 두는 4/4 마디 수
+const TRAILING_MEASURES = 16;
+
 /**
  * 전체 타임라인 너비를 계산합니다.
- * 박자 변경 시에도 확대/축소가 되지 않도록 timeSignature에 관계없이 고정된 시간 범위 사용
- * 4/4 박자 기준으로 300마디를 고정 너비로 사용
- * 
+ * 4/4 박자 기준 기본 마디 수를 최소 폭으로 하고, 마지막 클립이 그보다 뒤에서 끝나면 여유를 두고 늘립니다.
+ *
  * @param bpm - BPM (Beats Per Minute)
  * @param pixelsPerSecond - 초당 픽셀 수
+ * @param contentEndSeconds - 마지막 클립이 끝나는 시각 (초)
  * @returns 전체 너비 (픽셀)
  */
 export function calculateTotalWidth(
   bpm: number,
-  pixelsPerSecond: number
+  pixelsPerSecond: number,
+  contentEndSeconds = 0
 ): number {
-  const baseBeatsPerMeasure = 4; // 고정된 기준 박자 (4/4)
-  const baseBeatUnit = 4;
-  const baseNoteValueRatio = 4 / baseBeatUnit;
-  const baseSecondsPerBeat = (60 / bpm) * baseNoteValueRatio;
-  const baseSecondsPerMeasure = baseBeatsPerMeasure * baseSecondsPerBeat;
-  const width = TIMELINE_CONSTANTS.DEFAULT_MEASURES * baseSecondsPerMeasure * pixelsPerSecond;
-  return width;
+  const secondsPerMeasure = 4 * (60 / bpm);
+  return Math.max(
+    TIMELINE_CONSTANTS.DEFAULT_MEASURES * secondsPerMeasure,
+    contentEndSeconds + TRAILING_MEASURES * secondsPerMeasure
+  ) * pixelsPerSecond;
 }
 
 /**
@@ -157,13 +147,13 @@ export function calculatePartDropPosition({
   isTrackMovingMode,
   isQuantizeEnabled,
   bpm,
+  tempoMap,
+  timeSignature,
   ppqn,
 }: CalculateDropPositionParams): DropPositionResult {
-  // PPQN과 BPM은 모두 4분음표 기준이므로 초당 tick 수는 박자표 분모와 무관하다.
-  // (분모를 곱하면 6/8 등에서 드래그 거리가 2배 tick으로 환산되는 오류가 생긴다)
-  const secondsPerQuarter = 60 / bpm;
-  const ticksPerSecond = ppqn / secondsPerQuarter;
-  const offsetTicks = Math.round((partDragOffset.x / pixelsPerSecond) * ticksPerSecond);
+  // 드래그 거리(초)를 드래그한 파트의 시작 위치에서 템포맵을 따라 tick으로 환산한다.
+  const offsetTicks = createPartTimeMapper(tempoMap ?? [{ tick: 0, mpqn: 60_000_000 / bpm }], timeSignature, ppqn, 0)
+    .tickDelta(partDragStart.partStartTick, partDragOffset.x / pixelsPerSecond);
 
   let baseNewStartTick = Math.max(0, partDragStart.partStartTick + offsetTicks);
   if (isQuantizeEnabled) {
@@ -469,8 +459,7 @@ export function calculateSplitPreviewX(
     timeSignature,
     ppqn,
     tempoMap,
-    isQuantizeEnabled,
-    bpm
+    isQuantizeEnabled
   } = params;
 
   // 파트 위치 계산
@@ -498,7 +487,7 @@ export function calculateSplitPreviewX(
       const absoluteClickTime = partStartTime + clickTime;
       
       // 퀀타이즈 그리드에 스냅
-      const snappedAbsoluteTime = snapTimeToBeat(absoluteClickTime, bpm, timeSignature);
+      const snappedAbsoluteTime = createArrangementGrid(tempoMap, timeSignature, ppqn).snapTime(absoluteClickTime);
       
       // 스냅된 시간이 파트 범위 내에 있는지 확인
       const snappedTime = snappedAbsoluteTime - partStartTime;
@@ -542,7 +531,7 @@ export function calculateSplitMeasure(
   ppqn: number,
   tempoMap: TempoEvent[],
   isQuantizeEnabled: boolean,
-  bpm: number
+  _bpm: number
 ): number | null {
   // 클릭한 위치를 절대 시간으로 변환
   const clickTime = calculateRelativeClickTime(clickX, partX, pixelsPerSecond);
@@ -550,7 +539,7 @@ export function calculateSplitMeasure(
   
   // 퀀타이즈가 활성화되어 있으면 그리드에 스냅
   if (isQuantizeEnabled) {
-    const snappedAbsoluteTime = snapTimeToBeat(absoluteClickTime, bpm, timeSignature);
+    const snappedAbsoluteTime = createArrangementGrid(tempoMap, timeSignature, ppqn).snapTime(absoluteClickTime);
     
     // 스냅된 시간이 파트 범위를 벗어나면 원래 시간 사용
     const snappedTime = snappedAbsoluteTime - partStartTime;

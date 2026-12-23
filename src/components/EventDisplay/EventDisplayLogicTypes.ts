@@ -80,6 +80,8 @@ export interface CalculateDropPositionParams {
   isTrackMovingMode: boolean;
   isQuantizeEnabled: boolean;
   bpm: number;
+  /** 없으면 bpm 하나짜리 템포로 환산한다. */
+  tempoMap?: TempoEvent[];
   timeSignature: [number, number];
   ppqn: number;
 }

@@ -89,3 +89,9 @@
 1. 하단 스크롤바를 좌우로 스크롤한다
 기대결과:
 - 룰러 내용이 스크롤에 맞춰 이동한다
+
+### RU-010 템포 변화와 긴 곡의 눈금
+- Input: 중간에 템포가 바뀌고 300마디 뒤에 파트가 있는 곡
+- Steps: 룰러를 확인하고 마지막 파트까지 가로 스크롤한다.
+- Result: 마디 눈금이 파트 위치와 일치하고 마지막 파트에 도달한다.
+- Test: [Sequencer E2E](../../../../e2e/sequencer.spec.ts) "keeps the ruler and the grid aligned with clips across tempo changes and long songs"

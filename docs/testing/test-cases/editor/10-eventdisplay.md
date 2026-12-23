@@ -301,3 +301,12 @@
 - Test — [History tests](../../../../scripts/history-tests/index.ts) — a split that rounds onto a part edge is rejected · splitting carries the held pedal value of every channel
 
 [Specification](../../../specs/editor/10-eventdisplay.md#split-edges-and-held-pedal) · [Design](../../../design/editor/10-eventdisplay.md#split-edges-and-held-pedal)
+
+## Arrangement Grid
+
+- Input — 3840틱에서 120 BPM이 60 BPM으로 바뀌는 곡. 7680틱의 파트와 768000틱의 파트
+- Steps — 프로젝트를 열고 5마디 눈금 위치를 확인한 뒤 가로 스크롤을 먼 파트까지 옮긴다.
+- Result — 7680틱 파트와 5마디 눈금은 모두 600px에 있고, 먼 파트가 화면에 보인다.
+- Test — [Timeline unit tests](../../../../scripts/unit-tests/timeline-ui-tests.ts) · [Sequencer E2E](../../../../e2e/sequencer.spec.ts)
+
+[Specification](../../../specs/editor/10-eventdisplay.md#arrangement-grid) · [Design](../../../design/editor/10-eventdisplay.md#arrangement-grid)

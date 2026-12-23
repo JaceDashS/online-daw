@@ -28,6 +28,7 @@ import {
   calculateSplitPreviewX,
   calculateSplitMeasure
 } from './EventDisplayCalculations';
+import { useArrangementTiming } from '../../hooks/useArrangementTiming';
 import { canOpenPartEditor, createPartDragResetState, getPartClickSelectionMode } from './EventDisplayLogic';
 
 const MidiEditor = React.lazy(() => import('../MidiEditor/MidiEditor'));
@@ -65,6 +66,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
   // PPQN ????
   const project = selectProject();
   const ppqn = getPpqn(project);
+  const { grid, contentEndSeconds } = useArrangementTiming();
   const [isDragging, setIsDragging] = useState(false);
   
   // Alt ? ??
@@ -395,7 +397,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
   // 4/4 ?? ???? 300??? ?? ??? ??
   const totalWidth = useMemo(() => {
     const startPerf = getPerfNow();
-    const value = calculateTotalWidth(bpm, pixelsPerSecond);
+    const value = calculateTotalWidth(bpm, pixelsPerSecond, contentEndSeconds);
     const elapsedMs = getPerfNow() - startPerf;
     const now = getPerfNow();
     if (elapsedMs > PERF_LOG_THRESHOLD_MS && now - lastEventDisplayPerfLogAt > PERF_LOG_THROTTLE_MS) {
@@ -407,7 +409,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
       });
     }
     return value;
-  }, [bpm, pixelsPerSecond]);
+  }, [bpm, pixelsPerSecond, contentEndSeconds]);
 
   // EventDisplay ??? ??? ?? ? TrackList? ???
   useEffect(() => {
@@ -608,13 +610,11 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
   const measureMarkers = useMemo<MeasureMarker[]>(() => {
     const startPerf = getPerfNow();
     const markers = calculateMeasureMarkersInRange(
-      bpm,
-      timeSignature,
+      grid,
       pixelsPerSecond,
       startTime,
       visibleWindow.startTime,
-      visibleWindow.endTime,
-      150
+      visibleWindow.endTime
     );
     const elapsedMs = getPerfNow() - startPerf;
     const now = getPerfNow();
@@ -628,7 +628,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
       });
     }
     return markers;
-  }, [bpm, pixelsPerSecond, startTime, timeSignature, visibleWindow.endTime, visibleWindow.startTime]);
+  }, [bpm, grid, pixelsPerSecond, startTime, visibleWindow.endTime, visibleWindow.startTime]);
 
   // Step 9.2: ????? ?? ????? TimelineView ??? ???
 
@@ -882,10 +882,6 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
       if (ui.isQuantizeEnabled && draggedPartId) {
         const basePart = findMidiPartById(draggedPartId);
         if (basePart) {
-          const beatUnit = timeSignature[1];
-          const noteValueRatio = 4 / beatUnit;
-          const secondsPerBeat = (60 / bpm) * noteValueRatio;
-          
           // ?? startTime ?? (tick ??)
           // props? ?? timeSignature? ?? ???? ?? ???? ?? ? ?? ??
           const projectTimeSignature = timeSignature || getTimeSignature(project);
@@ -901,7 +897,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
           
           // ?? startTime + offset? ?? ??? ??
           const rawStartTime = currentStartTime + offsetX / pixelsPerSecond;
-          const snappedStartTime = Math.round(rawStartTime / secondsPerBeat) * secondsPerBeat;
+          const snappedStartTime = grid.snapTime(rawStartTime);
           
           // ??? ??? ?? ?? ????? ??
           offsetX = (snappedStartTime - currentStartTime) * pixelsPerSecond;
@@ -1015,6 +1011,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
       isTrackMovingMode: isTrackMovingMode && contentRef.current !== null,
       isQuantizeEnabled: ui.isQuantizeEnabled,
       bpm: effectiveBpm,
+      tempoMap: project.timing?.tempoMap,
       timeSignature: effectiveTimeSignature,
       ppqn: effectivePpqn,
     });
@@ -1224,10 +1221,6 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
           const basePart = findMidiPartById(draggedPartId);
           if (basePart) {
             const project = getProject();
-            const beatUnit = timeSignature[1];
-            const noteValueRatio = 4 / beatUnit;
-            const secondsPerBeat = (60 / bpm) * noteValueRatio;
-            
             // ?? startTime ?? (tick ??)
             // props? ?? timeSignature? ?? ???? ?? ???? ?? ? ?? ??
             const projectTimeSignature = timeSignature || getTimeSignature(project);
@@ -1243,7 +1236,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
             
             // ?? startTime + offset? ?? ??? ??
             const rawStartTime = currentStartTime + offsetX / pixelsPerSecond;
-            const snappedStartTime = Math.round(rawStartTime / secondsPerBeat) * secondsPerBeat;
+            const snappedStartTime = grid.snapTime(rawStartTime);
             
             // ??? ??? ?? ?? ????? ??
             offsetX = (snappedStartTime - currentStartTime) * pixelsPerSecond;
@@ -1336,7 +1329,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
       document.removeEventListener('mousemove', handleGlobalMouseMove);
       document.removeEventListener('mouseup', handleGlobalMouseUp);
     };
-  }, [isDragging, dragStart, dragCurrent, pixelsPerSecond, isDraggingPart, partDragStart, draggedPartId, isTrackMovingMode, handleMouseUp, handlePartMouseUp, ui.isQuantizeEnabled, bpm, timeSignature, ppqn, isSelectingClips, selectionStart, selectionEnd, trackHeights, ui, startTime, isResizingPart, resizePartId, resizeStart, resizeSide, resizePreview, editingPartId, resetPartResizeState, finishMarqueeSelection]);
+  }, [isDragging, dragStart, dragCurrent, pixelsPerSecond, isDraggingPart, partDragStart, draggedPartId, isTrackMovingMode, handleMouseUp, handlePartMouseUp, ui.isQuantizeEnabled, bpm, timeSignature, ppqn, isSelectingClips, selectionStart, selectionEnd, trackHeights, ui, startTime, isResizingPart, resizePartId, resizeStart, resizeSide, resizePreview, editingPartId, resetPartResizeState, finishMarqueeSelection, grid]);
 
   // ???? ??? ?? ???
   const handlePartMouseDown = useCallback((partId: string, e: React.MouseEvent) => {

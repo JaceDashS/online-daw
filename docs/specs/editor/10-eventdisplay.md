@@ -57,3 +57,13 @@
 - Result: 뒤 파트 0틱에 80과 100이 각 채널로 들어간다.
 
 [Design](../../design/editor/10-eventdisplay.md#split-edges-and-held-pedal) · [Test cases](../../testing/test-cases/editor/10-eventdisplay.md#split-edges-and-held-pedal)
+
+## Arrangement Grid
+
+룰러의 마디 번호, 박 눈금, 로케이터, 파트의 스냅과 분할 위치는 템포 변화를 따라 음표 재생 시각과 일치해야 한다. 타임라인은 마지막 파트 끝 뒤에 16마디의 여유를 두고, 곡이 짧아도 첫 템포 기준 150마디보다 좁아지지 않는다.
+
+- Input — 3840틱에서 120 BPM이 60 BPM으로 바뀌고 7680틱에서 시작하는 파트
+- Steps — 프로젝트를 연다.
+- Result — 파트의 왼쪽 끝과 5마디 눈금이 같은 위치에 있다.
+
+[Design](../../design/editor/10-eventdisplay.md#arrangement-grid) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#arrangement-grid)

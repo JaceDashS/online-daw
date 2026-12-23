@@ -80,3 +80,22 @@ flowchart LR
 - Scenario — 1920틱 파트를 0.0001마디에서 분할하면 0틱이 되므로 `null`이다.
 
 [Specification](../../specs/editor/10-eventdisplay.md#split-edges-and-held-pedal) · [Test cases](../../testing/test-cases/editor/10-eventdisplay.md#split-edges-and-held-pedal) · [Architecture](../../architecture/20-data-flow.md)
+
+## Arrangement Grid
+
+[createArrangementGrid](../../../src/components/EventDisplay/arrangementGrid.ts)는 [파트 시간 매퍼](../../../src/domain/timing/partTimeMapper.ts)를 사용해 마디, 박, 초를 서로 변환한다. [useArrangementTiming](../../../src/hooks/useArrangementTiming.ts)은 템포, 박자, PPQN, 마지막 파트 끝 틱이 바뀔 때만 다시 계산한다.
+
+- Input: 템포 맵, 박자, PPQN, 파트 목록, 줌
+- Output: 눈금 위치, 스냅 시각, 타임라인 너비
+
+```mermaid
+flowchart LR
+    A[Tempo map and parts] --> B[Arrangement grid] --> C[Ruler and part snapping]
+    A --> D[Timeline width]
+```
+
+- Input: 120 BPM에서 1920틱 길이의 파트가 768000틱에 있는 곡
+- Steps: 마지막 파트 끝에 16마디를 더해 너비를 구한다.
+- Result: 가로 스크롤로 파트까지 이동할 수 있다.
+
+[Specification](../../specs/editor/10-eventdisplay.md#arrangement-grid) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#arrangement-grid) · [Architecture](../../architecture/20-data-flow.md)

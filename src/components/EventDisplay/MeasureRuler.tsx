@@ -5,6 +5,7 @@ import { subscribeToProjectChanges, getProject, setExportRangeMeasure, getExport
 import { secondsToTicksPure, ticksToSecondsPure, getPpqn, getBpm, getTimeSignature } from '../../utils/midiTickUtils';
 import { subscribePlaybackTime } from '../../utils/playbackTimeStore';
 import { calculateTotalWidth } from './EventDisplayCalculations';
+import { useArrangementTiming } from '../../hooks/useArrangementTiming';
 import type { EditorBeat } from '../../domain/timing/partTimeMapper';
 
 interface MeasureRulerProps {
@@ -53,24 +54,11 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
   const [isDraggingLeftLocator, setIsDraggingLeftLocator] = useState(false);
   const [isDraggingRightLocator, setIsDraggingRightLocator] = useState(false);
 
-  // 150마디의 총 너비 계산 (메모이제이션)
-  // 박자 변경 시에도 확대/축소가 되지 않도록 timeSignature에 관계없이 고정된 시간 범위 사용
-  // 4/4 박자 기준으로 150마디를 고정 너비로 사용
-  const baseBeatsPerMeasure = 4; // 고정된 기준 박자 (4/4)
-  const baseBeatUnit = 4;
-  const baseNoteValueRatio = 4 / baseBeatUnit;
-  const baseSecondsPerBeat = (60 / bpm) * baseNoteValueRatio;
-  const baseSecondsPerMeasure = baseBeatsPerMeasure * baseSecondsPerBeat;
+  // 격자는 템포맵을 따르고, 폭은 마지막 클립까지 늘어난다.
+  const { grid, contentEndSeconds } = useArrangementTiming();
   const totalWidth = useMemo(() => {
-    return calculateTotalWidth(bpm, pixelsPerSecond);
-  }, [bpm, pixelsPerSecond]);
-  
-  // 마디 마커 위치 계산에는 실제 박자 사용
-  const beatsPerMeasure = timeSignature[0];
-  const beatUnit = timeSignature[1];
-  const noteValueRatio = 4 / beatUnit;
-  const secondsPerBeat = (60 / bpm) * noteValueRatio;
-  const secondsPerMeasure = beatsPerMeasure * secondsPerBeat;
+    return calculateTotalWidth(bpm, pixelsPerSecond, contentEndSeconds);
+  }, [bpm, pixelsPerSecond, contentEndSeconds]);
 
   // 로케이터를 마디 기반으로 저장하는 헬퍼 함수
   const saveExportRangeToMeasure = useCallback((startTime: number | null, endTime: number | null) => {
@@ -92,12 +80,12 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
   // 기본 Export 범위 설정 (measure 2에서 10)
   useEffect(() => {
     if (ui.exportRangeStart === null && ui.exportRangeEnd === null) {
-      const measure2Time = 1 * baseSecondsPerMeasure; // measure 2 (1-based to 0-based)
-      const measure10Time = 9 * baseSecondsPerMeasure; // measure 10 (1-based to 0-based)
+      const measure2Time = grid.measureTime(1); // measure 2 (1-based to 0-based)
+      const measure10Time = grid.measureTime(9); // measure 10 (1-based to 0-based)
       ui.setExportRange(measure2Time, measure10Time);
       saveExportRangeToMeasure(measure2Time, measure10Time);
     }
-  }, [baseSecondsPerMeasure, ui, saveExportRangeToMeasure]);
+  }, [grid, ui, saveExportRangeToMeasure]);
 
   // 박자 변경 시 로케이터 재계산
   useEffect(() => {
@@ -508,13 +496,14 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
     }
     const markers: UnifiedMarker[] = [];
     
-    for (let measureIndex = 0; measureIndex < 300; measureIndex++) {
-      const measureStartTime = measureIndex * secondsPerMeasure;
+    const beatsPerMeasure = grid.beatsPerMeasure;
+    const endTime = startTime + totalWidth / pixelsPerSecond;
+    for (let measureIndex = 0; grid.measureTime(measureIndex) <= endTime; measureIndex++) {
       const measureNumber = measureIndex + 1;
       
       // 각 마디 내의 모든 박자 마커 생성 (마디 시작 포함)
       for (let beatIndex = 0; beatIndex < beatsPerMeasure; beatIndex++) {
-        const beatTime = measureStartTime + beatIndex * secondsPerBeat;
+        const beatTime = grid.beatTime(measureIndex * beatsPerMeasure + beatIndex);
         const xPosition = (beatTime - startTime) * pixelsPerSecond;
         
         // 전체 마커 순서 계산 (마디 시작을 포함)
@@ -556,15 +545,15 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
     });
     
     return markers;
-  }, [editorBeats, beatsPerMeasure, pixelsPerSecond, secondsPerBeat, secondsPerMeasure, startTime]);
+  }, [editorBeats, grid, pixelsPerSecond, startTime, totalWidth]);
 
   // 초 마커 생성 (10초마다, 메모이제이션)
   // totalWidth와 일치하도록 고정된 시간 범위 사용 (4/4 박자 기준)
-  const baseTotalSeconds = 300 * baseSecondsPerMeasure;
+  const totalSeconds = startTime + totalWidth / pixelsPerSecond;
   const secondMarkers = useMemo(() => {
     const markers = [];
     
-    for (let seconds = 0; seconds <= baseTotalSeconds; seconds += 10) {
+    for (let seconds = 0; seconds <= totalSeconds; seconds += 10) {
       const xPosition = (seconds - startTime) * pixelsPerSecond;
       
       // 화면에 보이는 범위 내의 마커만 추가
@@ -577,7 +566,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
     }
     
     return markers;
-  }, [baseTotalSeconds, startTime, pixelsPerSecond, totalWidth]);
+  }, [totalSeconds, startTime, pixelsPerSecond, totalWidth]);
 
   const playheadTargetRef = useRef(0);
   const playheadRenderRef = useRef<number | null>(null);
@@ -668,11 +657,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
       // 퀀타이즈 적용
       let quantizedTime = newTime;
       if (isQuantizeEnabledRef.current) {
-        const beatUnit = timeSignature[1];
-        const noteValueRatio = 4 / beatUnit;
-        const secondsPerBeat = (60 / bpm) * noteValueRatio;
-        quantizedTime = Math.round(newTime / secondsPerBeat) * secondsPerBeat;
-        quantizedTime = Math.max(0, quantizedTime);
+        quantizedTime = grid.snapTime(newTime);
       }
       
       ui.setExportRangeStart(quantizedTime);
@@ -777,7 +762,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
     
     e.preventDefault();
     e.stopPropagation();
-  }, [bpm, pixelsPerSecond, startTime, timeSignature, ui, saveExportRangeToMeasure, disableInteraction]);
+  }, [grid, pixelsPerSecond, startTime, ui, saveExportRangeToMeasure, disableInteraction]);
 
   const playheadStyle = extendPlayhead
     ? ({ ['--playhead-extend' as string]: `${playheadExtendPx}px` } as React.CSSProperties)
@@ -837,6 +822,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
           return (
             <div
               key={`marker-${marker.measure}-${marker.beat}`}
+              data-measure={marker.type === 'strong' ? marker.measure : undefined}
               className={`${baseClass} ${typeClass}`}
               style={{ left: `${marker.x}px` }}
             >

@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import {
+  calculateMeasureMarkersInRange,
+  calculatePartDropPosition,
+  calculateSplitMeasure,
+  calculateSplitPreviewX,
+  calculateTotalWidth,
+} from '../../src/components/EventDisplay/EventDisplayCalculations';
+import { createArrangementGrid } from '../../src/components/EventDisplay/arrangementGrid';
+
+function test(name: string, fn: () => void) {
+  fn();
+  console.log(`PASS ${name}`);
+}
+
+// 120 BPM 두 마디(4초) 뒤에 60 BPM으로 느려진다.
+const tempoMap = [{ tick: 0, mpqn: 500000 }, { tick: 3840, mpqn: 1000000 }];
+const meter: [number, number] = [4, 4];
+const grid = createArrangementGrid(tempoMap, meter, 480);
+
+test('timeline width covers the last clip and never shrinks below the default', () => {
+  const base = calculateTotalWidth(120, 50);
+  assert.equal(base, 150 * 2 * 50);
+  assert.equal(calculateTotalWidth(120, 50, 10), base);
+  // 400마디(800초)에서 끝나는 곡은 16마디(32초)의 여유까지 폭에 들어온다.
+  assert.equal(calculateTotalWidth(120, 50, 800), 832 * 50);
+});
+
+test('measure markers follow tempo changes', () => {
+  const markers = calculateMeasureMarkersInRange(grid, 50, 0, 0, 12);
+  assert.deepEqual(markers.slice(0, 5).map((marker) => marker.x), [0, 100, 200, 400, 600]);
+});
+
+test('a single tempo keeps the previous measure positions', () => {
+  const uniform = createArrangementGrid([{ tick: 0, mpqn: 60_000_000 / 93 }], [6, 8], 960);
+  for (let measure = 0; measure < 200; measure++) {
+    assert.ok(Math.abs(uniform.measureTime(measure) - measure * 6 * (60 / 93) / 2) < 1e-9);
+  }
+});
+
+test('clip drop converts the dragged distance through the tempo map', () => {
+  const result = calculatePartDropPosition({
+    partDragStart: { x: 200, y: 0, partStartTick: 3840, partTrackId: 't', clickOffsetX: 0 },
+    partDragOffset: { x: 200, y: 0 },
+    draggedPartsInfo: [{ partId: 'p', originalStartTick: 3840, originalTrackId: 't' }],
+    pixelsPerSecond: 50,
+    tracks: [{ id: 't' }],
+    trackHeights: new Map(),
+    isTrackMovingMode: false,
+    isQuantizeEnabled: false,
+    bpm: 120,
+    tempoMap,
+    timeSignature: meter,
+    ppqn: 480,
+  });
+  // 느린 구간의 4초는 한 마디(1920틱)다.
+  assert.equal(result.partDropPositions[0].newStartTick, 5760);
+});
+
+test('split preview and split position snap to the tempo-aware beat', () => {
+  const part = { id: 'p', trackId: 't', startTick: 3840, durationTicks: 3840, notes: [] };
+  // 4초에서 시작하는 파트의 5.2초 지점은 5초 박자로 스냅된다.
+  const params = { mouseX: 260, part, pixelsPerSecond: 50, timeSignature: meter, ppqn: 480, tempoMap, isQuantizeEnabled: true, bpm: 120 };
+  assert.equal(calculateSplitPreviewX(params), 250);
+  assert.equal(calculateSplitMeasure(260, part, 200, 4, 8, 50, meter, 480, tempoMap, true, 120), 0.25);
+});

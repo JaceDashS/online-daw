@@ -169,3 +169,31 @@ test('keeps the track name editor open while an IME composition is confirmed', a
   await expect(input).toBeHidden();
   await expect(trackHeader(page, '한글')).toBeVisible();
 });
+
+test('keeps the ruler and the grid aligned with clips across tempo changes and long songs', async ({ page }) => {
+  await importQaProject(page);
+  const part = (id: string, startTick: number) => ({ id, trackId: 't', startTick, durationTicks: 1920, notes: [] });
+  await page.locator('input[type=file][accept=".json"]').setInputFiles({
+    name: 'tempo.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({
+      version: 2,
+      timing: {
+        ppqn: 480,
+        tempoMap: [{ tick: 0, mpqn: 500000 }, { tick: 3840, mpqn: 1000000 }],
+        timeSigMap: [{ tick: 0, num: 4, den: 4 }],
+      },
+      tracks: [{ id: 't', name: 'Tempo', instrument: 'piano', volume: 0.8, pan: 0, effects: [], solo: false, mute: false, mutedBySolo: false }],
+      midiParts: [part('slow', 7680), part('far', 1920 * 400)],
+    })),
+  });
+  const left = (selector: string) => page.locator(selector).first().evaluate((node) => parseFloat((node as HTMLElement).style.left));
+  await expect(page.locator('[data-part-id="slow"]')).toBeVisible();
+  // Bar 5 starts after two bars at 120 BPM and two bars at 60 BPM: 12 seconds at 50 px/s.
+  expect(await left('[data-part-id="slow"]')).toBe(600);
+  expect(await left('[data-measure="5"]')).toBe(600);
+  // The clip at bar 401 lies far past the default 150 bars and must still be reachable by scrolling.
+  await page.locator('#timeline-scrollbar').evaluate((node) => { node.scrollLeft = 79_700; });
+  const far = page.locator('[data-part-id="far"]');
+  await expect(far).toBeInViewport();
+});
