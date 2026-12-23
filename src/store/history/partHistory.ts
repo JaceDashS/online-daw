@@ -5,8 +5,18 @@
 
 import type { MidiPart } from '../../types/project';
 
+/** 박자를 바꾸기 전의 값을 기억해 반올림 손실 없이 되돌린다. */
+export interface TickOriginals {
+  objects: WeakMap<object, object>;
+  values: Map<string, object>;
+}
+export type TimeSignatureAction =
+  { type: 'timeSignature'; from: [number, number]; to: [number, number]; originals: TickOriginals };
+
+
 // 이벤트 디스플레이 히스토리 액션 타입 (파트 추가, 삭제, 이동, 리사이즈, 스플릿, 머지, 복제 등. 노트 편집은 제외)
 export type MidiPartLevelAction =
+  | TimeSignatureAction
   | { type: 'trimStart'; partId: string; delta: number; durationDelta: number }
   | { type: 'addPart'; part: MidiPart }
   | { type: 'removePart'; part: MidiPart }

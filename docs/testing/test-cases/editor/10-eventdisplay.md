@@ -283,3 +283,12 @@
 - Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — modifier chords do not trigger the plain letter shortcuts · undo and redo in the editor accept uppercase key values
 
 [Specification](../../../specs/editor/10-eventdisplay.md#modifier-chords) · [Design](../../../design/editor/10-eventdisplay.md#modifier-chords)
+
+## Time Signature Change
+
+- Input — 4/4의 반 마디 인접 파트 두 개, 노트, 101틱 페달
+- Steps — 3/4로 바꾸고 실행 취소, 다시 실행한다.
+- Result — 겹치지 않게 옮겨지고 실행 취소는 원래 값과 정확히 같다. 노트 실행 취소도 동작하며 상대에게는 파트마다 이벤트 하나가 전달된다.
+- Test — [History tests](../../../../scripts/history-tests/index.ts) — time signature undo and redo restore parts, notes and pedal exactly · time signature change keeps note history usable before and after undo · time signature change sends one update per part that a peer can apply
+
+[Specification](../../../specs/editor/10-eventdisplay.md#time-signature-change) · [Design](../../../design/editor/10-eventdisplay.md#time-signature-change)

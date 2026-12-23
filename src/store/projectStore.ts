@@ -92,6 +92,7 @@ export {
   updateEffectInMaster,
   reorderEffectsInMaster
 } from './projectActions';
+import { applyTimeSignatureChange } from './projectActions';
 
 // getProject와 setProject는 projectState.ts로 이동되었습니다.
 export { getProject, setProject } from './projectState';
@@ -337,6 +338,9 @@ function restorePart(snapshot: MidiPart): void {
 export const undoMidiPartLevel = (): void => {
   undoPartLevel((action) => {
     switch (action.type) {
+    case 'timeSignature':
+      applyTimeSignatureChange(action, true);
+      break;
     case 'trimStart': {
       const part = getProject().midiParts.find(p => p.id === action.partId);
       if (part) trimMidiPartStart(part.id, part.startTick + action.delta, part.durationTicks - action.durationDelta, true);
@@ -410,6 +414,9 @@ export const undoMidiPartLevel = (): void => {
 export const redoMidiPartLevel = (): void => {
   redoPartLevel((action) => {
     switch (action.type) {
+    case 'timeSignature':
+      applyTimeSignatureChange(action);
+      break;
     case 'trimStart': {
       const part = getProject().midiParts.find(p => p.id === action.partId);
       if (part) trimMidiPartStart(part.id, part.startTick - action.delta, part.durationTicks + action.durationDelta, true);

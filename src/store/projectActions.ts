@@ -1,10 +1,11 @@
-import type { Effect, MidiPart } from '../types/project';
+import type { Effect, MidiNote } from '../types/project';
 import { getProject } from './projectState';
 import { notifyProjectChange } from './projectEvents';
 import { createSimpleTiming, getBpm, getTimeSignature, getPpqn } from '../utils/midiTickUtils';
 import { measureToTicksPure, ticksToSecondsPure, secondsToTicksPure, ticksToMeasurePure } from '../utils/midiTickUtils';
-import { updateMultipleMidiParts } from './projectStore';
-import { updateNoteInMidiPart } from './actions/noteActions';
+import { updateMidiPart } from './midiPartActions';
+import { mapNoteHistory } from './history/noteHistory';
+import { addPartLevelHistoryEntry, flushPendingHistory, type TimeSignatureAction } from './history/partHistory';
 import { clearTimingCache } from '../domain/timing/timingCache';
 
 /**
@@ -60,108 +61,91 @@ export const updateBpm = (bpm: number): void => {
  */
 export const updateTimeSignature = (timeSignature: [number, number]): void => {
   const project = getProject();
-  
-  // 이전 타임 시그니처 가져오기 (MIDI 파트 위치 재조정에 필요)
-  const oldTimeSignature = getTimeSignature(project);
-  const ppqn = getPpqn(project);
-  
-  // timing 필드 초기화 (없으면 생성)
-  if (!project.timing) {
-    const bpm = getBpm(project);
-    project.timing = createSimpleTiming(bpm, timeSignature);
-  } else {
-    // timeSigMap[0] 업데이트 (tick=0의 타임 시그니처 이벤트)
-    if (project.timing.timeSigMap.length === 0) {
-      project.timing.timeSigMap.push({ tick: 0, num: timeSignature[0], den: timeSignature[1] });
-    } else {
-      project.timing.timeSigMap[0].num = timeSignature[0];
-      project.timing.timeSigMap[0].den = timeSignature[1];
-    }
+  const previous = getTimeSignature(project);
+  const changed = previous[0] !== timeSignature[0] || previous[1] !== timeSignature[1];
+
+  if (!changed || project.midiParts.length === 0) {
+    setMeter(timeSignature);
+    notifyProjectChange({ type: 'timeSignature' as const, timeSignature });
+    return;
   }
-  
-  // 타임 시그니처가 실제로 변경되었는지 확인
-  const timeSignatureChanged = oldTimeSignature[0] !== timeSignature[0] || oldTimeSignature[1] !== timeSignature[1];
-  
-  // 타임 시그니처가 변경되었고 MIDI 파트가 있으면 위치를 재조정
-  if (timeSignatureChanged && project.midiParts.length > 0) {
-    // 모든 MIDI 파트의 위치를 마디 위치 기준으로 재조정 (소수 마디 위치 유지)
-    const partUpdates: Array<{ partId: string; updates: Partial<MidiPart> }> = [];
-    
-    for (const part of project.midiParts) {
-      // 이전 타임 시그니처를 사용하여 현재 tick 값을 마디 위치로 변환
-      const { measureStart, measureDuration } = ticksToMeasurePure(
-        part.startTick,
-        part.durationTicks,
-        oldTimeSignature,
-        ppqn
-      );
-      
-      // 마디 위치를 유지하면서 새로운 타임 시그니처로 변환 (소수 부분도 유지하여 정확한 위치 보존)
-      // 파트의 길이는 최소 1마디로 보장
-      const adjustedMeasureDuration = Math.max(1, measureDuration);
-      
-      // 새로운 타임 시그니처를 사용하여 마디 위치를 새로운 tick 값으로 변환 (소수 마디 위치 유지)
-      const { startTick, durationTicks } = measureToTicksPure(
-        measureStart,
-        adjustedMeasureDuration,
-        timeSignature,
-        ppqn
-      );
-      
-      // 파트 위치 업데이트 (마디 위치를 유지하면서 새 타임 시그니처로 변환)
-      partUpdates.push({
-        partId: part.id,
-        updates: {
-          startTick,
-          durationTicks,
-        },
-      });
-      
-      // 노트들도 마디 위치 기준으로 재조정
-      if (part.notes && part.notes.length > 0) {
-        // 각 노트의 상대 마디 위치를 계산하여 새로운 타임 시그니처로 변환
-        part.notes.forEach((note, noteIndex) => {
-          // 노트의 상대 위치(파트 내부)를 마디로 변환
-          // note.startTick은 파트 기준 상대 위치이므로, 파트의 길이를 기준으로 마디 위치 계산
-          const { measureStart: noteMeasureStart, measureDuration: noteMeasureDuration } = ticksToMeasurePure(
-            note.startTick,
-            note.durationTicks,
-            oldTimeSignature,
-            ppqn
-          );
-          
-          // 새로운 타임 시그니처로 변환 (마디 위치 유지)
-          const { startTick: newNoteStartTick, durationTicks: newNoteDurationTicks } = measureToTicksPure(
-            noteMeasureStart,
-            noteMeasureDuration,
-            timeSignature,
-            ppqn
-          );
-          
-          // 노트 위치 업데이트 (마디 위치를 유지하면서 새 타임 시그니처로 변환)
-          // skipHistory=true로 설정하여 노트 업데이트는 히스토리에 기록하지 않음 (파트 레벨 히스토리에서 관리)
-          updateNoteInMidiPart(part.id, noteIndex, {
-            startTick: newNoteStartTick,
-            durationTicks: newNoteDurationTicks,
-          }, true); // skipHistory=true
-        });
-      }
-    }
-    
-    // 모든 파트를 한 번에 업데이트 (히스토리에 하나의 액션으로 기록)
-    if (partUpdates.length > 0) {
-      updateMultipleMidiParts(partUpdates, false); // 히스토리 기록
-    }
-  }
-  
-  // 타임 시그니처 변경 시 시간 변환 캐시 클리어 (타임 시그니처 변경됨)
-  if (timeSignatureChanged) {
-    clearTimingCache();
-  }
-  
-  // 타임 시그니처 변경 알림 (UI 업데이트를 위해 필수)
-  notifyProjectChange({ type: 'timeSignature' as const, timeSignature });
+
+  flushPendingHistory();
+  const action: TimeSignatureAction = {
+    type: 'timeSignature',
+    from: [previous[0], previous[1]],
+    to: [timeSignature[0], timeSignature[1]],
+    originals: { objects: new WeakMap(), values: new Map() },
+  };
+  applyTimeSignatureChange(action);
+  addPartLevelHistoryEntry(action);
 };
+
+/** tick=0의 박자 이벤트를 바꾼다. */
+function setMeter([num, den]: [number, number]): void {
+  const project = getProject();
+  const [oldNum, oldDen] = getTimeSignature(project);
+  if (!project.timing) {
+    project.timing = createSimpleTiming(getBpm(project), [num, den]);
+  } else if (project.timing.timeSigMap.length === 0) {
+    project.timing.timeSigMap.push({ tick: 0, num, den });
+  } else {
+    project.timing.timeSigMap[0].num = num;
+    project.timing.timeSigMap[0].den = den;
+  }
+  if (oldNum !== num || oldDen !== den) clearTimingCache();
+}
+
+/**
+ * 마디 위치를 유지하도록 파트, 노트, 페달, 노트 히스토리를 새 박자의 tick으로 옮긴다.
+ * 파트마다 update 이벤트 하나만 보낸다.
+ */
+export function applyTimeSignatureChange(action: TimeSignatureAction, undo = false): void {
+  const project = getProject();
+  const ppqn = getPpqn(project);
+  const signature = undo ? action.from : action.to;
+  const source = undo ? action.to : action.from;
+  const { objects, values } = action.originals;
+  const tick = (value: number) => measureToTicksPure(
+    ticksToMeasurePure(value, 0, source, ppqn).measureStart, 0, signature, ppqn).startTick;
+  const length = (value: number) => Math.max(1, tick(value));
+
+  function convert<T extends object>(item: T, scale: (item: T) => T): T {
+    if (undo) {
+      const original = objects.get(item) ?? values.get(JSON.stringify(item));
+      return original ? { ...original } as T : scale(item);
+    }
+    const next = scale(item);
+    objects.set(next, item);
+    values.set(JSON.stringify(next), item);
+    return next;
+  }
+  function note<T extends Partial<MidiNote>>(item: T): T {
+    return convert(item, value => ({
+      ...value,
+      ...(value.startTick === undefined ? {} : { startTick: tick(value.startTick) }),
+      ...(value.durationTicks === undefined ? {} : { durationTicks: length(value.durationTicks) }),
+    }));
+  }
+
+  setMeter(signature);
+  for (const part of [...project.midiParts]) {
+    const { startTick, durationTicks } = convert(
+      { id: part.id, startTick: part.startTick, durationTicks: part.durationTicks },
+      value => ({ ...value, startTick: tick(value.startTick), durationTicks: length(value.durationTicks) }),
+    );
+    mapNoteHistory(part.id, note);
+    updateMidiPart(part.id, {
+      startTick,
+      durationTicks,
+      notes: part.notes.map(note),
+      ...(part.controlChanges && {
+        controlChanges: part.controlChanges.map(cc => convert(cc, value => ({ ...value, tick: tick(value.tick) }))),
+      }),
+    }, true);
+  }
+  notifyProjectChange({ type: 'timeSignature' as const, timeSignature: signature });
+}
 
 /**
  * 마스터 볼륨을 업데이트합니다.

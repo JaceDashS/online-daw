@@ -37,3 +37,13 @@
 - Result: 저장 창만 열리고 트랙의 솔로 상태는 바뀌지 않는다.
 
 [Test cases](../../testing/test-cases/editor/10-eventdisplay.md#modifier-chords)
+
+## Time Signature Change
+
+박자를 바꾸면 모든 파트의 위치와 길이, 노트, 페달 값이 같은 마디 위치를 유지하며 새 tick으로 옮겨진다. 파트 길이를 한 마디로 늘리지 않는다. 늘리면 한 마디보다 짧은 인접 파트가 겹치기 때문이다. 파트 실행 취소 한 번으로 이전 값이 그대로 돌아오고 다시 실행하면 같은 결과가 나온다. 협업 상대의 파트도 같아진다.
+
+- Input: 4/4 프로젝트의 1920틱에서 시작하는 960틱 파트
+- Steps: 박자를 3/4로 바꾼 뒤 실행 취소한다.
+- Result: 파트는 1440틱의 720틱 길이가 되고, 실행 취소하면 1920틱의 960틱 길이가 된다.
+
+[Design](../../design/editor/10-eventdisplay.md#time-signature-change) · [Test cases](../../testing/test-cases/editor/10-eventdisplay.md#time-signature-change)

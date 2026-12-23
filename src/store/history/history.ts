@@ -55,6 +55,7 @@ export const deleteHistory = noteHistory.deleteHistory;
 // ---------------------------------------------------------------------------
 
 export type MidiPartLevelAction =
+  | ({ scope: 'part' } & partHistory.TimeSignatureAction)
   | { scope: 'part'; type: 'trimStart'; partId: string; delta: number; durationDelta: number }
   | { scope: 'part'; type: 'addPart'; part: MidiPart }
   | { scope: 'part'; type: 'removePart'; part: MidiPart }

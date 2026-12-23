@@ -43,6 +43,8 @@ import {
   removeMultipleMidiParts,
   updateMultipleNotesInMidiPart,
   clampNoteGroupOffset,
+  updateTimeSignature,
+  removeNoteFromMidiPart,
 } from '../../src/store/projectStore';
 
 import { cloneHistory, getMidiPartHistory } from '../../src/store/history/noteHistory';
@@ -595,6 +597,72 @@ test('a group offset is limited by the first note to reach an edge', () => {
   // 이미 끝을 넘은 노트는 그 방향 이동만 막는다.
   assert.deepEqual(clampNoteGroupOffset(group, 240, 0, 1200), { deltaTick: 0, deltaPitch: 0 });
   assert.deepEqual(clampNoteGroupOffset(group, -240, 0, 1200), { deltaTick: -240, deltaPitch: 0 });
+});
+
+function signatureProject(noteCount: number) {
+  resetState();
+  // 반 마디짜리 인접 파트 두 개와 음·페달을 둔다.
+  addMidiPart({ id: 'a', trackId: 'track-1', startTick: 1920, durationTicks: 960, notes: [],
+    controlChanges: [{ tick: 101, controller: 64, value: 90 }] });
+  addMidiPart({ id: 'b', trackId: 'track-1', startTick: 2880, durationTicks: 960, notes: [] });
+  for (let i = 0; i < noteCount; i++) {
+    addNoteToMidiPart('a', { note: 60 + i, velocity: 100, startTick: 100 + i, durationTicks: 101 });
+  }
+}
+const signatureState = () => structuredClone({
+  signature: getProject().timing!.timeSigMap,
+  parts: getProject().midiParts,
+});
+
+test('time signature undo and redo restore parts, notes and pedal exactly', () => {
+  signatureProject(4);
+  const before = signatureState();
+  updateTimeSignature([3, 4]);
+  const after = signatureState();
+  assert.deepEqual(after.parts.map(p => [p.startTick, p.durationTicks]), [[1440, 720], [2160, 720]]);
+  assert.equal(after.parts[0].controlChanges![0].tick, 76);
+  assert.equal(after.parts[0].notes[0].startTick, 75);
+  undoMidiPartLevel();
+  assert.deepEqual(signatureState(), before);
+  redoMidiPartLevel();
+  assert.deepEqual(signatureState(), after);
+});
+
+test('time signature change keeps note history usable before and after undo', () => {
+  signatureProject(2);
+  const before = signatureState();
+  updateTimeSignature([3, 4]);
+  undoMidiPart('a');
+  assert.equal(findMidiPart('a')!.notes.length, 1);
+  redoMidiPart('a');
+  assert.equal(findMidiPart('a')!.notes.length, 2);
+  removeNoteFromMidiPart('a', 0);
+  undoMidiPartLevel();
+  assert.deepEqual(findMidiPart('a')!.notes, before.parts[0].notes.slice(1));
+  undoMidiPart('a');
+  assert.deepEqual(findMidiPart('a')!.notes, before.parts[0].notes);
+});
+
+test('time signature change sends one update per part that a peer can apply', () => {
+  signatureProject(50);
+  const events: MidiPartChangeEvent[] = [];
+  let noteEvents = 0;
+  const stopParts = subscribeToMidiPartChanges(event => events.push(structuredClone(event)));
+  const stopNotes = subscribeToMidiNoteChanges(() => { noteEvents++; });
+  try {
+    for (const step of [() => updateTimeSignature([3, 4]), undoMidiPartLevel, redoMidiPartLevel]) {
+      const peer = structuredClone(getProject().midiParts);
+      events.length = 0;
+      step();
+      for (const event of events) {
+        assert.equal(event.type, 'update');
+        if (event.type === 'update') Object.assign(peer.find(p => p.id === event.partId)!, event.changes);
+      }
+      assert.equal(events.length, 2);
+      assert.equal(noteEvents, 0);
+      assert.deepEqual(peer, getProject().midiParts);
+    }
+  } finally { stopParts(); stopNotes(); }
 });
 
 console.log('\n' + '='.repeat(60));

@@ -54,11 +54,14 @@ export function addHistoryEntry(partId: string, action: MidiPartHistoryAction): 
 
 /** Note history positions share the current part origin, including pending redo entries. */
 export function rebaseNoteHistory(partId: string, delta: number): void {
+  if (!delta) return;
+  mapNoteHistory(partId, note => note.startTick === undefined ? note : { ...note, startTick: note.startTick + delta });
+}
+
+/** 실행 취소와 다시 실행에 남은 모든 노트 값을 같은 규칙으로 바꾼다. */
+export function mapNoteHistory(partId: string, shift: <T extends Partial<MidiNote>>(note: T) => T): void {
   const history = midiPartHistories.get(partId);
-  if (!history || !delta) return;
-  function shift<T extends Partial<MidiNote>>(note: T): T {
-    return note.startTick === undefined ? note : { ...note, startTick: note.startTick + delta };
-  }
+  if (!history) return;
   function rebase(action: MidiPartHistoryAction): MidiPartHistoryAction {
     switch (action.type) {
       case 'addNote':

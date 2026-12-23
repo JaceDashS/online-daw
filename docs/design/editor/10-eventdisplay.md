@@ -55,3 +55,18 @@ flowchart LR
 [useKeyboardShortcuts.ts](../../../src/hooks/useKeyboardShortcuts.ts), [useCursorModeKeyboard.ts](../../../src/hooks/useCursorModeKeyboard.ts), [useMidiEditorKeyboardShortcuts.ts](../../../src/hooks/useMidiEditorKeyboardShortcuts.ts)의 한 글자 분기는 `ctrlKey`, `metaKey`, `altKey`가 모두 거짓일 때만 실행한다.
 
 [Specification](../../specs/editor/10-eventdisplay.md#modifier-chords) · [Test cases](../../testing/test-cases/editor/10-eventdisplay.md#modifier-chords)
+
+## Time Signature Change
+
+[projectActions.ts](../../../src/store/projectActions.ts)의 `applyTimeSignatureChange`가 파트 레벨 히스토리 `timeSignature` 하나로 변경, 실행 취소, 다시 실행을 처리한다. 남아 있는 노트 히스토리도 같은 규칙으로 옮긴다. 변환 전 값을 기억하므로 반올림 손실 없이 되돌리고, 변경 뒤에 새로 만든 값은 역비율로 바꾼다. 파트마다 `update` 이벤트 하나를 보낸 뒤 `timeSignature` 이벤트를 보내므로 이벤트 수는 노트 수와 무관하다.
+
+- Input — 새 박자
+- Output — 옮겨진 파트, 노트, 컨트롤 변경, 노트 히스토리
+- Scenario — 3/4에서 101틱 페달은 76틱이 되고 실행 취소하면 101틱이 된다.
+
+```mermaid
+flowchart LR
+    A[Signature] --> B[Scale each part and note history] --> C[One update per part] --> D[Signature event]
+```
+
+[Specification](../../specs/editor/10-eventdisplay.md#time-signature-change) · [Test cases](../../testing/test-cases/editor/10-eventdisplay.md#time-signature-change) · [Architecture](../../architecture/20-data-flow.md)
