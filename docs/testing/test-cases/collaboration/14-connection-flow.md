@@ -56,3 +56,12 @@
 - Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — P2P reconnect keeps its three attempts while signaling is down · an unanswered offer is retried at most three times · disconnect during a reconnect attempt schedules nothing more
 
 [Specification](../../../specs/collaboration/14-connection-flow.md#peer-reconnect-attempts) · [Design](../../../design/collaboration/14-connection-flow.md#peer-reconnect-attempts)
+
+## Room Registration Errors
+
+- Input — `register`·`join`에 `error`로 답하거나 답하지 않는 서버
+- Steps — 방을 등록하거나 참가한다.
+- Result — 서버 문구로 바로 실패하고 남은 수신 함수가 없다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — register and join surface server errors instead of timing out
+
+[Specification](../../../specs/collaboration/14-connection-flow.md#room-registration-errors) · [Design](../../../design/collaboration/14-connection-flow.md#room-registration-errors)

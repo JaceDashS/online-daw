@@ -53,3 +53,9 @@ flowchart LR
 `CollaborationManager.connectToHost`는 offer를 보내기 전에 상태 함수를 등록하고, 보낸 뒤 15초 확인 타이머를 건다. 재시도 함수는 시도가 실패하면 다음 시도를 예약하며, 방이나 매니저가 바뀌면 멈춘다. 대체된 연결의 offer 생성은 오류로 끝난다.
 
 [Specification](../../specs/collaboration/14-connection-flow.md#peer-reconnect-attempts) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#peer-reconnect-attempts)
+
+## Room Registration Errors
+
+`SignalingClient.sendAndAwait`가 성공 action과 `error`의 수신 함수를 등록한 뒤 요청을 보내고, 성공·오류·5초 초과 때 모두 해제한다. `error`에는 `roomCode`가 없을 수 있다.
+
+[Specification](../../specs/collaboration/14-connection-flow.md#room-registration-errors) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#room-registration-errors)

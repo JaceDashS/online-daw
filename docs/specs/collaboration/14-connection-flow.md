@@ -151,3 +151,9 @@ sequenceDiagram
 게스트의 P2P 재연결은 1초·2초·4초 간격으로 최대 세 번 시도한다. offer 전송 실패나 15초 안에 연결되지 않는 offer도 한 번의 시도로 센다. 퇴장하면 예약한 시도를 모두 취소한다.
 
 [Design](../../design/collaboration/14-connection-flow.md#peer-reconnect-attempts) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#peer-reconnect-attempts)
+
+## Room Registration Errors
+
+방 등록·참가 중 서버가 `error`를 보내면 시간 초과를 기다리지 않고 그 문구로 실패한다.
+
+[Design](../../design/collaboration/14-connection-flow.md#room-registration-errors) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#room-registration-errors)

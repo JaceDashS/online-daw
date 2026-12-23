@@ -262,7 +262,8 @@ export class SignalingClient {
     // 특정 액션에 대한 콜백 호출
     const callbacks = this.messageCallbacks.get(message.action);
     if (callbacks) {
-      callbacks.forEach(callback => callback(message));
+      // 실행 중 함수를 해제해도 다음 함수를 건너뛰지 않도록 복사본을 순회합니다.
+      [...callbacks].forEach(callback => callback(message));
     }
 
     // 시그널링 메시지 처리
@@ -366,28 +367,56 @@ export class SignalingClient {
     };
     // hostToken은 로그에 남기지 않는다
     verboseLog('Sending register message:', JSON.stringify({ ...registerMessage, data: { role: 'host', hostToken: registerMessage.data.hostToken ? '[redacted]' : undefined } }, null, 2));
-    this.sendWebSocketMessage(registerMessage);
 
     // 등록 확인 대기
-    return new Promise((resolve, reject) => {
-      const callback = (message: ServerToClientMessage) => {
-        if (message.action === 'registered' && message.roomCode === roomCode) {
-          clearTimeout(timeout);
-          this.offMessage('registered', callback);
-          resolve(roomCode);
-        } else if (message.action === 'error') {
-          clearTimeout(timeout);
-          this.offMessage('registered', callback);
-          reject(new Error(message.error || 'Registration failed'));
-        }
-      };
+    await this.sendAndAwait(registerMessage, 'registered', roomCode,
+      message => message.roomCode === roomCode,
+      'Registration timeout: Server did not respond within 5 seconds. Please check your connection and try again.',
+      'Registration failed');
+    return roomCode;
+  }
 
+  /**
+   * 수신 함수를 등록한 뒤 요청을 보내고, 성공 응답이나 서버의 error를 5초까지 기다립니다.
+   */
+  private sendAndAwait(
+    request: object,
+    successAction: 'registered' | 'joined',
+    roomCode: string,
+    accepts: (message: ServerToClientMessage) => boolean,
+    timeoutMessage: string,
+    failureMessage: string,
+  ): Promise<ServerToClientMessage> {
+    return new Promise((resolve, reject) => {
+      const finish = () => {
+        clearTimeout(timeout);
+        this.offMessage(successAction, onSuccess);
+        this.offMessage('error', onError);
+      };
+      const onSuccess = (message: ServerToClientMessage) => {
+        if (!accepts(message)) return;
+        finish();
+        resolve(message);
+      };
+      // error에는 roomCode가 없을 수 있습니다.
+      const onError = (message: ServerToClientMessage) => {
+        if (message.roomCode && message.roomCode !== roomCode) return;
+        finish();
+        reject(new Error(message.error || failureMessage));
+      };
       const timeout = setTimeout(() => {
-        this.offMessage('registered', callback);
-        reject(new Error('Registration timeout: Server did not respond within 5 seconds. Please check your connection and try again.'));
+        finish();
+        reject(new Error(timeoutMessage));
       }, 5000);
 
-      this.onMessage('registered', callback);
+      this.onMessage(successAction, onSuccess);
+      this.onMessage('error', onError);
+      try {
+        this.sendWebSocketMessage(request);
+      } catch (error) {
+        finish();
+        reject(error);
+      }
     });
   }
 
@@ -552,31 +581,12 @@ export class SignalingClient {
       }
     };
     verboseLog('Sending join message:', JSON.stringify(joinMessage, null, 2));
-    this.sendWebSocketMessage(joinMessage);
 
     // 조인 확인 대기
-    return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        reject(new Error('Join timeout'));
-      }, 5000);
-
-      const callback = (message: ServerToClientMessage) => {
-        if (message.action === 'joined' && message.roomCode === roomCode && message.data?.hostId) {
-          clearTimeout(timeout);
-          this.offMessage('joined', callback);
-          resolve({
-            hostId: message.data.hostId,
-            roomCode
-          });
-        } else if (message.action === 'error' && message.roomCode === roomCode) {
-          clearTimeout(timeout);
-          this.offMessage('joined', callback);
-          reject(new Error(message.error || 'Join failed'));
-        }
-      };
-
-      this.onMessage('joined', callback);
-    });
+    const joined = await this.sendAndAwait(joinMessage, 'joined', roomCode,
+      message => message.roomCode === roomCode && !!message.data?.hostId,
+      'Join timeout', 'Join failed');
+    return { hostId: joined.data!.hostId!, roomCode };
   }
 
   /**

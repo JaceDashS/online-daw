@@ -206,6 +206,29 @@ function signalingClient(reply: (request: { action: string }) => object | null) 
 const listeners = (client: SignalingClient) => [...(client as unknown as { messageCallbacks: Map<string, unknown[]> })
   .messageCallbacks.values()].reduce((count, list) => count + list.length, 0);
 
+test('register and join surface server errors instead of timing out', async () => {
+  quiet();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  setTransport({ connectWebSocket: async () => { throw new Error('unused'); },
+    request: async options => ok(options.method === 'POST' ? { roomCode: '1234', hostToken: 't' }
+      : { success: true, allowJoin: true }) });
+  for (const action of ['register', 'join'] as const) {
+    const client = signalingClient(() => ({ action: 'error', error: 'Room not found' }));
+    const result = action === 'register' ? client.registerRoom('host') : client.joinRoom('1234');
+    const checked = assert.rejects(result, /Room not found/);
+    await flush();
+    mock.timers.tick(5000);
+    await checked;
+    assert.equal(listeners(client), 0);
+  }
+  const silent = signalingClient(() => null);
+  const timedOut = assert.rejects(silent.joinRoom('1234'), /Join timeout/);
+  await flush();
+  mock.timers.tick(5000);
+  await timedOut;
+  assert.equal(listeners(silent), 0, 'join removes its listener on timeout');
+});
+
 function restoring(isHost: boolean, result: () => Promise<unknown>) {
   const manager = new CollaborationManager();
   const calls: string[] = [];
