@@ -119,3 +119,12 @@
 - Test: [electron-tests.ts](../../../../scripts/sync-tests/electron-tests.ts) — events that arrive before listeners are delivered, and a failed send is reported · a socket that closes before the listeners are set is not reported as open
 
 [Specification](../../../specs/collaboration/14-connection-flow.md#desktop-socket-events) · [Design](../../../design/collaboration/14-connection-flow.md#desktop-socket-events)
+
+## Shared Broadcast Frames
+
+- Input — 분할이 필요한 메시지와 게스트 세 명
+- Steps — `broadcastToAll`을 호출한다.
+- Result — 세 채널이 같은 프레임을 받고 원본 메시지가 복원된다.
+- Test: [index.ts](../../../../scripts/sync-tests/index.ts) — WebRTCManager: a broadcast is encoded once and shared by every guest
+
+[Design](../../../design/collaboration/14-connection-flow.md#shared-broadcast-frames)

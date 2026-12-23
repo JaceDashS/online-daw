@@ -1014,8 +1014,9 @@ export class SyncManager {
   }
 
   private notesReplacement(partId: string): RemoteChange {
+    // 호스트 전용이며, 전송 계층이 호출 즉시 사본을 만들므로 여기서는 복사하지 않습니다.
     return { type: 'midi-part', partId, timestamp: Date.now(), clientId: this.clientId,
-      value: { action: 'update', changes: { notes: structuredClone(findMidiPart(partId)?.notes ?? []) } } };
+      value: { action: 'update', changes: { notes: findMidiPart(partId)?.notes ?? [] } } };
   }
 
   private midiNoteChangeToRemoteChange(event: MidiNoteChangeEvent): RemoteChange | null {

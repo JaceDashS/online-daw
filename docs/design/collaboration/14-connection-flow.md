@@ -95,3 +95,9 @@ flowchart LR
 [preload](../../../electron/preload.ts)는 `wsSetListeners` 전의 이벤트를 보관했다가 순서대로 전달하고, `wsSend` 거절을 `onerror`로 바꾼다. [ElectronTransport](../../../src/transport/ElectronTransport.ts)는 `onmessage` 지정 전 메시지를 보관하며 이미 닫힌 소켓을 열림으로 표시하지 않는다.
 
 [Specification](../../specs/collaboration/14-connection-flow.md#desktop-socket-events) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#desktop-socket-events)
+
+## Shared Broadcast Frames
+
+`WebRTCManager`는 브로드캐스트 메시지를 한 번만 복사해 모든 게스트 대기열이 공유하고, 채널 크기와 프로토콜 조건이 같으면 분할 결과도 한 번만 만든다. 20,000개 노트 파트를 게스트 5명에게 보내는 측정에서 중앙값이 311 ms에서 53 ms로 줄었다.
+
+[Tests](../../testing/test-cases/collaboration/14-connection-flow.md#shared-broadcast-frames)

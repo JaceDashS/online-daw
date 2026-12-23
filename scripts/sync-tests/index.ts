@@ -789,6 +789,27 @@ test('WebRTCManager: dispatches each data-channel message once for both roles', 
   }
 });
 
+test('WebRTCManager: a broadcast is encoded once and shared by every guest', () => {
+  const manager = new WebRTCManager('host', true, { iceServers: [] });
+  const peers = (manager as unknown as { guestConnections: Map<string, unknown>; versions: Map<string, number> });
+  const sent: string[][] = [];
+  for (const id of ['a', 'b', 'c']) {
+    const frames: string[] = [];
+    sent.push(frames);
+    peers.guestConnections.set(id, { connection: { sctp: { maxMessageSize: 1000 }, close() {} },
+      dataChannel: { readyState: 'open', bufferedAmount: 0, close() {}, send: (p: string) => frames.push(p) } });
+    peers.versions.set(id, 3);
+  }
+  const message: P2PMessage = { id: 'big', type: 'change', from: 'host', timestamp: 1, data: { text: 'x'.repeat(5000) } };
+  manager.broadcastToAll(message);
+  assert.ok(sent[0].length > 1);
+  assert.deepEqual(sent[1], sent[0]);
+  assert.deepEqual(sent[2], sent[0]);
+  const receiver = new FrameReceiver(() => assert.fail('unexpected incomplete transfer'));
+  assert.deepEqual(sent[2].map(frame => receiver.receive(frame)).filter(Boolean), [message]);
+  manager.disconnect();
+});
+
 console.log('\n' + '='.repeat(60));
 console.log(`Tests: ${testCount}, Passed: ${passCount}, Failed: ${failCount}`);
 

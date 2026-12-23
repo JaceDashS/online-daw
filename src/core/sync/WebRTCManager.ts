@@ -43,6 +43,8 @@ export class WebRTCManager {
   private receivers = new Map<string, FrameReceiver>();
   private versions = new Map<string, number>();
   private outboundFrames = new Map<string, { frames: string[]; next: number }>();
+  // 브로드캐스트한 메시지는 피어가 공유하므로 분할 결과도 조건별로 한 번만 만듭니다.
+  private encodedFrames = new WeakMap<P2PMessage, Map<string, string[]>>();
   private awaitingSnapshot = new Set<string>();
 
   // シグナリング
@@ -327,6 +329,11 @@ export class WebRTCManager {
       throw new Error('Only host can send to guests');
     }
 
+    this.deliverToGuest(guestId, structuredClone(message));
+  }
+
+  /** `message`는 이후 바뀌지 않는 사본이어야 합니다. */
+  private deliverToGuest(guestId: string, message: P2PMessage): void {
     const peerInfo = this.guestConnections.get(guestId);
     if (this.awaitingSnapshot.has(guestId) && message.type === 'change') return;
     if (message.type === 'initial-state') this.awaitingSnapshot.delete(guestId);
@@ -342,11 +349,7 @@ export class WebRTCManager {
       throw new Error('Only host can broadcast to others');
     }
 
-    this.guestConnections.forEach((_peerInfo, guestId) => {
-      if (guestId !== senderId) {
-        this.sendToGuest(guestId, message);
-      }
-    });
+    this.fanOut(message, senderId);
   }
 
   /**
@@ -357,8 +360,14 @@ export class WebRTCManager {
       throw new Error('Only host can broadcast to all');
     }
 
+    this.fanOut(message);
+  }
+
+  private fanOut(message: P2PMessage, excludedId?: string): void {
+    if (!this.guestConnections.size) return;
+    const shared = structuredClone(message);
     this.guestConnections.forEach((_peerInfo, guestId) => {
-      this.sendToGuest(guestId, message);
+      if (guestId !== excludedId) this.deliverToGuest(guestId, shared);
     });
   }
 
@@ -371,7 +380,7 @@ export class WebRTCManager {
     }
 
     const id = this.hostConnection?.id ?? 'host';
-    this.queueMessage(id, message);
+    this.queueMessage(id, structuredClone(message));
     if (this.hostConnection?.dataChannel) this.flushPendingMessages(id, this.hostConnection.dataChannel);
   }
 
@@ -579,8 +588,17 @@ export class WebRTCManager {
 
   private queueMessage(peerId: string, message: P2PMessage): void {
     const pending = this.pendingMessages.get(peerId) ?? [];
-    pending.push(structuredClone(message));
+    pending.push(message);
     this.pendingMessages.set(peerId, pending);
+  }
+
+  private encode(message: P2PMessage, limit: number | undefined, capable: boolean): string[] {
+    let variants = this.encodedFrames.get(message);
+    if (!variants) this.encodedFrames.set(message, variants = new Map());
+    const key = `${limit}:${capable}`;
+    let frames = variants.get(key);
+    if (!frames) variants.set(key, frames = encodeTransfer(message, limit, capable));
+    return frames;
   }
 
   private flushPendingMessages(peerId: string, dataChannel: RTCDataChannel): void {
@@ -598,7 +616,7 @@ export class WebRTCManager {
         if (!batch) {
           const connection = this.isHost ? this.guestConnections.get(peerId)?.connection : this.hostConnection?.connection;
           try {
-            batch = { frames: encodeTransfer(message, connection?.sctp?.maxMessageSize,
+            batch = { frames: this.encode(message, connection?.sctp?.maxMessageSize,
               (this.versions.get(peerId) ?? 1) >= 3), next: 0 };
           } catch (error) {
             showWarning(error instanceof Error ? error.message : 'Collaboration transfer failed.');
