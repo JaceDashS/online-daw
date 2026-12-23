@@ -42,3 +42,10 @@
 - Steps: Import the file.
 - Result: Both notes end at tick 296.
 - Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — notes without a Note Off are closed at the end of the track
+
+## Tempo Export Range
+
+- Input: Tempos of 70 BPM and 3 BPM.
+- Steps: Export and import the MIDI bytes.
+- Result: MPQN is 857143 (rounded) and 16777215 (the 24 bit limit).
+- Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — tempo export rounds mpqn and clamps it to 24 bits

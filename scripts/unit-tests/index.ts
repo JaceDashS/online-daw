@@ -978,6 +978,18 @@ test('notes without a Note Off are closed at the end of the track', () => {
   assert.equal(part.durationTicks, 296);
 });
 
+test('tempo export rounds mpqn and clamps it to 24 bits', () => {
+  const bytes = exportProjectToMidiFile({
+    version: 2, tracks: [boundsTrack], midiParts: [],
+    timing: {
+      ppqn: 480, timeSigMap: [{ tick: 0, num: 4, den: 4 }],
+      // 70 BPM (857142.857 us) and 3 BPM (20,000,000 us, above 0xFFFFFF).
+      tempoMap: [{ tick: 0, mpqn: 60000000 / 70 }, { tick: 480, mpqn: 60000000 / 3 }],
+    },
+  });
+  assert.deepEqual(importMidiFileToProject(bytes).timing?.tempoMap.map(t => t.mpqn), [857143, 0xffffff]);
+});
+
 test('running-status ProgramChange stops at the track chunk boundary', () => {
   for (const [tail, programs] of [
     [[7, 35], [33, 35]], // Last byte in the chunk is the program payload.

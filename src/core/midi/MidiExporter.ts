@@ -139,7 +139,8 @@ function convertControlChangeToMidiEvent(cc: MidiControlChange): MidiEvent {
  */
 function convertTempoToMetaEvent(tempoEvent: TempoEvent): MidiEvent {
   // MPQN을 3바이트로 변환 (big-endian)
-  const mpqn = tempoEvent.mpqn;
+  // BPM에서 계산한 값은 정수가 아닐 수 있고, SMF 필드는 24비트다.
+  const mpqn = clampToRange(tempoEvent.mpqn, 1, 0xFFFFFF, 500000);
   const metaData = new Uint8Array(3);
   metaData[0] = (mpqn >> 16) & 0xFF;
   metaData[1] = (mpqn >> 8) & 0xFF;
