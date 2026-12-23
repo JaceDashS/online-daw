@@ -440,3 +440,13 @@ Electron에서 덮어쓰기 저장은 이번 실행에서 사용자가 열기 �
 - Result: 대화상자가 열린 채 유지된다.
 
 [Design](../../design/app/30-project-save-load-specification.md#composition-keys-in-the-save-dialog) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#composition-keys-in-the-save-dialog)
+
+## File Menu During MIDI Import
+
+MIDI 불러오기 방식을 묻는 대화상자가 열리면 File 메뉴는 닫힌다.
+
+- Input: 파트가 있는 프로젝트와 네이티브 MIDI 파일
+- Steps: Load MIDI를 선택한다.
+- Result: 대화상자가 열리고 메뉴는 닫힌다.
+
+[Design](../../design/app/30-project-save-load-specification.md#file-menu-during-midi-import) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#file-menu-during-midi-import)

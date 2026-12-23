@@ -69,3 +69,12 @@ flowchart LR
 - Output — 대화상자가 열린 채 유지된다.
 
 [Specification](../../specs/app/30-project-save-load-specification.md#composition-keys-in-the-save-dialog) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#composition-keys-in-the-save-dialog) · [Architecture](../../architecture/20-data-flow.md)
+
+## File Menu During MIDI Import
+
+[SaveLoadButtons.tsx](../../../src/components/Toolbar/SaveLoadButtons.tsx)의 `handleLoadMidi`는 확인 대화상자를 열 때 메뉴도 닫는다.
+
+- Input — 파트가 있는 프로젝트와 네이티브 MIDI 파일
+- Output — 대화상자가 열리고 메뉴는 닫힌다.
+
+[Specification](../../specs/app/30-project-save-load-specification.md#file-menu-during-midi-import) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#file-menu-during-midi-import) · [Architecture](../../architecture/20-data-flow.md)

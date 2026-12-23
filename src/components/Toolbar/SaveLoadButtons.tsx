@@ -461,6 +461,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
           setImportToSingleTrack(false);
           setStartFromTrack(currentProject.tracks.length);
           setShowConfirmModal(true);
+          setShowFileDropdown(false);
           return;
         }
         

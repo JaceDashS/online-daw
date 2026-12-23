@@ -89,3 +89,12 @@
 - Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — Enter that confirms composed text does not submit the save dialog
 
 [Specification](../../../specs/app/30-project-save-load-specification.md#composition-keys-in-the-save-dialog) · [Design](../../../design/app/30-project-save-load-specification.md#composition-keys-in-the-save-dialog)
+
+## File Menu During MIDI Import
+
+- Input — 파트가 있는 프로젝트와 네이티브 MIDI 파일
+- Steps — Load MIDI를 선택한다.
+- Result — 대화상자가 열리고 메뉴는 닫힌다.
+- Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — the File menu closes when a native MIDI load asks how to import
+
+[Specification](../../../specs/app/30-project-save-load-specification.md#file-menu-during-midi-import) · [Design](../../../design/app/30-project-save-load-specification.md#file-menu-during-midi-import)

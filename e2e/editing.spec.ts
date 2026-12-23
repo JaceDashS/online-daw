@@ -106,3 +106,18 @@ test('Enter that confirms composed text does not submit the save dialog', async 
   await name.press('Escape');
   await expect(name).toBeHidden();
 });
+
+test('the File menu closes when a native MIDI load asks how to import', async ({ page }) => {
+  await page.addInitScript(content => {
+    Object.assign(window, { electronAPI: {
+      loadFile: async () => ({ canceled: false, kind: 'binary', content, fileName: 'duet.mid' }),
+    } });
+  }, Buffer.from(duetMidi, 'hex').toString('base64'));
+  await page.goto('/');
+  await expect(page.locator('[data-part-id]').first()).toBeVisible();
+  const file = page.getByTitle('File operations');
+  await file.dispatchEvent('click');
+  await page.getByRole('button', { name: 'Load MIDI', exact: true }).dispatchEvent('click');
+  await expect(page.getByRole('button', { name: 'Load', exact: true })).toBeVisible();
+  await expect(file).toHaveAttribute('aria-expanded', 'false');
+});
