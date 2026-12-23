@@ -415,6 +415,8 @@ export const splitMidiPart = (partId: string, splitMeasurePosition: number): { f
     timeSignature,
     ppqn
   );
+  // 반올림으로 경계에 닿으면 길이 0인 파트가 생기므로 분할하지 않는다.
+  if (splitTickRelative <= 0 || splitTickRelative >= part.durationTicks) return null;
   
   // 분할 위치의 절대 Tick 위치
   const splitTickAbsolute = partStartTick + splitTickRelative;
@@ -488,15 +490,13 @@ export const splitMidiPart = (partId: string, splitMeasurePosition: number): { f
   const controlChanges = part.controlChanges ?? [];
   const firstPartControlChanges: MidiControlChange[] = [];
   const secondPartControlChanges: MidiControlChange[] = [];
-  let lastSustainValue: MidiControlChange | null = null;
+  const lastSustain = new Map<number, number>();
 
   const sortedControlChanges = [...controlChanges].sort((a, b) => a.tick - b.tick);
   for (const cc of sortedControlChanges) {
     if (cc.tick < splitTickRelative) {
       firstPartControlChanges.push({ ...cc });
-      if (cc.controller === 64) {
-        lastSustainValue = cc;
-      }
+      if (cc.controller === 64) lastSustain.set(cc.channel ?? 0, cc.value);
     } else {
       secondPartControlChanges.push({
         ...cc,
@@ -505,21 +505,13 @@ export const splitMidiPart = (partId: string, splitMeasurePosition: number): { f
     }
   }
 
-  if (lastSustainValue && lastSustainValue.value >= 64) {
-    const sustainChannel = lastSustainValue.channel ?? 0;
-    firstPartControlChanges.push({
-      tick: splitTickRelative,
-      controller: 64,
-      value: 0,
-      channel: sustainChannel,
-    });
-    secondPartControlChanges.unshift({
-      tick: 0,
-      controller: 64,
-      value: 127,
-      channel: sustainChannel,
-    });
+  const carried: MidiControlChange[] = [];
+  for (const [channel, value] of lastSustain) {
+    if (value < 64) continue;
+    firstPartControlChanges.push({ tick: splitTickRelative, controller: 64, value: 0, channel });
+    carried.push({ tick: 0, controller: 64, value, channel });
   }
+  secondPartControlChanges.unshift(...carried);
 
   firstPartControlChanges.sort((a, b) => a.tick - b.tick);
   secondPartControlChanges.sort((a, b) => a.tick - b.tick);

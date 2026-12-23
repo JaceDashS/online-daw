@@ -47,3 +47,13 @@
 - Result: 파트는 1440틱의 720틱 길이가 되고, 실행 취소하면 1920틱의 960틱 길이가 된다.
 
 [Design](../../design/editor/10-eventdisplay.md#time-signature-change) · [Test cases](../../testing/test-cases/editor/10-eventdisplay.md#time-signature-change)
+
+## Split Edges and Held Pedal
+
+분할 위치가 tick으로 반올림되어 파트 시작이나 끝이 되면 분할하지 않는다. 분할 지점에서 눌려 있는 서스테인 페달은 채널마다 원래 값으로 뒤 파트에 이어지고 앞 파트에서는 해제된다.
+
+- Input: 채널 0의 페달 값이 80, 채널 1의 값이 100인 채 눌려 있는 파트
+- Steps: 파트 중간에서 분할한다.
+- Result: 뒤 파트 0틱에 80과 100이 각 채널로 들어간다.
+
+[Design](../../design/editor/10-eventdisplay.md#split-edges-and-held-pedal) · [Test cases](../../testing/test-cases/editor/10-eventdisplay.md#split-edges-and-held-pedal)

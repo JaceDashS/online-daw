@@ -665,6 +665,30 @@ test('time signature change sends one update per part that a peer can apply', ()
   } finally { stopParts(); stopNotes(); }
 });
 
+test('a split that rounds onto a part edge is rejected', () => {
+  resetState();
+  addMidiPart({ id: 'p', trackId: 'track-1', startTick: 0, durationTicks: 1920, notes: [] });
+  // 0.0001마디는 0틱, 0.9999마디는 파트 끝으로 반올림된다.
+  assert.equal(splitMidiPart('p', 0.0001), null);
+  assert.equal(splitMidiPart('p', 0.9999), null);
+  assert.equal(getProject().midiParts.length, 1);
+});
+
+test('splitting carries the held pedal value of every channel', () => {
+  resetState();
+  addMidiPart({ id: 'p', trackId: 'track-1', startTick: 0, durationTicks: 1920, notes: [], controlChanges: [
+    { tick: 0, controller: 64, value: 80, channel: 0 },
+    { tick: 10, controller: 64, value: 100, channel: 1 },
+    { tick: 20, controller: 64, value: 70, channel: 2 },
+    { tick: 30, controller: 64, value: 0, channel: 2 },
+  ] });
+  const { firstPartId, secondPartId } = splitMidiPart('p', 0.5)!;
+  assert.deepEqual(findMidiPart(secondPartId)!.controlChanges!.map(cc => [cc.tick, cc.channel, cc.value]),
+    [[0, 0, 80], [0, 1, 100]]);
+  assert.deepEqual(findMidiPart(firstPartId)!.controlChanges!.filter(cc => cc.tick === 960)
+    .map(cc => [cc.channel, cc.value]), [[0, 0], [1, 0]]);
+});
+
 console.log('\n' + '='.repeat(60));
 console.log(`\nResult: ${passCount}/${testCount} passed`);
 if (failCount > 0) process.exit(1);

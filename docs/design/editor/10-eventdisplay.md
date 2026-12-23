@@ -70,3 +70,13 @@ flowchart LR
 ```
 
 [Specification](../../specs/editor/10-eventdisplay.md#time-signature-change) · [Test cases](../../testing/test-cases/editor/10-eventdisplay.md#time-signature-change) · [Architecture](../../architecture/20-data-flow.md)
+
+## Split Edges and Held Pedal
+
+[midiPartActions.ts](../../../src/store/midiPartActions.ts)의 `splitMidiPart`는 반올림한 분할 tick을 다시 검사하고 채널별 마지막 CC64 값을 이어 준다.
+
+- Input — 파트 ID와 마디 위치
+- Output — 두 파트의 ID 또는 `null`
+- Scenario — 1920틱 파트를 0.0001마디에서 분할하면 0틱이 되므로 `null`이다.
+
+[Specification](../../specs/editor/10-eventdisplay.md#split-edges-and-held-pedal) · [Test cases](../../testing/test-cases/editor/10-eventdisplay.md#split-edges-and-held-pedal) · [Architecture](../../architecture/20-data-flow.md)

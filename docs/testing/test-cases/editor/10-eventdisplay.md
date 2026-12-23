@@ -292,3 +292,12 @@
 - Test — [History tests](../../../../scripts/history-tests/index.ts) — time signature undo and redo restore parts, notes and pedal exactly · time signature change keeps note history usable before and after undo · time signature change sends one update per part that a peer can apply
 
 [Specification](../../../specs/editor/10-eventdisplay.md#time-signature-change) · [Design](../../../design/editor/10-eventdisplay.md#time-signature-change)
+
+## Split Edges and Held Pedal
+
+- Input — 1920틱 파트와 여러 채널의 눌린 페달
+- Steps — 경계로 반올림되는 위치에서 분할하고, 중간에서 분할한다.
+- Result — 경계 분할은 거절되고, 중간 분할은 채널별 값을 유지한다.
+- Test — [History tests](../../../../scripts/history-tests/index.ts) — a split that rounds onto a part edge is rejected · splitting carries the held pedal value of every channel
+
+[Specification](../../../specs/editor/10-eventdisplay.md#split-edges-and-held-pedal) · [Design](../../../design/editor/10-eventdisplay.md#split-edges-and-held-pedal)
