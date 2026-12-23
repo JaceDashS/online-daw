@@ -265,3 +265,12 @@
 - Test — [Drop calculations](../../../../scripts/unit-tests/index.ts) · [Store round trip](../../../../scripts/store-tests/index.ts)
 
 [Specification](../../../specs/editor/10-eventdisplay.md#group-drag) · [Design](../../../design/editor/10-eventdisplay.md#group-drag)
+
+## Shared Part Changes
+
+- Input — 협업 중인 곡에서 선택한 파트 두 개
+- Steps — Delete로 함께 삭제한 뒤 실행 취소하고 다시 실행한다.
+- Result — 삭제, 복구, 재삭제가 파트마다 상대에게 전달된다.
+- Test — [History tests](../../../../scripts/history-tests/index.ts) — deleting several clips reports every removal, and undo and redo report them too · a part update that replaces notes reports the new notes
+
+[Design](../../../design/editor/10-eventdisplay.md#shared-part-changes)

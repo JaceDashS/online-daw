@@ -38,3 +38,14 @@ flowchart LR
 ```
 
 [Specification](../../specs/editor/10-eventdisplay.md#group-drag) · [Tests](../../testing/test-cases/editor/10-eventdisplay.md#group-drag)
+
+## Shared Part Changes
+
+[midiPartActions.ts](../../../src/store/midiPartActions.ts)의 `removeMultipleMidiParts`는 삭제한 파트마다 `notifyMidiPartChange`의 `remove`를 발행한다. `updateMidiPart`에 음표 배열을 넘기면 `update` 변경에 `notes`를 함께 담는다. 협업 동기화는 프로젝트 이벤트가 아니라 이 파트 이벤트만 전송한다.
+
+```mermaid
+flowchart LR
+    A[Store action] --> B[Part event] --> C[SyncManager] --> D[Peers]
+```
+
+[Test cases](../../testing/test-cases/editor/10-eventdisplay.md#shared-part-changes)

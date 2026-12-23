@@ -188,17 +188,18 @@ export const updateMidiPart = (partId: string, updates: Partial<MidiPart>, skipH
   // 미디파트 변경 이벤트 발행 (동기화용)
   // startTick 변경 시 move 이벤트
   const propertyCount = Object.keys(updatesWithoutNotes).length;
-  if (propertyCount === 1 && updatesWithoutNotes.startTick !== undefined) {
+  if (updatedNotes === undefined && propertyCount === 1 && updatesWithoutNotes.startTick !== undefined) {
     notifyMidiPartChange({ type: 'move', partId, newStartTick: part.startTick });
   }
   // durationTicks 변경 시 resize 이벤트
-  else if (propertyCount === 1 && updatesWithoutNotes.durationTicks !== undefined) {
+  else if (updatedNotes === undefined && propertyCount === 1 && updatesWithoutNotes.durationTicks !== undefined) {
     notifyMidiPartChange({ type: 'resize', partId, newDurationTicks: part.durationTicks });
   }
   // 기타 업데이트
-  else if (Object.keys(updatesWithoutNotes).length > 0) {
-    const changes = 'controlChanges' in updatesWithoutNotes && !updatesWithoutNotes.controlChanges
-      ? { ...updatesWithoutNotes, controlChanges: [] } : updatesWithoutNotes;
+  else if (propertyCount > 0 || updatedNotes !== undefined) {
+    const changes: Partial<MidiPart> = 'controlChanges' in updatesWithoutNotes && !updatesWithoutNotes.controlChanges
+      ? { ...updatesWithoutNotes, controlChanges: [] } : { ...updatesWithoutNotes };
+    if (updatedNotes !== undefined) changes.notes = updatedNotes;
     notifyMidiPartChange({ type: 'update', partId, changes });
   }
 };
@@ -282,9 +283,10 @@ export const removeMultipleMidiParts = (partIds: string[]): void => {
   const partIdsSet = new Set(partIds);
   removeMultipleMidiPartsFromProject(partIdsSet);
   
-  // 모든 파트에 대해 변경 알림
-  partIds.forEach(partId => {
-    notifyProjectChange({ type: 'midiPart' as const, partId });
+  // 실제로 삭제한 파트만 알린다. 파트 이벤트가 없으면 협업 상대에게 삭제가 전달되지 않는다.
+  partsToRemove.forEach(({ id }) => {
+    notifyProjectChange({ type: 'midiPart' as const, partId: id });
+    notifyMidiPartChange({ type: 'remove', partId: id });
   });
 };
 

@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 
 import type { MidiNote, MidiPart, Project, Track } from '../../src/types/project';
 import { createSimpleTiming } from '../../src/utils/midiTickUtils';
+import { subscribeToMidiPartChanges, type MidiPartChangeEvent } from '../../src/store/projectEvents';
 
 import {
   setProject,
@@ -38,6 +39,7 @@ import {
   removeTrack,
   cloneMidiPart,
   cloneMultipleMidiParts,
+  removeMultipleMidiParts,
 } from '../../src/store/projectStore';
 
 import { cloneHistory, getMidiPartHistory } from '../../src/store/history/noteHistory';
@@ -513,6 +515,38 @@ test('mergeParts undo/redo restores originals and keeps notes', () => {
   assert.equal(findMidiPart('part-a'), undefined);
   assert.equal(findMidiPart('part-b'), undefined);
   assert.ok(findMidiPart(mergedPartId));
+});
+
+function capturePartEvents() {
+  const events: MidiPartChangeEvent[] = [];
+  const stop = subscribeToMidiPartChanges(event => events.push(structuredClone(event)));
+  return { events, stop };
+}
+
+test('deleting several clips reports every removal, and undo and redo report them too', () => {
+  resetState();
+  for (const id of ['a', 'b', 'c']) addMidiPart({ id, trackId: 'track-1', startTick: 0, durationTicks: 480, notes: [] }, true);
+  const { events, stop } = capturePartEvents();
+  try {
+    const seen = () => events.splice(0).map(e => `${e.type}:${e.type === 'add' ? e.part.id : e.partId}`);
+    removeMultipleMidiParts(['a', 'b', 'missing']);
+    assert.deepEqual(seen(), ['remove:a', 'remove:b']);
+    undoMidiPartLevel();
+    assert.deepEqual(seen(), ['add:a', 'add:b']);
+    redoMidiPartLevel();
+    assert.deepEqual(seen(), ['remove:a', 'remove:b']);
+  } finally { stop(); }
+});
+
+test('a part update that replaces notes reports the new notes', () => {
+  resetState();
+  addMidiPart({ id: 'p', trackId: 'track-1', startTick: 0, durationTicks: 480, notes: [] }, true);
+  const { events, stop } = capturePartEvents();
+  try {
+    const notes = [{ note: 60, velocity: 100, startTick: 0, durationTicks: 240 }];
+    updateMidiPart('p', { notes }, true);
+    assert.deepEqual(events, [{ type: 'update', partId: 'p', changes: { notes } }]);
+  } finally { stop(); }
 });
 
 console.log('\n' + '='.repeat(60));
