@@ -7,7 +7,8 @@ import { importQaProject, test } from './fixtures/sequencer';
 
 async function playPast(page: Page, target: number): Promise<void> {
   await play(page).click();
-  await expect.poll(() => seconds(page)).toBeGreaterThan(target);
+  // 첫 재생은 샘플을 불러온 뒤에 움직이므로 느린 실행에서는 기본 제한 5초가 모자란다.
+  await expect.poll(() => seconds(page), { timeout: 15_000 }).toBeGreaterThan(target);
 }
 
 /** Stop을 누르고, Worker 응답이 늦은 동안과 도착한 뒤에 모두 처음 위치인지 확인한 다음 처음부터 다시 재생한다. */
