@@ -15,7 +15,7 @@ Scenarios
   meters      level meters on and off (mixer shown or hidden)
   background  minimize the window during playback and return (headed only)
   reconnect   cut and restore a collaboration connection during playback
-  session     long session (--duration, --interval, --edit-every, --restart-every)
+  session     long session (--duration, --interval, --edit-every, --restart-every, --pause-every)
   selfcheck   inject main thread blocks and require them to show up
 
 Options
@@ -38,6 +38,7 @@ const { values, positionals } = parseArgs({
     interval: { type: 'string', default: '60s' },
     'edit-every': { type: 'string', default: '30s' },
     'restart-every': { type: 'string', default: '240s' },
+    'pause-every': { type: 'string', default: '90s' },
     headless: { type: 'boolean', default: false },
     'skip-build': { type: 'boolean', default: false },
     help: { type: 'boolean', default: false },
@@ -90,6 +91,7 @@ try {
       intervalSeconds: parseDuration(values.interval),
       editSeconds: parseDuration(values['edit-every']),
       restartSeconds: parseDuration(values['restart-every']),
+      pauseSeconds: parseDuration(values['pause-every']),
       headless: values.headless,
       output,
     });

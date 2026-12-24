@@ -84,6 +84,42 @@ export function summarizeWindow(data: WindowData, refreshMs: number, onsets?: nu
     .map(([key, value]) => [key, round(value)]));
 }
 
+/**
+ * 장시간 실행의 표본 하나를 이루는 구간들을 합친다. 다시 재생할 때 울리던 음은 중간부터 시작해
+ * 늦은 음원으로 세어지므로, 일시정지 구간의 지연은 `resume*`로 따로 둔다.
+ */
+export function summarizeSession(steady: WindowData[], resumes: WindowData[], refreshMs: number): Metrics {
+  const all = [...steady, ...resumes].sort((a, b) => a.from - b.from);
+  const joined: WindowData = {
+    name: 'session',
+    from: all[0].from,
+    to: all.at(-1)!.to,
+    frames: all.flatMap((part) => part.frames),
+    leads: all.flatMap((part) => part.leads),
+    anchor: null,
+    sampledStarts: [],
+    startedAt: all.flatMap((part) => part.startedAt),
+    renders: all.flatMap((part) => part.renders),
+    timerGaps: all.flatMap((part) => part.timerGaps),
+    visibility: all.flatMap((part) => part.visibility),
+    longTasks: all.flatMap((part) => part.longTasks),
+    peakActive: Math.max(...all.map((part) => part.peakActive)),
+  };
+  const parts = (windows: WindowData[]) => windows.map((part) => summarizeWindow(part, refreshMs));
+  const total = (values: Metrics[], key: string) => values.reduce((sum_, value) => sum_ + (value[key] ?? 0), 0);
+  const top = (values: Metrics[], key: string) => Math.max(0, ...values.map((value) => value[key] ?? 0));
+  const [steadyParts, resumeParts] = [parts(steady), parts(resumes)];
+  return {
+    ...summarizeWindow(joined, refreshMs),
+    lateSources: total(steadyParts, 'lateSources'),
+    maxLatenessMs: top(steadyParts, 'maxLatenessMs'),
+    // 일시정지 동안의 빈 시간은 예약 간격으로 세지 않는다.
+    maxScheduleGapMs: top(steadyParts, 'maxScheduleGapMs'),
+    resumeLateSources: total(resumeParts, 'lateSources'),
+    resumeMaxLatenessMs: top(resumeParts, 'maxLatenessMs'),
+  };
+}
+
 export function prefixed(prefix: string, metrics: Metrics): Metrics {
   return Object.fromEntries(Object.entries(metrics).map(([key, value]) => [`${prefix}.${key}`, value]));
 }

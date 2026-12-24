@@ -170,6 +170,16 @@ export async function stopToStart(page: Page): Promise<boolean> {
   return await position(page) === '0:00.00';
 }
 
+/** 재생 중에 일시정지했다가 다시 재생한다. 재생 위치가 다시 움직이면 true. */
+export async function pauseAndResume(page: Page): Promise<boolean> {
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await sleep(500);
+  const paused = await position(page);
+  await playButton(page).click();
+  await sleep(1500);
+  return await position(page) !== paused;
+}
+
 export interface PlayStart {
   scheduleMs: number;
   audibleMs: number;

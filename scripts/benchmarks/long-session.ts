@@ -2,10 +2,10 @@ import { appendFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import {
   collectedMetrics, environment, hideAndReturn, launch, loadApp, openMetrics, openPage, openProject,
-  play, sleep, stopButton, stopToStart, writeProject,
+  pauseAndResume, play, sleep, stopButton, stopToStart, writeProject,
 } from './harness';
 import type { BenchProjectOptions } from './project';
-import { median, summarizeWindow, type WindowData } from './stats';
+import { median, summarizeSession, summarizeWindow, type WindowData } from './stats';
 
 export interface LongSessionOptions {
   project: BenchProjectOptions;
@@ -14,6 +14,8 @@ export interface LongSessionOptions {
   editSeconds: number;
   /** 곡이 끝나기 전에 정지하고 처음부터 다시 재생하는 간격 */
   restartSeconds: number;
+  /** 재생 중에 일시정지했다가 다시 재생하는 간격 */
+  pauseSeconds: number;
   headless: boolean;
   output: string;
 }
@@ -90,32 +92,43 @@ export async function runLongSession(options: LongSessionOptions): Promise<boole
     let restartFailures = 0;
     /** Stop 한 번으로 처음 위치에 돌아가지 않은 횟수 */
     let stopKeptPosition = 0;
+    let pauses = 0;
+    /** 일시정지 뒤 Play를 눌러도 재생 위치가 움직이지 않은 횟수 */
+    let resumeFailures = 0;
     let edits = 0;
     let editFailures = 0;
     let sampleIndex = 0;
-    const takeSample = async (elapsedSeconds: number, window_: WindowData | null) => {
+    /** 다음 표본에 합칠 구간들. 일시정지와 재개 구간은 따로 모은다. */
+    let steady: WindowData[] = [];
+    let resumes: WindowData[] = [];
+    const closeWindow = async (into: WindowData[]) => { into.push(await page.evaluate(() => window.__bench.end())); };
+    const openWindow = () => page.evaluate(() => window.__bench.begin('session'));
+    const takeSample = async (elapsedSeconds: number) => {
       const heap = await collectedMetrics(cdp);
       const snapshot = await page.evaluate(() => window.__bench.snapshot());
-      const summary = window_ ? summarizeWindow(window_, refreshMs) : null;
+      const summary = steady.length ? summarizeSession(steady, resumes, refreshMs) : null;
+      steady = [];
+      resumes = [];
       const sample = {
         type: 'sample', index: sampleIndex++, elapsedSeconds: Math.round(elapsedSeconds),
-        ...heap, ...snapshot, restarts, restartFailures, stopKeptPosition, edits, editFailures, errors: errorCount,
+        ...heap, ...snapshot, restarts, restartFailures, stopKeptPosition, pauses, resumeFailures, edits, editFailures, errors: errorCount,
         ...summary,
       };
       write(sample);
       console.log(`${sample.elapsedSeconds}s heap=${sample.heapMB}MB nodes=${sample.liveNodes} active=${sample.activeBufferSources + sample.activeOscillators} late=${summary?.lateSources ?? '-'} errors=${errorCount}`);
     };
 
-    await takeSample(0, null);
+    await takeSample(0);
     await play(page);
     const started = Date.now();
     const elapsed = () => (Date.now() - started) / 1000;
     let nextSample = options.intervalSeconds;
     let nextEdit = options.editSeconds;
     let nextRestart = options.restartSeconds;
-    await page.evaluate(() => window.__bench.begin('session'));
+    let nextPause = options.pauseSeconds;
+    await openWindow();
     while (elapsed() < options.durationSeconds) {
-      const next = Math.min(nextSample, nextEdit, nextRestart, options.durationSeconds);
+      const next = Math.min(nextSample, nextEdit, nextRestart, nextPause, options.durationSeconds);
       await sleep(Math.max(0, (next - elapsed()) * 1000));
       if (elapsed() >= nextRestart) {
         await (async () => {
@@ -127,6 +140,24 @@ export async function runLongSession(options: LongSessionOptions): Promise<boole
         });
         nextRestart += options.restartSeconds;
       }
+      if (elapsed() >= nextPause) {
+        await closeWindow(steady);
+        await openWindow();
+        await pauseAndResume(page).then(async (resumed) => {
+          pauses += 1;
+          if (resumed) return;
+          resumeFailures += 1;
+          // 멈춘 채로 두면 이후 표본이 재생 상태가 아니게 되므로 처음부터 다시 재생한다.
+          await stopToStart(page);
+          await play(page);
+        }).catch((error) => {
+          resumeFailures += 1;
+          errors.push(`pause failed: ${String(error).slice(0, 300)}`);
+        });
+        await closeWindow(resumes);
+        await openWindow();
+        nextPause += options.pauseSeconds;
+      }
       if (elapsed() >= nextEdit) {
         await edit(page).then(() => { edits += 1; }, async (error) => {
           editFailures += 1;
@@ -136,9 +167,9 @@ export async function runLongSession(options: LongSessionOptions): Promise<boole
         nextEdit += options.editSeconds;
       }
       if (elapsed() >= nextSample || elapsed() >= options.durationSeconds) {
-        const window_ = await page.evaluate(() => window.__bench.end());
-        await takeSample(elapsed(), window_);
-        await page.evaluate(() => window.__bench.begin('session'));
+        await closeWindow(steady);
+        await takeSample(elapsed());
+        await openWindow();
         nextSample += options.intervalSeconds;
       }
     }
@@ -211,9 +242,10 @@ export async function runLongSession(options: LongSessionOptions): Promise<boole
     });
     await stopButton(page).click();
     await sleep(3000);
-    await takeSample(elapsed(), null);
-    failed += editFailures + restartFailures > 0 ? 1 : 0;
-    write({ type: 'end', failedChecks: failed, editFailures, restartFailures, stopKeptPosition, errors });
+    steady = [];
+    await takeSample(elapsed());
+    failed += editFailures + restartFailures + resumeFailures > 0 ? 1 : 0;
+    write({ type: 'end', failedChecks: failed, editFailures, restartFailures, stopKeptPosition, pauses, resumeFailures, errors });
   } catch (error) {
     write({ type: 'aborted', error: String(error), errors });
     throw error;

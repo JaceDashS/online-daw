@@ -35,3 +35,10 @@
 - Input: 실행 중 중단된 장시간 실행.
 - Steps: `samples.jsonl`을 연다.
 - Result: 중단 전까지의 표본이 줄마다 완결된 JSON으로 남아 있다.
+
+## Session Counts A Resume Failure
+
+- Input: 일시정지와 재생을 되풀이하는 장시간 실행.
+- Steps: 일시정지하고 0.5초 뒤 위치를 읽은 다음 Play를 누르고 1.5초 뒤 위치를 다시 읽는다.
+- Result: 위치가 같으면 `resumeFailures`가 늘고 실행은 실패(종료 코드 1)가 되며, 처음부터 다시 재생해 측정을 이어 간다.
+- Test: `npm run bench -- session` → `pauses`, `resumeFailures`

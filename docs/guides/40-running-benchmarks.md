@@ -1,6 +1,6 @@
 # Running Benchmarks
 
-성능과 장시간 실행을 같은 조건으로 반복해서 재는 도구다. 제품 코드는 바꾸지 않고 바깥에서 관찰한다. 코드는 `scripts/benchmarks/`, 검증 시나리오는 [Benchmark Tool Scenarios](../testing/test-cases/repository/20-benchmark-tool.md)에 있다.
+성능과 장시간 실행을 같은 조건으로 반복해서 재는 도구다. 제품 코드는 바꾸지 않고 바깥에서 관찰한다. 코드는 `scripts/benchmarks/`, 검증 시나리오는 [Benchmark Tool Scenarios](../testing/test-cases/repository/20-benchmark-tool.md)에 있다. 첫 측정값은 [Performance Baseline](../benchmarks/30-performance-baseline.md)에 있다.
 
 ## Usage
 
@@ -31,7 +31,7 @@ npm run bench -- --help
 Start-Process cmd -ArgumentList '/c npm run bench -- session --duration 3h > tmp\bench\session.log 2>&1' -WindowStyle Hidden
 ```
 
-`session`은 `--interval`(기본 60s), `--edit-every`(30s), `--restart-every`(240s)를 받는다. 곡은 256초이고 앱에는 반복 재생이 없으므로 끝나기 전에 정지하고 다시 재생한다.
+`session`은 `--interval`(기본 60s), `--edit-every`(30s), `--restart-every`(240s), `--pause-every`(90s)를 받는다. `--pause-every`마다 일시정지했다가 다시 재생하고, 이어지지 않으면 `resumeFailures`로 센 뒤 처음부터 다시 재생한다. 곡은 256초이고 앱에는 반복 재생이 없으므로 끝나기 전에 정지하고 다시 재생한다.
 
 ## Output
 
@@ -67,6 +67,8 @@ Start-Process cmd -ArgumentList '/c npm run bench -- session --duration 3h > tmp
 | `activeSources.*`, `peakActiveSources` | 시작했고 아직 `ended`가 오지 않은 음원. 앞서 예약한 음도 센다 |
 | `liveAudioNodes.*` | 생성 함수로 만든 노드 중 아직 수거되지 않은 수 |
 | `openAudioContexts` | 노드를 만든 `AudioContext` 중 닫지 않은 수. 닫힌 컨텍스트의 음원은 끝난 것으로 센다 |
+| `resumeLateSources`, `resumeMaxLatenessMs` | 장시간 실행의 일시정지·재개 구간에서 예정 시작이 지난 뒤 시작한 음원. 재개할 때 울리던 음은 중간부터 시작해 여기에 세어지며, `lateSources`에는 넣지 않는다 |
+| `pauses`, `resumeFailures` | 장시간 실행에서 일시정지 뒤 다시 재생한 횟수, 재생 위치가 움직이지 않은 횟수 |
 | `firstStopResetsPosition`, `stopKeptPosition` | Stop 한 번이 재생 위치를 0으로 되돌렸는지(1이면 성공), 되돌리지 못한 횟수 |
 | `maxScheduleGapMs`, `maxTimerGapMs` | 음원 예약 사이, 50ms 타이머 사이의 가장 긴 간격 |
 

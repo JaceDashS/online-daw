@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createBenchProject, sampledOnsets, SONG_SECONDS } from '../benchmarks/project';
-import { aggregate, droppedFrames, droppedNotes, parseDuration, percentile, summarizeWindow, type WindowData } from '../benchmarks/stats';
+import { aggregate, droppedFrames, droppedNotes, parseDuration, percentile, summarizeSession, summarizeWindow, type WindowData } from '../benchmarks/stats';
 
 function test(name: string, run: () => void): void {
   run();
@@ -57,4 +57,22 @@ test('repeated runs report the median and the range', () => {
 test('durations accept seconds, minutes and hours', () => {
   assert.deepEqual(['90', '90s', '5m', '3h'].map(parseDuration), [90, 90, 300, 10800]);
   assert.throws(() => parseDuration('soon'));
+});
+
+test('late sources of pause and resume windows are counted apart from the steady ones', () => {
+  const window_ = (from: number, leads: number[], startedAt: number[]): WindowData => ({
+    name: 'session', from, to: from + 1000, frames: [16], leads, anchor: null, sampledStarts: [], startedAt,
+    renders: [], timerGaps: [], visibility: [], longTasks: [], peakActive: 1,
+  });
+  const summary = summarizeSession(
+    [window_(0, [700], [0, 50]), window_(3000, [-20], [3000, 3100])],
+    [window_(1000, [-90, 700], [1500, 1501])],
+    16,
+  );
+  assert.equal(summary.scheduledSources, 4);
+  assert.equal(summary.lateSources, 1);
+  assert.equal(summary.maxLatenessMs, 20);
+  assert.equal(summary.resumeLateSources, 1);
+  assert.equal(summary.resumeMaxLatenessMs, 90);
+  assert.equal(summary.maxScheduleGapMs, 100);
 });
