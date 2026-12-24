@@ -145,6 +145,56 @@ export function findLaneByPitch<T>(lanes: readonly T[], pitch: number): T | unde
   return lanes[lanes.length - 1 - pitch];
 }
 
+/** 피아노 롤 픽셀 좌표의 노트 영역 */
+export interface NoteRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+const RESIZE_HANDLE_PX = 4;
+
+/**
+ * 누르기와 호버가 함께 쓰는 크기 조절 핸들 판정입니다.
+ * 좁은 노트는 안쪽 핸들을 폭의 1/4로 줄여 가운데를 선택과 이동에 남기고,
+ * 바깥 핸들은 다른 노트의 안쪽을 가져가지 않습니다.
+ *
+ * @param selected - 비어 있지 않으면 선택된 노트만 크기를 조절할 수 있습니다.
+ * @param rectOf - 화면에 레인이 없는 노트는 null입니다.
+ */
+export function findResizeHandle(
+  x: number,
+  y: number,
+  notes: readonly MidiNote[],
+  selected: ReadonlySet<number>,
+  rectOf: (note: MidiNote) => NoteRect | null,
+): { index: number; side: 'left' | 'right' } | null {
+  const inRow = (rect: NoteRect) => y >= rect.top && y <= rect.top + rect.height;
+  let outer: { index: number; side: 'left' | 'right' } | null = null;
+
+  for (const index of selected.size > 0 ? selected : notes.keys()) {
+    const note = notes[index];
+    const rect = note && rectOf(note);
+    if (!rect || !inRow(rect)) continue;
+
+    const right = rect.left + rect.width;
+    const inner = Math.min(RESIZE_HANDLE_PX, rect.width / 4);
+    if (x >= rect.left && x <= right) {
+      if (x <= rect.left + inner) return { index, side: 'left' };
+      if (x >= right - inner) return { index, side: 'right' };
+    } else if (!outer && x >= rect.left - RESIZE_HANDLE_PX && x <= right + RESIZE_HANDLE_PX) {
+      outer = { index, side: x < rect.left ? 'left' : 'right' };
+    }
+  }
+
+  const coversPoint = (note: MidiNote) => {
+    const rect = rectOf(note);
+    return rect !== null && inRow(rect) && x >= rect.left && x <= rect.left + rect.width;
+  };
+  return outer && !notes.some(coversPoint) ? outer : null;
+}
+
 /**
  * 시간을 그리드 크기에 맞춰 퀀타이즈합니다.
  * 

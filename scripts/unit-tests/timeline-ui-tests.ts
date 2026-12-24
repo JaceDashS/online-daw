@@ -9,7 +9,7 @@ import {
 import { summarizeClipNotes, visibleClipTicks } from '../../src/components/EventDisplay/clipThumbnail';
 import { createPartTimeMapper } from '../../src/domain/timing/partTimeMapper';
 import { createArrangementGrid } from '../../src/components/EventDisplay/arrangementGrid';
-import { calculateLanePositions, findLaneByPitch } from '../../src/components/MidiEditor/MidiEditorCalculations';
+import { calculateLanePositions, findLaneByPitch, findResizeHandle } from '../../src/components/MidiEditor/MidiEditorCalculations';
 import { faderPositionToVolume, formatVolumeDb, volumeToFaderPosition } from '../../src/utils/volumeFader';
 
 function test(name: string, fn: () => void) {
@@ -90,6 +90,43 @@ test('lane lookup by pitch matches the lane list and rejects pitches outside it'
   const lanes = calculateLanePositions();
   for (const lane of lanes) assert.equal(findLaneByPitch(lanes, lane.index), lane);
   for (const pitch of [-1, 128, 60.5]) assert.equal(findLaneByPitch(lanes, pitch), undefined);
+});
+
+// 노트 번호를 왼쪽 좌표, durationTicks를 폭으로 읽는다.
+const handleAt = (x: number, spans: Array<[number, number]>, selected: number[] = [], y = 5) => {
+  const notes = spans.map(([left, width]) => ({ note: left, startTick: 0, durationTicks: width }));
+  const handle = findResizeHandle(x, y, notes, new Set(selected),
+    note => ({ left: note.note, top: 0, width: note.durationTicks, height: 10 }));
+  return handle && `${handle.index} ${handle.side}`;
+};
+
+test('the middle of a narrow note stays free and both ends resize it', () => {
+  for (const width of [2, 5, 8, 12, 40]) {
+    const at = (x: number) => handleAt(x, [[100, width]]);
+    const inner = Math.min(4, width / 4);
+    assert.equal(at(100 + width / 2), null);
+    assert.equal(at(100 + inner + 0.01), null);
+    assert.equal(at(100 + width - inner - 0.01), null);
+    for (const x of [96, 100, 100 + inner]) assert.equal(at(x), '0 left');
+    for (const x of [100 + width - inner, 100 + width, 104 + width]) assert.equal(at(x), '0 right');
+    for (const x of [95.9, 104.1 + width]) assert.equal(at(x), null);
+  }
+  assert.equal(handleAt(96, [[100, 40]], [], 11), null);
+});
+
+test('an outer resize handle does not take a press inside a neighbour', () => {
+  for (const width of [5, 40]) {
+    const touching: Array<[number, number]> = [[100, width], [100 + width, width]];
+    const edge = 100 + width;
+    assert.equal(handleAt(edge - 1, touching), '0 right');
+    assert.equal(handleAt(edge + 1, touching), '1 left');
+    // 선택이 있으면 선택된 노트만 조절하므로 이웃의 안쪽은 선택으로 넘어간다.
+    assert.equal(handleAt(edge + 1, touching, [0]), null);
+    assert.equal(handleAt(edge - 1, touching, [1]), null);
+  }
+  // 1px 틈은 바깥 핸들이 계속 받는다.
+  assert.equal(handleAt(140.5, [[100, 40], [141, 40]]), '0 right');
+  assert.equal(handleAt(140.5, [[100, 40], [141, 40]], [1]), '1 left');
 });
 
 test('the volume fader maps positions linearly and ends at the loudest playable volume', () => {

@@ -3,7 +3,7 @@ import { useCallback, useEffect } from 'react';
 import { getProject } from '../store/projectStore';
 import { isSplitMode, useUIState } from '../store/uiStore';
 import type { MidiNote } from '../types/project';
-import { findLaneByPitch } from '../components/MidiEditor/MidiEditorCalculations';
+import { findLaneByPitch, findResizeHandle } from '../components/MidiEditor/MidiEditorCalculations';
 
 type UIStateType = ReturnType<typeof useUIState>;
 
@@ -118,6 +118,8 @@ export const useMidiEditorMouseMove = ({
 
     // 드래그 중이면 나머지 로직 건너뛰기 (useNoteDrag의 onDragMove에서 처리)
     if (isDragging) {
+      // 끌기 직전의 핸들 호버가 남으면 이동 중에도 크기 조절 커서가 보인다.
+      setHoveredResizeHandle(null);
       return;
     }
     
@@ -179,52 +181,20 @@ export const useMidiEditorMouseMove = ({
     }
     
     // 리사이즈 핸들 호버 감지 (Split 모드가 아닐 때만)
-    if (!isSplitMode(ui.cursorMode) && !isResizingNote) {
-      const RESIZE_HANDLE_WIDTH = 8;
-      let foundResizeHandle = false;
+    if (!isSplitMode(ui.cursorMode) && !isResizingNote && !isSelecting && !isDrawing) {
       const lanes = calculateLanePositions();
-      const project = getProject();
-      const part = project.midiParts.find(p => p.id === partId);
-      if (part) {
-        // 모든 노트 확인 (선택된 노트 우선)
-        const notesToCheck = selectedNotes.size > 0 
-          ? Array.from(selectedNotes).map(i => ({ index: i, note: partNotes[i] })).filter(item => item.note)
-          : partNotes.map((note, i) => ({ index: i, note }));
-        
-        for (const { index: i, note } of notesToCheck) {
-          if (!note) continue;
-          // Tick 기반으로 노트 위치 계산 (SMF 표준 정합)
-          // 노트는 파트 내부의 상대 위치로 저장되어 있음
-          const noteStartTickRelative = note.startTick;
-          const noteDurationTicks = note.durationTicks ?? 0;
-          const { startTime: noteStartTime, duration: noteDuration } = mapper.rangeToLocal(noteStartTickRelative, noteDurationTicks);
-          const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
-          const noteX = noteStartTime * currentPixelsPerSecond;
-          const noteWidth = noteDuration * currentPixelsPerSecond;
-          const lane = findLaneByPitch(lanes, note.note);
-          
-          if (!lane) continue;
-          
-          const noteY = (lane.top / 100) * rect.height;
-          const noteHeight = (lane.height / 100) * rect.height;
-          const noteRightEdge = noteX + noteWidth;
-          
-          // 왼쪽 끝과 오른쪽 끝 리사이즈 핸들 확인
-          const isLeftResize = x >= noteX - RESIZE_HANDLE_WIDTH / 2 && x <= noteX + RESIZE_HANDLE_WIDTH / 2 &&
-              y >= noteY && y <= noteY + noteHeight;
-          const isRightResize = x >= noteRightEdge - RESIZE_HANDLE_WIDTH / 2 && x <= noteRightEdge + RESIZE_HANDLE_WIDTH / 2 &&
-              y >= noteY && y <= noteY + noteHeight;
-          
-          if (isLeftResize || isRightResize) {
-            setHoveredResizeHandle(i);
-            foundResizeHandle = true;
-            break;
-          }
-        }
-      }
-      if (!foundResizeHandle) {
-        setHoveredResizeHandle(null);
-      }
+      const currentPixelsPerSecond = pixelsPerSecond || initialPixelsPerSecond;
+      const handle = findResizeHandle(x, y, partNotes, selectedNotes, (note) => {
+        const { startTime, duration } = mapper.rangeToLocal(note.startTick, note.durationTicks ?? 0);
+        const lane = findLaneByPitch(lanes, note.note);
+        return lane ? {
+          left: startTime * currentPixelsPerSecond,
+          top: (lane.top / 100) * rect.height,
+          width: duration * currentPixelsPerSecond,
+          height: (lane.height / 100) * rect.height,
+        } : null;
+      });
+      setHoveredResizeHandle(handle?.index ?? null);
     } else {
       setHoveredResizeHandle(null);
     }

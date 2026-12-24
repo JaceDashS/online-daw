@@ -118,3 +118,9 @@ One ordered transport message carrying a byte slice of a logical collaboration m
 
 - Definition: An audio buffer or oscillator source that has been started and has not ended yet, including sources scheduled for the future.
 - Code: `scripts/benchmarks/probe.js`.
+
+## Resize Handle
+
+- Definition: The zone at each end of a note in the MIDI editor where a press changes the note length instead of selecting or moving it.
+- Code: `findResizeHandle` in `src/components/MidiEditor/MidiEditorCalculations.ts`.
+- Related documentation: [Note Press Zones](specs/editor/30-midieditor.md#note-press-zones).

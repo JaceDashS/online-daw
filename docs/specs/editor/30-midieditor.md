@@ -57,3 +57,13 @@
 - Result — 벨로시티 영역의 스크롤이 적용되어 유지된다.
 
 [Design](../../design/editor/30-midieditor.md#horizontal-scroll) · [Tests](../../testing/test-cases/editor/30-midieditor.md#horizontal-scroll)
+
+## Note Press Zones
+
+노트의 가운데를 누르면 폭과 관계없이 선택하고 옮긴다. 길이는 양끝에서만 바꾼다. 노트 바깥 4px도 크기 조절 핸들이며, 안쪽 핸들은 4px와 노트 폭의 1/4 중 작은 값이다. 바깥 핸들은 다른 노트의 안쪽에는 적용하지 않는다. 호버 커서는 누를 때의 동작과 같아야 한다. 선택된 노트가 있으면 선택된 노트의 핸들만 동작한다.
+
+- Input: 폭 5px 노트
+- Steps: 가운데를 클릭한다.
+- Result: 노트가 선택되고 길이는 바뀌지 않는다.
+
+[Design](../../design/editor/30-midieditor.md#note-press-zones) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#select-a-narrow-note)

@@ -85,3 +85,25 @@ flowchart LR
 - Output: 레인 또는 `undefined`
 - Scenario: 음높이 127은 첫 번째 레인이고, 128은 `undefined`다.
 - Tests: [Editor rendering test cases](../../testing/test-cases/editor/15-editor-rendering.md#lane-lookup-by-pitch)
+
+## Note Press Zones
+
+[MidiEditorCalculations.ts](../../../src/components/MidiEditor/MidiEditorCalculations.ts)의 `findResizeHandle()`을 [누르기](../../../src/hooks/useMidiEditorMouseDown.ts)와 [호버](../../../src/hooks/useMidiEditorMouseMove.ts)가 함께 쓴다. 안쪽 핸들이 바깥 핸들보다 먼저이므로 맞닿은 노트는 경계 양쪽에서 각자의 끝을 조절한다. 바깥 핸들은 좌표가 어느 노트 안에도 없을 때만 적용한다. [PianoRoll.tsx](../../../src/components/MidiEditor/PianoRoll.tsx)은 노트 바깥의 핸들에서도 `ew-resize` 커서를 보인다. 끌기, 마키 선택, 그리기 중에는 호버를 비운다. Split 모드와 Alt 누르기는 핸들을 판정하지 않는다.
+
+- Input: 피아노 롤 좌표, 파트의 노트, 선택 인덱스, 노트 영역 계산 함수
+- Output: 노트 인덱스와 `left` 또는 `right`, 핸들이 아니면 `null`
+
+```mermaid
+flowchart LR
+    A[Point] --> B{Inner end of a candidate?}
+    B -- Yes --> C[Resize]
+    B -- No --> D{Within 4px outside and inside no note?}
+    D -- Yes --> C
+    D -- No --> E[Select, move or marquee]
+```
+
+- Input: 폭 40px인 두 노트가 맞닿은 상태
+- Steps: 뒤 노트의 왼쪽 경계에서 1px 안쪽을 누른다.
+- Result: 뒤 노트의 시작을 조절한다.
+
+[Specification](../../specs/editor/30-midieditor.md#note-press-zones) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#select-a-narrow-note) · [Architecture](../../architecture/20-data-flow.md)

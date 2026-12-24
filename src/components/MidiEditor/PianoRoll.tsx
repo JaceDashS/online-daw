@@ -423,7 +423,8 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
         style={{
           width: `${contentWidth + 1}px`,
           height: `${pianoKeyHeightScale * 100}%`,
-          cursor: (cursorMode === 'mergeByKey4' ? 'inherit' : (isSplitMode(cursorMode) && splitPreviewNoteIndex !== null) ? 'none' : (isDragging ? 'grabbing' : 'default')),
+          // 노트 바깥의 핸들에서도 커서가 누르기 동작과 같아야 한다.
+          cursor: (noteLayerProps.hoveredResizeHandle !== null || noteLayerProps.resizingNoteIndex >= 0 ? 'ew-resize' : cursorMode === 'mergeByKey4' ? 'inherit' : (isSplitMode(cursorMode) && splitPreviewNoteIndex !== null) ? 'none' : (isDragging ? 'grabbing' : 'default')),
         }}
         onMouseDown={onMouseDown}
         onMouseMove={onMouseMove}

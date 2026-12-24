@@ -280,7 +280,29 @@
 
 ## Select A Narrow Note
 
-- Input: 32마디 파트를 기본 배율로 연 편집 창(8분음표의 폭 약 5px).
-- Steps: 노트를 클릭하거나 Ctrl+클릭한다.
-- Expected result: 노트가 선택된다.
-- Status: 2026-12-24 현재 실패한다. 양끝 4px의 크기 조절 판정이 선택보다 먼저라 폭 8px 이하의 노트는 선택되지 않는다.
+- Input: 32마디 파트를 기본 배율로 연 편집 창. 노트 폭은 약 2px, 5px, 8px, 12px, 40px.
+- Steps: 가운데를 클릭, Ctrl+클릭, 끌고 바깥쪽 핸들에서 양끝을 끈다.
+- Expected result: 가운데는 선택과 이동, 끝은 크기 조절이며 커서가 동작과 같다.
+- Test — [narrow-note.spec.ts](../../../../e2e/narrow-note.spec.ts) — the middle of a note selects and moves it and its ends resize it
+- Test — [timeline-ui-tests.ts](../../../../scripts/unit-tests/timeline-ui-tests.ts) — the middle of a narrow note stays free and both ends resize it
+
+[Specification](../../../specs/editor/30-midieditor.md#note-press-zones) · [Design](../../../design/editor/30-midieditor.md#note-press-zones)
+
+## Touching Note Ends
+
+- Input: 같은 음높이에서 맞닿은 두 노트
+- Steps: 뒤 노트의 왼쪽 끝 안쪽을 끈다.
+- Expected result: 앞 노트의 길이는 유지되고 뒤 노트만 바뀐다.
+- Test — [narrow-note.spec.ts](../../../../e2e/narrow-note.spec.ts) — touching narrow notes keep their own ends
+- Test — [timeline-ui-tests.ts](../../../../scripts/unit-tests/timeline-ui-tests.ts) — an outer resize handle does not take a press inside a neighbour
+
+[Specification](../../../specs/editor/30-midieditor.md#note-press-zones) · [Design](../../../design/editor/30-midieditor.md#note-press-zones)
+
+## Split And Draw On A Narrow Note
+
+- Input: 폭 약 2px, 5px, 8px, 12px, 40px 노트
+- Steps: Split 모드로 노트를 누른다. Alt를 누른 채 노트 바로 옆 빈 레인에서 끈다.
+- Expected result: 노트가 나뉘고, Alt 끌기는 크기 조절 없이 새 노트를 만든다.
+- Test — [narrow-note.spec.ts](../../../../e2e/narrow-note.spec.ts) — split and draw modes work on a note
+
+[Specification](../../../specs/editor/30-midieditor.md#note-press-zones) · [Design](../../../design/editor/30-midieditor.md#note-press-zones)

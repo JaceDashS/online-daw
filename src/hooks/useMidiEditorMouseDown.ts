@@ -5,7 +5,7 @@ import { isSplitMode, useUIState } from '../store/uiStore';
 import { ticksToMeasurePure, getPpqn, getTimeSignature } from '../utils/midiTickUtils';
 import type { MidiNote } from '../types/project';
 import type { AudioEngine } from '../core/audio/AudioEngine';
-import { findLaneByPitch } from '../components/MidiEditor/MidiEditorCalculations';
+import { findLaneByPitch, findResizeHandle } from '../components/MidiEditor/MidiEditorCalculations';
 
 type UIStateType = ReturnType<typeof useUIState>;
 
@@ -171,58 +171,32 @@ export const useMidiEditorMouseDown = ({
     const part2 = project2.midiParts.find(p => p.id === partId);
     if (!part2) return;
     
-    // 노트 리사이즈 감지 (오른쪽 끝 부분, 약 8픽셀 범위)
     // Split 모드가 아닐 때만 리사이즈 가능, 그리고 Split 체크보다 먼저 실행
-    const RESIZE_HANDLE_WIDTH = 8;
     if (!(e.altKey || isSplitMode(ui.cursorMode))) {
-      // 선택된 노트부터 확인 (선택된 노트가 우선)
-      const notesToCheck = selectedNotes.size > 0 
-        ? Array.from(selectedNotes).map(i => ({ index: i, note: partNotes[i] })).filter(item => item.note)
-        : partNotes.map((note, i) => ({ index: i, note }));
-      
-      for (const { index: i, note } of notesToCheck) {
-        if (!note) continue;
-        // Tick 기반으로 노트 위치 계산 (SMF 표준 정합)
-        // 노트는 파트 내부의 상대 위치로 저장되어 있음
-        const noteStartTickRelative = note.startTick;
-        const noteDurationTicks = note.durationTicks ?? 0;
-        const { startTime: noteStartTime, duration: noteDuration } = mapper.rangeToLocal(noteStartTickRelative, noteDurationTicks);
-        const noteX = noteStartTime * currentPixelsPerSecond;
-        const noteWidth = noteDuration * currentPixelsPerSecond;
+      const handle = findResizeHandle(x, y, partNotes, selectedNotes, (note) => {
+        // 노트는 파트 내부의 상대 Tick 위치로 저장되어 있음 (SMF 표준 정합)
+        const { startTime, duration } = mapper.rangeToLocal(note.startTick, note.durationTicks ?? 0);
         const lane = findLaneByPitch(lanes, note.note);
-        
-        if (!lane) continue;
-        
-        const noteY = (lane.top / 100) * rect.height;
-        const noteHeight = (lane.height / 100) * rect.height;
-        const noteRightEdge = noteX + noteWidth;
-        
-        // 왼쪽 끝과 오른쪽 끝 리사이즈 핸들 확인
-        const isLeftResize = x >= noteX - RESIZE_HANDLE_WIDTH / 2 && x <= noteX + RESIZE_HANDLE_WIDTH / 2 &&
-            y >= noteY && y <= noteY + noteHeight;
-        const isRightResize = x >= noteRightEdge - RESIZE_HANDLE_WIDTH / 2 && x <= noteRightEdge + RESIZE_HANDLE_WIDTH / 2 &&
-            y >= noteY && y <= noteY + noteHeight;
-        
-        if (isLeftResize || isRightResize) {
-          e.preventDefault();
-          setIsResizingNote(true);
-          setResizingNoteIndex(i);
-          setResizeSide(isLeftResize ? 'left' : 'right');
-          // Tick 기반으로 저장 (SMF 표준 정합)
-          // 노트의 상대 위치 저장
-          setResizeStartPos({ 
-            x, 
-            originalStartTick: noteStartTickRelative,
-            originalDurationTicks: noteDurationTicks
-          });
-          // Tick 기반 미리보기 설정 (실제 리사이즈는 handleGlobalMouseMove에서 처리)
-          setResizePreview({ 
-            startTick: noteStartTickRelative, 
-            durationTicks: noteDurationTicks 
-          });
-          e.stopPropagation();
-          return;
-        }
+        return lane ? {
+          left: startTime * currentPixelsPerSecond,
+          top: (lane.top / 100) * rect.height,
+          width: duration * currentPixelsPerSecond,
+          height: (lane.height / 100) * rect.height,
+        } : null;
+      });
+
+      if (handle) {
+        const { startTick, durationTicks = 0 } = partNotes[handle.index];
+        e.preventDefault();
+        setIsResizingNote(true);
+        setResizingNoteIndex(handle.index);
+        setResizeSide(handle.side);
+        // Tick 기반으로 저장 (SMF 표준 정합)
+        setResizeStartPos({ x, originalStartTick: startTick, originalDurationTicks: durationTicks });
+        // Tick 기반 미리보기 설정 (실제 리사이즈는 handleGlobalMouseMove에서 처리)
+        setResizePreview({ startTick, durationTicks });
+        e.stopPropagation();
+        return;
       }
     }
     
