@@ -11,8 +11,13 @@ import {
 import { WebRTCManager } from './WebRTCManager';
 import { SyncManager } from './SyncManager';
 import { getP2PMessageIdentity } from './messageIdentity';
-import { getOrCreateClientId } from './utils/uuid';
+import { generateUUID, getOrCreateClientId } from './utils/uuid';
+import { RoomApiError } from './roomApiErrors';
 import type { P2PMessage, ConnectionState } from './types/p2p';
+
+const ROOM_UNAVAILABLE_MESSAGE = 'The room code no longer works, so new participants cannot join.';
+/** 종료 알림이 데이터 채널로 나갈 때까지 피어 연결을 닫지 않고 기다리는 시간 */
+const SESSION_END_FLUSH_MS = 1000;
 
 /**
  * CollaborationManager
@@ -26,6 +31,9 @@ export class CollaborationManager {
   private isHost: boolean = false;
   private roomCode: string | null = null;
   private hostId: string | null = null;
+  /** 서버가 방 복원을 거절해 룸 코드로 참가할 수 없는 상태. P2P 세션은 유지합니다. */
+  private roomUnavailable = false;
+  private roomAvailabilityCallbacks: Array<(available: boolean) => void> = [];
 
   /**
    * 클라이언트 ID 반환
@@ -40,7 +48,7 @@ export class CollaborationManager {
   // 연결 상태 콜백
   private connectionStateCallbacks: Array<(peerId: string, state: ConnectionState) => void> = [];
   private seenP2PMessageIds = new Set<string>();
-  private sessionChangeCallbacks: Array<(roomCode: string | null) => void> = [];
+  private sessionChangeCallbacks: Array<(roomCode: string | null, endMessage?: string) => void> = [];
   
   // P2P 재연결 관련
   private p2pReconnectAttempts: Map<string, number> = new Map();
@@ -65,6 +73,14 @@ export class CollaborationManager {
       }
     }
     this.seenP2PMessageIds.add(messageId);
+    // 방이 없으면 서버가 room-closed를 보낼 수 없어 호스트가 직접 알립니다.
+    if (message.type === 'session-end') {
+      if (!this.isHost && message.from === this.hostId) {
+        this.disconnect();
+        this.sessionChangeCallbacks.forEach(cb => cb(null, 'The host has ended the session'));
+      }
+      return;
+    }
     this.p2pMessageCallbacks.forEach(cb => cb(message));
   }
 
@@ -128,6 +144,9 @@ export class CollaborationManager {
     if (!this.isHost || !this.roomCode) {
       throw new Error('Not hosting');
     }
+    if (this.roomUnavailable) {
+      throw new Error(ROOM_UNAVAILABLE_MESSAGE);
+    }
     await this.signalingClient.allowJoin(this.roomCode, duration);
   }
 
@@ -139,8 +158,10 @@ export class CollaborationManager {
       throw new Error('Only host can kick participants');
     }
     
-    // 서버에 강퇴 요청
-    await this.signalingClient.kickParticipant(this.roomCode, participantId);
+    // 서버에 강퇴 요청. 방이 없으면 P2P 연결만 끊습니다.
+    if (!this.roomUnavailable) {
+      await this.signalingClient.kickParticipant(this.roomCode, participantId);
+    }
     
     // 강퇴한 참가자의 재연결 offer는 받지 않습니다.
     this.kickedParticipants.add(participantId);
@@ -454,11 +475,31 @@ export class CollaborationManager {
   /**
    * 사용자 조작 없이 호스트 세션이 바뀔 때 알립니다. 새 룸 코드 또는 종료(null)
    */
-  onSessionChange(callback: (roomCode: string | null) => void): () => void {
+  onSessionChange(callback: (roomCode: string | null, endMessage?: string) => void): () => void {
     this.sessionChangeCallbacks.push(callback);
     return () => {
       this.sessionChangeCallbacks = this.sessionChangeCallbacks.filter(item => item !== callback);
     };
+  }
+
+  /**
+   * 호스팅 중 룸 코드를 쓸 수 없게 되거나 다시 쓸 수 있게 될 때 알립니다.
+   */
+  onRoomAvailabilityChange(callback: (available: boolean) => void): () => void {
+    this.roomAvailabilityCallbacks.push(callback);
+    return () => {
+      this.roomAvailabilityCallbacks = this.roomAvailabilityCallbacks.filter(item => item !== callback);
+    };
+  }
+
+  isRoomUnavailable(): boolean {
+    return this.roomUnavailable;
+  }
+
+  private setRoomUnavailable(unavailable: boolean): void {
+    if (this.roomUnavailable === unavailable) return;
+    this.roomUnavailable = unavailable;
+    this.roomAvailabilityCallbacks.forEach(cb => cb(!unavailable));
   }
 
   /**
@@ -496,7 +537,7 @@ export class CollaborationManager {
 
     if (this.isHost && this.roomCode) {
       // 호스트: 연결이 살아있으면 leave로 삭제가 처리되므로 REST 삭제는 생략
-      if (!this.signalingClient.connected) {
+      if (!this.signalingClient.connected && !this.roomUnavailable) {
         this.signalingClient.deleteRoom(this.roomCode).catch((err: Error) => {
           console.error('[CollaborationManager] Failed to delete room:', err);
         });
@@ -512,7 +553,11 @@ export class CollaborationManager {
     this.syncManager = null;
 
     // WebRTC 연결 종료
-    this.webRTCManager.disconnect();
+    if (this.isHost && this.roomUnavailable) {
+      this.endPeerSession();
+    } else {
+      this.webRTCManager.disconnect();
+    }
 
     // SignalingClient 연결 종료 (게스트는 자동으로 leave 메시지 전송)
     this.signalingClient.disconnect();
@@ -520,6 +565,7 @@ export class CollaborationManager {
     // 상태 초기화
     this.isHost = false;
     this.hostId = null;
+    this.roomUnavailable = false;
     // UI listeners belong to the manager; SyncManager removed its own subscriptions above.
     this.seenP2PMessageIds.clear();
     
@@ -529,6 +575,13 @@ export class CollaborationManager {
     this.p2pReconnectTimers.clear();
     this.p2pReconnectAttempts.clear();
 
+  }
+
+  private endPeerSession(): void {
+    const ending = this.webRTCManager;
+    ending.broadcastToAll({ id: generateUUID(), type: 'session-end', from: this.clientId, timestamp: Date.now() });
+    this.webRTCManager = this.createWebRTCManager(false);
+    setTimeout(() => ending.disconnect(), SESSION_END_FLUSH_MS);
   }
 
   /**
@@ -609,6 +662,7 @@ export class CollaborationManager {
       return;
     }
 
+    const restoringRoomCode = this.roomCode;
     try {
       // 호스트: 룸에 다시 등록
       // 서버 재시작 시 룸이 없을 수 있으므로 새 룸 생성
@@ -620,7 +674,21 @@ export class CollaborationManager {
         // 호스트는 새 룸 코드로 계속 진행 (게스트는 수동으로 새 룸에 조인해야 함)
         this.sessionChangeCallbacks.forEach(cb => cb(newRoomCode));
       }
+      this.setRoomUnavailable(false);
     } catch (error) {
+      if (error instanceof RoomApiError && (error.status === 409 || error.status === 429)) {
+        // 요청을 기다리는 동안 호스팅을 끝냈으면 아무것도 하지 않습니다.
+        if (!this.isHost || this.roomCode !== restoringRoomCode) return;
+        console.warn(`[CollaborationManager] Room restore was refused: ${error.status} ${error.code ?? ''}`);
+        if (this.webRTCManager.getConnectedGuests().length > 0) {
+          this.setRoomUnavailable(true);
+          return;
+        }
+        this.roomCode = null; // 없는 방에는 삭제 요청을 보내지 않습니다.
+        this.disconnect();
+        this.sessionChangeCallbacks.forEach(cb => cb(null, `The room no longer exists. ${error.message}`));
+        return;
+      }
       // "Room not found" 에러는 서버 재시작으로 인한 것으로 간주
       const errorMessage = error instanceof Error ? error.message : String(error);
       if (errorMessage.includes('Room not found') || errorMessage.includes('404')) {

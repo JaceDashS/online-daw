@@ -174,6 +174,17 @@ sequenceDiagram
 
 재연결한 호스트의 방을 복원할 수 없으면 협업 세션을 끝내고 화면을 대기 상태로 바꾼다. 새 룸 코드를 받으면 화면에 새 코드를 표시한다.
 
+방 복원이 409 또는 429로 거절되면 다음과 같이 처리한다.
+
+- P2P로 연결된 게스트가 있으면 세션과 동기화를 유지한다. 룸 코드 자리에 "No code"를 표시하고, 새 참가자는 들어올 수 없으며 기존 참가자는 계속할 수 있다는 경고를 한 번 표시한다. 조인 허용은 비활성화하고 강퇴는 P2P 연결만 끊는다. Stop Hosting은 게스트에게 P2P로 종료를 알려 "The host has ended the session"이 표시되게 한다.
+- 연결된 게스트가 없으면 세션을 끝내고 서버가 알려 준 이유를 표시한다.
+
+네트워크 오류, 5xx, 시간 초과는 방이 남아 있을 수 있으므로 세션을 그대로 둔다. 이후 재연결에서 복원에 성공하면 코드를 다시 표시하거나 새 코드로 바꾼다. 룸 코드를 쓸 수 없는 동안 P2P 연결이 끊긴 게스트는 시그널링이 없어 다시 연결할 수 없다.
+
+- Input — 게스트 한 명이 연결된 호스트, 방을 잊은 서버
+- Steps — 호스트가 재연결해 방을 다시 만들지만 429로 거절된다.
+- Result — 편집 동기화가 계속되고 코드 대신 "No code"와 경고가 표시된다.
+
 [Design](../../design/collaboration/14-connection-flow.md#host-room-restore) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#host-room-restore)
 
 ## Guest Signaling Restore

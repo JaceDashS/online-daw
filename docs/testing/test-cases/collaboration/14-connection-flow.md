@@ -91,6 +91,36 @@
 - Result — 동기화·피어·시그널링이 함께 정리되고 화면이 바뀌거나, 새 룸 코드가 전달된다.
 - Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a host whose room cannot be restored ends the whole session and tells the UI · a host restored into a new room reports the new code
 
+### Refused With Guests
+- Input — 게스트가 연결된 호스트, 429 또는 409로 거절되는 복원
+- Steps — 복원을 두 번 실행하고 조인 허용과 강퇴를 시도한다.
+- Result — 세션과 동기화가 유지되고 알림은 한 번이다. 조인 허용은 실패하고 강퇴는 P2P 연결만 끊는다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a refused restore keeps the session of connected guests and warns once · [collaboration.spec.ts](../../../../e2e/collaboration.spec.ts) — keeps connected guests when the lost room cannot be recreated
+
+### Refused Without Guests
+- Input — 게스트가 없는 호스트, 429 또는 409로 거절되는 복원
+- Steps — 복원을 실행한다.
+- Result — 세션이 끝나고 서버가 알려 준 이유가 표시된다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a refused restore without guests ends the session with the server reason
+
+### Temporary Failure
+- Input — 네트워크 오류, 503, 시간 초과
+- Steps — 복원을 실행한다.
+- Result — 게스트 유무와 관계없이 세션과 룸 코드가 유지된다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — network errors, server errors and timeouts keep the session as before
+
+### Later Restore Succeeds
+- Input — 룸 코드를 쓸 수 없는 호스트
+- Steps — 다음 재연결의 복원이 같은 코드 또는 새 코드로 성공한다.
+- Result — 코드를 다시 쓸 수 있고, 새 코드면 화면에 전달된다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — a later successful restore brings back or replaces the room code
+
+### Stop Hosting Without Room
+- Input — 룸 코드를 쓸 수 없고 게스트가 연결된 호스트
+- Steps — Stop Hosting을 누른다.
+- Result — 게스트에게 "The host has ended the session"이 표시되고 서버 삭제 요청은 보내지 않는다.
+- Test: [connection-tests.ts](../../../../scripts/sync-tests/connection-tests.ts) — stopping a host with an unusable room tells guests over P2P and skips the server deletion · a guest ends the session when the host says it is over · [collaboration.spec.ts](../../../../e2e/collaboration.spec.ts) — keeps connected guests when the lost room cannot be recreated
+
 [Specification](../../../specs/collaboration/14-connection-flow.md#host-room-restore) · [Design](../../../design/collaboration/14-connection-flow.md#host-room-restore)
 
 ## Guest Signaling Restore

@@ -9,7 +9,7 @@
 export interface P2PMessage {
   protocolVersion?: number;
   id: string; // 메시지 고유 ID
-  type: 'change' | 'initial-state' | 'state-request' | 'transport' | 'ping' | 'pong' | 'error' | 'part-repair-request' | 'part-repair';
+  type: 'change' | 'initial-state' | 'state-request' | 'transport' | 'ping' | 'pong' | 'error' | 'part-repair-request' | 'part-repair' | 'session-end';
   from: string; // 발신자 ID
   to?: string; // 수신자 ID (없으면 브로드캐스트)
   timestamp: number;

@@ -250,3 +250,38 @@ test('keeps a guest session through a peer retry and ends it when retries are us
     await Promise.all([guestContext.close(), hostContext.close()]);
   }
 });
+
+test('keeps connected guests when the lost room cannot be recreated', async ({ browser }) => {
+  const options = { baseURL: appOrigin, viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' } as const;
+  const hostContext = await browser.newContext(options);
+  const guestContext = await browser.newContext(options);
+  const signaling = createSignalingFixture();
+  try {
+    await signaling.install(hostContext);
+    await signaling.install(guestContext);
+    const host = await hostContext.newPage();
+    const guest = await guestContext.newPage();
+    await importQaProject(host);
+    await hostAndJoin(host, guest, signaling.roomCode);
+    await expect(trackHeader(guest, 'QA Piano')).toBeVisible({ timeout: joinTimeout });
+    await expect(host.getByText('Participants (2/4)')).toBeVisible();
+
+    await signaling.loseRoomAndRateLimit();
+    const warning = host.getByText('The room code no longer works, so new participants cannot join. Connected participants can continue.', { exact: true });
+    await expect(warning).toBeVisible({ timeout: joinTimeout });
+    await expect(host.getByTitle('Room participants', { exact: true })).toHaveText('No code');
+    await expect(host.getByTitle('Allow participants to join for 1 minute', { exact: true })).toBeDisabled();
+    await expect(host.getByText('Participants (2/4)')).toBeVisible();
+    await renameTrack(host, 'QA Piano', 'Still synced');
+    await expect(trackHeader(guest, 'Still synced')).toBeVisible();
+
+    await host.getByTitle('Room participants', { exact: true }).click();
+    await host.getByTitle('Stop hosting', { exact: true }).click();
+    await expect(guest.getByText('The host has ended the session', { exact: true })).toBeVisible();
+    await expect(guest.getByTitle('Collaboration', { exact: true })).toBeVisible();
+    await expect(host.getByTitle('Collaboration', { exact: true })).toBeVisible();
+    signaling.assertExpectedMessages();
+  } finally {
+    await Promise.all([guestContext.close(), hostContext.close()]);
+  }
+});

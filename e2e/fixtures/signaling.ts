@@ -14,9 +14,15 @@ export function createSignalingFixture() {
   };
   const sockets = new Map<string, WebSocketRoute>();
   const unexpected: string[] = [];
+  let roomLost = false;
 
   return {
     roomCode,
+    // The server forgets the room, refuses a replacement and drops the host's socket.
+    async loseRoomAndRateLimit() {
+      roomLost = true;
+      await sockets.get(room.hostId)!.close();
+    },
     assertExpectedMessages() { expect(unexpected).toEqual([]); },
     async install(context: BrowserContext) {
       await routeLocalRequests(context);
@@ -33,6 +39,11 @@ export function createSignalingFixture() {
         const method = request.method();
         const pathname = new URL(request.url()).pathname;
         if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: corsHeaders });
+        if (roomLost && method === 'POST' && pathname === roomsPath) {
+          return request.headers().authorization
+            ? route.fulfill({ status: 404, headers: corsHeaders, json: { success: false, error: 'ROOM_NOT_FOUND' } })
+            : route.fulfill({ status: 429, headers: corsHeaders, json: { success: false, error: 'RATE_LIMITED' } });
+        }
         if (method === 'POST' && pathname === roomsPath) {
           room.hostId = request.postDataJSON().hostId;
         } else if (method === 'POST' && pathname === `${roomsPath}/${roomCode}/allow-join`) {
@@ -79,7 +90,7 @@ export function createSignalingFixture() {
             }
             case 'leave':
               sockets.delete(id);
-              if (id === room.hostId) sockets.forEach(target => send(target, 'room-closed', {}));
+              if (id === room.hostId && !roomLost) sockets.forEach(target => send(target, 'room-closed', {}));
               break;
             default:
               unexpected.push(`Unknown WebSocket action ${message.action}`);

@@ -70,7 +70,7 @@ interface SignalingMessage {
 ```typescript
 interface P2PMessage {
   id: string; // 발신 시 생성되고 중계 과정에서 유지되는 메시지 고유 ID
-  type: 'initial-state' | 'state-request' | 'change' | 'transport' | 'ping' | 'pong' | 'error';
+  type: 'initial-state' | 'state-request' | 'change' | 'transport' | 'ping' | 'pong' | 'error' | 'session-end';
   from: string;
   to?: string;
   timestamp: number;
@@ -116,6 +116,11 @@ interface RemoteChange {
   value: any;
   timestamp: number;
   clientId: string;
+}
+
+// 세션 종료 (호스트 → 게스트). 서버에 방이 없어 room-closed를 보낼 수 없을 때만 사용
+interface SessionEndMessage extends P2PMessage {
+  type: 'session-end';
 }
 
 // 재생 동기화

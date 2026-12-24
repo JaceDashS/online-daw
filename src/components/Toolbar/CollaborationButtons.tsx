@@ -27,6 +27,7 @@ const CollaborationButtons: React.FC = () => {
   const [showParticipantsDropdown, setShowParticipantsDropdown] = useState(false);
   const [joinRoomCode, setJoinRoomCode] = useState('');
   const [isHost, setIsHost] = useState(false);
+  const [roomUnavailable, setRoomUnavailable] = useState(false);
   const [allowCountdown, setAllowCountdown] = useState<number | null>(null);
   const [hostCooldown, setHostCooldown] = useState<number | null>(null);
   const [roomExpiresAt, setRoomExpiresAt] = useState<number | null>(null);
@@ -176,7 +177,14 @@ const CollaborationButtons: React.FC = () => {
     };
 
     // 재연결 때 방이 사라졌거나 룸 코드가 바뀐 경우
-    const unsubscribeSession = collaborationManagerRef.current?.onSessionChange((nextRoomCode) => {
+    const unsubscribeAvailability = collaborationManagerRef.current?.onRoomAvailabilityChange((available) => {
+      setRoomUnavailable(!available);
+      if (available) return;
+      setAllowCountdown(null);
+      showWarning('The room code no longer works, so new participants cannot join. Connected participants can continue.', 10000);
+    });
+
+    const unsubscribeSession = collaborationManagerRef.current?.onSessionChange((nextRoomCode, endMessage) => {
       if (nextRoomCode) {
         setRoomCode(nextRoomCode);
         setRoomExpiresAt(collaborationManagerRef.current?.getRoomExpiresAt() ?? null);
@@ -191,7 +199,7 @@ const CollaborationButtons: React.FC = () => {
       setShowParticipantsDropdown(false);
       setIsHost(false);
       setAllowCountdown(null);
-      showError('The room no longer exists. Start hosting again to continue.');
+      showError(endMessage ?? 'The room no longer exists. Start hosting again to continue.');
     });
 
     if (collaborationManagerRef.current) {
@@ -206,6 +214,7 @@ const CollaborationButtons: React.FC = () => {
 
     return () => {
       unsubscribeSession?.();
+      unsubscribeAvailability?.();
       // 메시지 핸들러 제거
       if (collaborationManagerRef.current) {
         collaborationManagerRef.current.offServerMessage('room-closed', handleRoomClosed);
@@ -238,6 +247,7 @@ const CollaborationButtons: React.FC = () => {
       // 룸 생성 및 호스팅 시작
       const newRoomCode = await collaborationManagerRef.current.startHosting();
       
+      setRoomUnavailable(false);
       setRoomCode(newRoomCode);
       setRoomExpiresAt(collaborationManagerRef.current.getRoomExpiresAt());
       setExpiryNow(Date.now());
@@ -495,6 +505,7 @@ const CollaborationButtons: React.FC = () => {
   // 어드민 미리보기: 실제로 호스팅하지 않을 때만 가상 방을 보여준다 (서버 요청 없음)
   const previewHosting = mode === 'idle' ? uiPreview.hosting : null;
   const viewMode: CollaborationMode = previewHosting ? 'hosting' : mode;
+  const viewRoomUnavailable = !previewHosting && isHost && roomUnavailable;
   const viewRoomCode = previewHosting ? '0000' : roomCode;
   const viewIsHost = previewHosting ? true : isHost;
   const viewParticipants: Participant[] = previewHosting
@@ -665,7 +676,7 @@ const CollaborationButtons: React.FC = () => {
             }}
             title="Room participants"
           >
-            <span className={styles.roomCodeDisplay}>{viewRoomCode}</span>
+            <span className={styles.roomCodeDisplay}>{viewRoomUnavailable ? 'No code' : viewRoomCode}</span>
             <svg 
               width="12" 
               height="12" 
@@ -685,7 +696,12 @@ const CollaborationButtons: React.FC = () => {
                 <div className={styles.participantsTitle}>
                   Participants ({viewParticipants.length}/4)
                 </div>
-                {viewIsHost && (() => {
+                {viewRoomUnavailable && (
+                  <div className={styles.roomExpiryHint}>
+                    The room code no longer works. New participants cannot join.
+                  </div>
+                )}
+                {viewIsHost && !viewRoomUnavailable && (() => {
                   const expiry = formatRoomExpiry(viewExpiresAt, expiryNow);
                   if (!expiry) return null;
                   return (
@@ -697,7 +713,7 @@ const CollaborationButtons: React.FC = () => {
                     </div>
                   );
                 })()}
-                {viewIsHost && viewSessionStatus === 'signed-out' && (
+                {viewIsHost && !viewRoomUnavailable && viewSessionStatus === 'signed-out' && (
                   <div className={styles.roomExpiryHint}>
                     Rooms created while signed in last 6 hours (1 hour otherwise).{' '}
                     <button type="button" className={styles.roomExpiryLogin} onClick={openJaceLoginWindow}>
@@ -792,6 +808,7 @@ const CollaborationButtons: React.FC = () => {
                         <button
                           className={styles.allowButton}
                           onClick={viewHandleAllow}
+                          disabled={viewRoomUnavailable}
                           title="Allow participants to join for 1 minute"
                         >
                           Allow 1min

@@ -11,6 +11,7 @@ import { SyncManager } from '../../src/core/sync/SyncManager';
 import { WebRTCManager } from '../../src/core/sync/WebRTCManager';
 import { setTransport, resetTransport, type IHttpResponse } from '../../src/transport';
 import { loadHostRoom } from '../../src/core/sync/hostTokenStore';
+import { RoomApiError } from '../../src/core/sync/roomApiErrors';
 import type { P2PMessage } from '../../src/core/sync/types/p2p';
 
 class FakeChannel {
@@ -284,6 +285,118 @@ test('a host whose room cannot be restored ends the whole session and tells the 
   assert.deepEqual(calls.sort(), ['peer', 'signaling', 'sync']);
   assert.equal(manager.getRoomCode(), null);
   assert.equal(manager.getIsHost(), false);
+  assert.deepEqual(sessions, [null]);
+});
+
+function refusedRestore(guests: string[], error: () => Error) {
+  const context = restoring(true, async () => { throw error(); });
+  const sent: P2PMessage[] = [];
+  Object.assign(context.manager, {
+    webRTCManager: { disconnect: () => context.calls.push('peer'), getConnectedGuests: () => guests,
+      broadcastToAll: (message: P2PMessage) => sent.push(message) },
+  });
+  Object.assign((context.manager as unknown as { signalingClient: object }).signalingClient, { connected: true });
+  const reasons: Array<string | undefined> = [];
+  context.manager.onSessionChange((_code, reason) => reasons.push(reason));
+  const lost: number[] = [];
+  context.manager.onRoomAvailabilityChange(available => lost.push(available ? 1 : 0));
+  return { ...context, sent, reasons, lost };
+}
+
+const refusals = [
+  () => new RoomApiError(429, 'RATE_LIMITED', 'Too many room requests. Please wait a while and try again.'),
+  () => new RoomApiError(409, 'ACTIVE_ROOM_LIMIT', 'You already have an active room.'),
+  () => new RoomApiError(409, 'NO_AVAILABLE_ROOM_CODES', 'No room codes are available right now.'),
+];
+
+test('a refused restore keeps the session of connected guests and warns once', async () => {
+  quiet();
+  for (const refusal of refusals) {
+    const { manager, calls, sessions, lost, restore } = refusedRestore(['guest'], refusal);
+    await restore();
+    await restore();
+    assert.deepEqual(calls, []);
+    assert.equal(manager.getRoomCode(), '1234', 'the session stays active');
+    assert.equal(manager.isRoomUnavailable(), true);
+    assert.deepEqual(sessions, []);
+    assert.deepEqual(lost, [0]);
+    await assert.rejects(manager.allowJoin(60), /no longer works/);
+    // Kicking closes the peer link without asking the server about the missing room.
+    Object.assign((manager as unknown as { webRTCManager: object }).webRTCManager,
+      { removeGuest: (id: string) => calls.push(`remove ${id}`) });
+    await manager.kickParticipant('guest');
+    assert.deepEqual(calls, ['remove guest']);
+  }
+});
+
+test('a refused restore without guests ends the session with the server reason', async () => {
+  quiet();
+  for (const refusal of refusals) {
+    const { manager, calls, sessions, reasons, lost, restore } = refusedRestore([], refusal);
+    await restore();
+    assert.deepEqual(calls.sort(), ['peer', 'signaling', 'sync']);
+    assert.equal(manager.getRoomCode(), null);
+    assert.equal(manager.getIsHost(), false);
+    assert.deepEqual(sessions, [null]);
+    assert.deepEqual(reasons, [`The room no longer exists. ${refusal().message}`]);
+    assert.deepEqual(lost, []);
+  }
+});
+
+test('network errors, server errors and timeouts keep the session as before', async () => {
+  quiet();
+  for (const error of [new TypeError('Failed to fetch'), new RoomApiError(503, null, 'Failed to create room (HTTP 503)'),
+    new Error('Server did not respond. Please check your connection and try again.')]) {
+    for (const guests of [[], ['guest']]) {
+      const { manager, calls, sessions, lost, restore } = refusedRestore(guests, () => error);
+      await assert.rejects(restore(), (thrown) => thrown === error);
+      assert.deepEqual(calls, []);
+      assert.equal(manager.getRoomCode(), '1234');
+      assert.equal(manager.isRoomUnavailable(), false);
+      assert.deepEqual([...sessions, ...lost], []);
+    }
+  }
+});
+
+test('a later successful restore brings back or replaces the room code', async () => {
+  quiet();
+  for (const code of ['1234', '5678']) {
+    let refused = true;
+    const { manager, sessions, lost, restore } = refusedRestore(['guest'], refusals[0]);
+    Object.assign((manager as unknown as { signalingClient: object }).signalingClient, {
+      registerRoom: async () => { if (refused) throw refusals[0](); return code; },
+    });
+    await restore();
+    refused = false;
+    await restore();
+    assert.equal(manager.isRoomUnavailable(), false);
+    assert.equal(manager.getRoomCode(), code);
+    assert.deepEqual(sessions, code === '1234' ? [] : [code]);
+    assert.deepEqual(lost, [0, 1]);
+  }
+});
+
+test('stopping a host with an unusable room tells guests over P2P and skips the server deletion', async () => {
+  quiet();
+  const { manager, sent, restore } = refusedRestore(['guest'], refusals[0]);
+  let deletes = 0;
+  Object.assign((manager as unknown as { signalingClient: object }).signalingClient,
+    { connected: false, deleteRoom: async () => { deletes++; } });
+  await restore();
+  manager.disconnect();
+  assert.deepEqual(sent.map(message => message.type), ['session-end']);
+  assert.equal(deletes, 0);
+  assert.equal(manager.isRoomUnavailable(), false);
+});
+
+test('a guest ends the session when the host says it is over', () => {
+  const { manager, calls, sessions } = restoring(false, async () => {});
+  const dispatch = (from: string) => (manager as unknown as { dispatchP2PMessage(m: P2PMessage): void })
+    .dispatchP2PMessage({ id: `end-${from}`, type: 'session-end', from, timestamp: 1 });
+  dispatch('other');
+  assert.deepEqual(calls, []);
+  dispatch('host');
+  assert.equal(manager.getRoomCode(), null);
   assert.deepEqual(sessions, [null]);
 });
 

@@ -332,8 +332,13 @@
   white-space: nowrap;
 }
 
-.allowButton:hover {
+.allowButton:hover:not(:disabled) {
   background-color: var(--accent-action-hover);
+}
+
+.allowButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .dropdownFooter {

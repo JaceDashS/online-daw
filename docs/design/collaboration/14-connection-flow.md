@@ -74,7 +74,16 @@ flowchart LR
 
 ## Host Room Restore
 
-`CollaborationManager.restoreRoomState`는 `Room not found`이면 `disconnect`를 호출한다. `onSessionChange`는 새 룸 코드 또는 `null`을 알리며 `CollaborationButtons`가 화면을 맞춘다.
+[CollaborationManager](../../../src/core/sync/CollaborationManager.ts)의 `restoreRoomState`는 `Room not found`이면 `disconnect`를 호출한다. `onSessionChange`는 새 룸 코드, 또는 `null`과 종료 문구를 알리며 `CollaborationButtons`가 화면을 맞춘다.
+
+`RoomApiError`의 상태가 409 또는 429이면 `WebRTCManager.getConnectedGuests`로 나눈다. 게스트가 없으면 세션을 끝내고, 있으면 `roomUnavailable`을 켜고 `onRoomAvailabilityChange`를 상태가 바뀔 때만 알린다. 이 상태에서는 `allowJoin`이 실패하고 `kickParticipant`는 서버를 부르지 않는다. 복원에 성공하면 해제한다.
+
+방이 없으면 서버가 `room-closed`를 보낼 수 없다. 따라서 `disconnect`는 REST 삭제를 생략하고 게스트에게 P2P `session-end`를 보낸다. 메시지가 전송되도록 피어 연결은 1초 뒤에 닫는다. 게스트는 호스트가 보낸 `session-end`만 받아 세션을 정리한다. 이 유형을 모르는 이전 게스트는 재연결을 모두 실패한 뒤 "Host disconnected"로 끝난다.
+
+- Input — 연결된 게스트가 있는 호스트의 방 복원이 429로 거절된다.
+- Output — 세션은 유지되고 `onRoomAvailabilityChange(false)`가 한 번 호출된다.
+
+[Architecture](../../architecture/20-data-flow.md)
 
 [Specification](../../specs/collaboration/14-connection-flow.md#host-room-restore) · [Tests](../../testing/test-cases/collaboration/14-connection-flow.md#host-room-restore)
 
