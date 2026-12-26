@@ -77,6 +77,34 @@ test('notes start, release and are cut without sample jumps', async ({ page }) =
   }
 });
 
+// 떼는 시각은 어택 중, 감쇠 중, 지속 중입니다. 샘플은 어택(5 ms) 뒤로는 녹음이 감쇠합니다.
+const OLDER: [id: string, midi: number, times: number[]][] = [
+  ['bass', 60, [0.002, 0.05, 0.5]],
+  ['pad', 60, [0.1, 0.32, 0.5]],
+  ['lead', 60, [0.002, 0.04, 0.5]],
+  ['piano', 60, [0.002, 0.05, 0.5]],
+  ['drum', 49, [0.002, 0.05, 0.5]],
+];
+
+test('releasing a key or a preview of the older instruments does not step the level', async ({ page }) => {
+  await open(page);
+  for (const [id, midi, times] of OLDER) {
+    for (const path of ['live', 'preview'] as const) {
+      for (const at of times) {
+        const result = await call(page, 'releaseEdge', id, midi, path, at);
+        const label = `${id} ${path} ${at}s`;
+        console.log(`release ${label}: step ${result.step.toFixed(3)}, ratio ${result.ratio.toFixed(2)}`);
+        expect.soft(result.step, `${label} step`).toBeLessThan(0.1);
+        expect.soft(result.ratio, `${label} ratio`).toBeLessThan(1.3);
+        expect.soft(result.after, `${label} silence`).toBeLessThan(0.001);
+      }
+      for (const again of ['same', 'stop'] as const) {
+        expect.soft(await call(page, 'secondFade', id, midi, path, again), `${id} ${path} ${again}`).toBeLessThan(1e-6);
+      }
+    }
+  }
+});
+
 test('struck and plucked instruments decay while a key is held, the others keep sounding', async ({ page }) => {
   await open(page);
   for (const id of NEW_IDS) {

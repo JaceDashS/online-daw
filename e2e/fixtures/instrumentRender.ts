@@ -27,7 +27,9 @@ type Plan = {
   notes?: Note[];
   /** 건반으로 누르는 음. 0초에 시작합니다. */
   live?: number;
-  event?: { at: number; type: 'release' | 'stop' };
+  /** 미리듣기로 누르는 음. 0초에 시작합니다. */
+  preview?: number;
+  events?: { at: number; type: 'release' | 'stop' | 'stopPreview' }[];
   loopEnd?: number;
 };
 
@@ -56,11 +58,12 @@ async function render(instrument: string, seconds: number, plan: Plan): Promise<
     midi: plan.live, velocity: 100, instrument, trackId: 'track', trackVolume: TRACK_VOLUME, trackPan: 0,
   });
   if (plan.loopEnd !== undefined) engine.releaseAt(plan.loopEnd);
-  const { event } = plan;
-  if (event) {
+  if (plan.preview !== undefined) await engine.previewNote(plan.preview, 100, instrument);
+  for (const event of plan.events ?? []) {
     void context.suspend(event.at).then(() => {
       if (event.type === 'release') live?.release();
-      else engine.stopAll();
+      else if (event.type === 'stop') engine.stopAll();
+      else engine.stopPreview(plan.preview!);
       void context.resume();
     });
   }
@@ -223,13 +226,47 @@ export async function edges(instrument: string, midi: number) {
     onsets: [onset(scheduled), onset(short), onset(middle)],
     end: { ratio: ratio(scheduled, sustained, 0.7), after: peak(slice(scheduled, 1.26, 1.6)) },
     shortAfter: peak(slice(short, 0.65, 1)),
-    release: await tail({ live: midi, event: { at: 0.5, type: 'release' } }, { live: midi }, 0.5),
-    stop: await tail({ live: midi, event: { at: 0.5, type: 'stop' } }, { live: midi }, 0.5),
+    release: await tail({ live: midi, events: [{ at: 0.5, type: 'release' }] }, { live: midi }, 0.5),
+    stop: await tail({ live: midi, events: [{ at: 0.5, type: 'stop' }] }, { live: midi }, 0.5),
     loopEnd: await tail(
       { notes: [{ midi, start: 0, duration: 1.2 }], loopEnd: 0.5 }, { notes: [{ midi, start: 0, duration: 1.2 }] }, 0.5),
     middleRms: rms(slice(middle, 0.15, 0.4)),
     startRms: rms(slice(scheduled, 0.15, 0.4)),
   };
+}
+
+/** `context.suspend`는 렌더 단위(128 표본)의 다음 경계에서 멈춥니다. */
+const quantized = (at: number) => Math.ceil((at * RATE) / 128) * 128 / RATE;
+
+/**
+ * 건반이나 미리듣기를 `at`에 뗀 결과를 떼지 않은 소리와 비교합니다.
+ * `step`은 뗀 뒤 0.5 ms 안에 사라진 진폭의 비율입니다. 가장 짧은 릴리스(10 ms)도 이 사이에는 5%만 줄어듭니다.
+ * `ratio`는 최대 표본 차이의 비율입니다.
+ */
+export async function releaseEdge(instrument: string, midi: number, path: 'live' | 'preview', at: number) {
+  const plan: Plan = path === 'live' ? { live: midi } : { preview: midi };
+  const held = await render(instrument, 1.6, plan);
+  const cut = await render(instrument, 1.6, {
+    ...plan, events: [{ at, type: path === 'live' ? 'release' : 'stopPreview' }],
+  });
+  const from = quantized(at);
+  const lost = held.map((value, index) => value - cut[index]);
+  return {
+    step: peak(slice(lost, from, from + 0.0005)) / Math.max(peak(slice(held, from - 0.005, from + 0.005)), 1e-9),
+    ratio: maxStep(slice(cut, from - 0.001, from + 0.56)) / Math.max(maxStep(slice(held, from - 0.08, from + 0.56)), 0.002),
+    after: peak(slice(cut, from + 0.56, 1.6)),
+  };
+}
+
+/** 릴리스 중에 한 번 더 끊었을 때, 한 번만 끊은 소리보다 커진 최대 진폭입니다. */
+export async function secondFade(instrument: string, midi: number, path: 'live' | 'preview', again: 'same' | 'stop') {
+  const plan: Plan = path === 'live' ? { live: midi } : { preview: midi };
+  const type = path === 'live' ? 'release' as const : 'stopPreview' as const;
+  const once = await render(instrument, 1, { ...plan, events: [{ at: 0.3, type }] });
+  const twice = await render(instrument, 1, {
+    ...plan, events: [{ at: 0.3, type }, { at: 0.305, type: again === 'same' ? type : 'stop' }],
+  });
+  return twice.reduce((max, value, index) => Math.max(max, Math.abs(value) - Math.abs(once[index])), 0);
 }
 
 /** 건반을 누른 채로 둔 음이 처음보다 얼마나 작아졌는지(dB) */

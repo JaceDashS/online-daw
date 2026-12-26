@@ -52,7 +52,7 @@ function getNoise(context: BaseAudioContext): AudioBuffer {
  * With `Infinity` the voice sounds until `release` is called (a held key).
  * `elapsed` is how long the note has already been held when playback starts inside it.
  * `sources` holds everything to stop; `pitched` holds the sources that follow pitch bend.
- * `gain` is what an early release ramps down, starting from `hold` when it is set.
+ * `releaseGain` stays at 1 until an early release ramps it down.
  */
 export function startSynthVoice(
   context: BaseAudioContext, destination: AudioNode, id: SynthId, midi: number,
@@ -78,10 +78,9 @@ export function startSynthVoice(
   }
   const gain = context.createGain();
   filter.connect(gain);
-  // 건반을 뗄 때 쓰는 게인입니다. 값이 늘 1이라 `hold`부터 이어서 램프할 수 있습니다.
-  const output = preset.releaseOnEnvelope ? gain : context.createGain();
-  if (output !== gain) gain.connect(output);
-  output.connect(destination);
+  const releaseGain = context.createGain();
+  gain.connect(releaseGain);
+  releaseGain.connect(destination);
 
   // A short note releases from the point reached in the attack or decay.
   const peak = 0.25 * velocityGain * (preset.level ?? 1) / preset.oscillators.length;
@@ -191,7 +190,7 @@ export function startSynthVoice(
   }
 
   return {
-    sources, pitched, gain: output, hold: output === gain ? undefined : 1,
+    sources, pitched, releaseGain,
     releaseSeconds: preset.release, end: end + preset.release,
   };
 }

@@ -569,7 +569,38 @@ test('releasing a held key of a new instrument ramps from a known gain on a sepa
   voice!.release();
   const released = gains.filter(node => node.gain.points.some(([, value, time]) => value === 1 && time === 0.5));
   assert.equal(released.length, 1);
-  assert.deepEqual(released[0].gain.points, [['set', 1, 0.5], ['set', 1, 0.5], ['ramp', 0, 0.62]]);
+  assert.deepEqual(released[0].gain.points, [['set', 1, 0.5], ['ramp', 0, 0.62]]);
+});
+
+test('every live and preview release ramps a separate gain from 1 exactly once', async () => {
+  const { engine, setTime } = createHarness();
+  const gains: ReturnType<typeof fakeNode>[] = [];
+  Object.assign((engine as unknown as { context: object }).context, {
+    createGain: () => { const node = fakeNode(); gains.push(node); return node; },
+  });
+  (engine as unknown as { sampleBuffers: Map<string, unknown> }).sampleBuffers.set(SAMPLE_URL, BUFFER);
+  /** 릴리스 시각의 값 1에서 시작하는 게인만 고릅니다. */
+  const releasedAt = (time: number) => gains.filter(node => node.gain.points[0]?.[2] === time && node.gain.points[0][1] === 1);
+  for (const [index, instrument] of ['bass', 'pad', 'lead', 'piano'].entries()) {
+    const at = index + 1;
+    setTime(at - 0.5);
+    const voice = engine.playLiveNote({ midi: 60, velocity: 100, instrument, trackId: 't', trackVolume: 1, trackPan: 0 })!;
+    const preview = engine.previewNote(62, 100, instrument);
+    await preview;
+    setTime(at);
+    voice.release();
+    engine.stopPreview(62);
+    setTime(at + 0.001);
+    voice.release();
+    engine.stopPreview(62);
+    await engine.previewNote(62, 100, instrument);
+    const released = releasedAt(at);
+    assert.equal(released.length, 2, instrument);
+    for (const node of released) assert.deepEqual(node.gain.points.map(([kind, value]) => [kind, value]),
+      [['set', 1], ['ramp', 0]], instrument);
+    assert.equal(releasedAt(at + 0.001).length, 0, instrument);
+    engine.stopAll();
+  }
 });
 
 test('an unknown instrument ID plays as piano, and the audio track ID stays silent', async () => {

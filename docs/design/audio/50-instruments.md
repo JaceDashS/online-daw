@@ -25,16 +25,17 @@ flowchart LR
     F --> E[Envelope gain]
     N[Noise and bandpass] --> E
     E --> R[Release gain]
+    S[Sample source] --> A[Sample envelope gain] --> R
     R --> I[Interrupt gain] --> T[Track gain]
 ```
 
-발진기는 저역 통과 필터, 음량 envelope, 릴리스 게인, 중단 게인을 차례로 지나 트랙 게인으로 간다. FM 변조기는 반송파의 주파수를, 비브라토 LFO는 첫 발진기의 detune을 흔들고, 소음은 envelope 게인에 더해진다.
+발진기는 저역 통과 필터, 음량 envelope, 릴리스 게인, 중단 게인을 차례로 지나 트랙 게인으로 간다. 건반 연주와 미리듣기의 샘플 음도 envelope 뒤에 같은 릴리스 게인을 둔다. 미리듣기는 트랙 대신 팬을 거쳐 마스터로 간다. FM 변조기는 반송파의 주파수를, 비브라토 LFO는 첫 발진기의 detune을 흔들고, 소음은 envelope 게인에 더해진다.
 
 - 배음 합성은 `PeriodicWave`를 컨텍스트마다 한 번 만들어 재사용한다. Choir는 공명 대역이 고정되도록 음마다 만든다. 사인 항만 쓰므로 파형이 0에서 시작한다.
 - FM 변조 깊이는 높은 음에서 측파대가 나이퀴스트를 넘지 않게 줄인다.
 - 감쇠 악기는 `setTargetAtTime`으로 줄이고, 끝이 정해진 음은 그 시각의 값을 계산해 거기서 릴리스한다. `elapsed`가 있으면 그만큼 감쇠한 값에서 시작하고 타현 소음은 내지 않는다.
 - 피치 벤드는 `pitched`(발진기와 FM 변조기)의 detune에 올린다. `sources`는 LFO와 소음까지 포함해 정지와 정리에 쓴다.
-- 건반을 떼면 값이 늘 1인 릴리스 게인을 `hold`부터 램프한다. envelope를 직접 램프하면 마지막 예약 시각부터 보간해 음량이 튄다. Bass, Pad, Lead는 소리를 그대로 두기 위해 `releaseOnEnvelope`로 이전 방식을 쓴다.
+- 건반이나 미리듣기를 떼면 `fadeRelease`가 릴리스 게인을 1에서 0으로 램프한다. envelope를 직접 램프하면 마지막 예약 시각부터 보간해 음량이 튄다. 릴리스 게인은 그때까지 값이 1이고 한 음에 한 번만 램프한다. 건반은 `released` 표시가, 미리듣기는 목록에서 먼저 빼는 것이 이를 지킨다. 정지와 반복 끝은 중단 게인을 쓰므로 릴리스 중에 와도 음량이 다시 커지지 않는다. 길이가 정해진 예약 음은 envelope에 계산한 값을 예약한다.
 
 ## Scenario
 

@@ -26,6 +26,13 @@
 - Result: 비율이 1.3 미만이고 릴리스 뒤에는 소리가 없다. 시작은 0에서 올라간다.
 - Test: `e2e/instrument-sound.spec.ts` → "notes start, release and are cut without sample jumps"
 
+## Releasing Older Instruments
+
+- Input: Bass, Pad, Lead, Piano, Drum의 건반과 미리듣기. 어택 중, 감쇠 중, 지속 중에 뗀다.
+- Steps: 떼지 않은 소리와 비교한다. 릴리스 중에 한 번 더 떼거나 정지한다.
+- Result: 뗀 뒤 0.5 ms 안에 줄어든 진폭이 10% 미만이고, 최대 표본 차이의 비율이 1.3 미만이다. 두 번째 동작으로 음량이 커지지 않는다.
+- Test: `e2e/instrument-sound.spec.ts` → "releasing a key or a preview of the older instruments does not step the level"; `scripts/unit-tests/audio-engine-lifecycle-tests.ts` → "every live and preview release ramps a separate gain from 1 exactly once"
+
 ## Held Key Decay And Distinct Spectra
 
 - Input: 3초 동안 누른 건반, 그리고 음 60의 1초 음

@@ -162,11 +162,18 @@ function readPeakDb(analyser: AnalyserNode, data: Float32Array<ArrayBuffer>): nu
 }
 
 type PreviewVoice = AudioVoice & {
-  gain: GainNode;
-  /** 값이 정해진 릴리스 게인이면 그 값부터 램프합니다. */
-  hold?: number;
+  releaseGain: GainNode;
   releaseSeconds: number;
 };
+
+/**
+ * 손을 뗀 음을 `end`까지 줄입니다. `releaseGain`은 그때까지 값이 늘 1이므로 1에서 이어 램프합니다.
+ * 음량 envelope를 직접 램프하면 마지막 예약 시각부터 보간해 음량이 튑니다. 한 음에 한 번만 부릅니다.
+ */
+function fadeRelease(releaseGain: GainNode, now: number, end: number): void {
+  releaseGain.gain.setValueAtTime(1, now);
+  releaseGain.gain.linearRampToValueAtTime(0, end);
+}
 
 export class AudioEngine {
   private context: AudioContext | null = null;
@@ -865,25 +872,25 @@ export class AudioEngine {
     interrupt.connect(nodes.gain);
     const start = context.currentTime;
     const velocityGain = clamp(request.velocity / 127, 0, 1);
-    let voice: AudioVoice & { releaseSeconds: number; hold?: number };
-    let envelope: GainNode;
+    let voice: PreviewVoice;
     if (instrument.kind === 'synth') {
       const synth = startSynthVoice(context, interrupt, instrument.id, request.midi, velocityGain, start, Infinity);
-      envelope = synth.gain;
       voice = { ...synth, interrupt, start, trackId: request.trackId, live: true };
     } else {
       const source = context.createBufferSource();
       const rate = getSamplePlaybackRate(sample!, request.midi);
       source.buffer = buffer!;
       source.playbackRate.value = rate;
-      envelope = context.createGain();
+      const envelope = context.createGain();
+      const releaseGain = context.createGain();
       source.connect(envelope);
-      envelope.connect(interrupt);
+      envelope.connect(releaseGain);
+      releaseGain.connect(interrupt);
       envelope.gain.setValueAtTime(0, start);
       envelope.gain.linearRampToValueAtTime(velocityGain, start + 0.005);
       source.start(start);
       voice = {
-        sources: [source], interrupt, start, end: start + buffer!.duration / rate,
+        sources: [source], releaseGain, interrupt, start, end: start + buffer!.duration / rate,
         releaseSeconds: 0.02, trackId: request.trackId, live: true,
       };
     }
@@ -894,17 +901,8 @@ export class AudioEngine {
         const now = this.getCurrentTime();
         if (released || voice.interrupted || voice.end <= now) return;
         released = true;
-        const gain = envelope.gain;
-        if (typeof gain.cancelAndHoldAtTime === 'function') {
-          gain.cancelAndHoldAtTime(now);
-        } else {
-          const value = gain.value;
-          gain.cancelScheduledValues(now);
-          gain.setValueAtTime(value, now);
-        }
-        if (voice.hold !== undefined) gain.setValueAtTime(voice.hold, now);
         voice.end = Math.min(voice.end, now + voice.releaseSeconds);
-        gain.linearRampToValueAtTime(0, voice.end);
+        fadeRelease(voice.releaseGain, now, voice.end);
         for (const source of voice.sources) source.stop(voice.end);
       },
     };
@@ -1083,12 +1081,14 @@ export class AudioEngine {
     source.playbackRate.value = playbackRate;
 
     const gainNode = this.context.createGain();
+    const releaseGain = this.context.createGain();
     const interrupt = this.context.createGain();
     const panner = this.context.createStereoPanner();
     panner.pan.value = 0; // Center pan for preview
 
     source.connect(gainNode);
-    gainNode.connect(interrupt);
+    gainNode.connect(releaseGain);
+    releaseGain.connect(interrupt);
     interrupt.connect(panner);
     panner.connect(this.masterGain);
 
@@ -1106,7 +1106,7 @@ export class AudioEngine {
       source.start(now);
       source.stop(now + duration);
       this.trackPreviewVoice(midi, {
-        sources: [source], gain: gainNode, interrupt, start: now, end: now + duration, releaseSeconds: 0.01,
+        sources: [source], releaseGain, interrupt, start: now, end: now + duration, releaseSeconds: 0.01,
       });
     } catch (error) {
       interrupt.disconnect();
@@ -1144,16 +1144,8 @@ export class AudioEngine {
     if (voice.end <= now) return;
     const end = Math.min(voice.end, now + (fadeOutMs === undefined ? voice.releaseSeconds : Math.max(0, fadeOutMs / 1000)));
     voice.end = end;
-    const gain = voice.gain.gain;
-    if (typeof gain.cancelAndHoldAtTime === 'function') {
-      gain.cancelAndHoldAtTime(now);
-    } else {
-      const currentGain = gain.value;
-      gain.cancelScheduledValues(now);
-      gain.setValueAtTime(currentGain, now);
-    }
-    if (voice.hold !== undefined) gain.setValueAtTime(voice.hold, now);
-    gain.linearRampToValueAtTime(0, end);
+    // 위에서 목록에서 뺐으므로 같은 음을 두 번 줄이지 않습니다.
+    fadeRelease(voice.releaseGain, now, end);
     for (const source of voice.sources) source.stop(end);
   }
 

@@ -30,11 +30,6 @@ export type SynthPreset = {
   vibrato?: { hz: number; cents: number; delay: number };
   /** `seconds`가 있으면 타현 소음, 없으면 음이 이어지는 동안의 숨소리입니다. */
   noise?: { gain: number; ratio: number; seconds?: number };
-  /**
-   * 건반을 뗄 때 음량 envelope을 직접 램프합니다. 먼저 만든 세 악기의 소리를 그대로 두기 위한 값이며,
-   * 없으면 envelope 뒤의 별도 게인에서 끊김 없이 줄입니다.
-   */
-  releaseOnEnvelope?: boolean;
 };
 
 type InstrumentEntry = {
@@ -109,7 +104,7 @@ const table = [
     id: 'bass', label: 'Bass', group: 'Bass', kind: 'synth', gmProgram: 33, gmImport: [[32, 37]],
     preset: {
       oscillators: [{ type: 'sawtooth', cents: 0 }, { type: 'square', cents: -1200 }],
-      cutoff: 900, attack: 0.005, decay: 0.12, sustain: 0.7, release: 0.08, releaseOnEnvelope: true,
+      cutoff: 900, attack: 0.005, decay: 0.12, sustain: 0.7, release: 0.08,
     },
   },
   {
@@ -164,14 +159,14 @@ const table = [
     id: 'pad', label: 'Pad', group: 'Synth', kind: 'synth', gmProgram: 89, gmImport: [[88, 103]],
     preset: {
       oscillators: [{ type: 'sawtooth', cents: -7 }, { type: 'sawtooth', cents: 7 }],
-      cutoff: 2200, attack: 0.25, decay: 0.15, sustain: 0.85, release: 0.5, releaseOnEnvelope: true,
+      cutoff: 2200, attack: 0.25, decay: 0.15, sustain: 0.85, release: 0.5,
     },
   },
   {
     id: 'lead', label: 'Lead', group: 'Synth', kind: 'synth', gmProgram: 80, gmImport: [[80, 87]],
     preset: {
       oscillators: [{ type: 'square', cents: 0 }],
-      cutoff: 3500, attack: 0.005, decay: 0.08, sustain: 0.8, release: 0.12, releaseOnEnvelope: true,
+      cutoff: 3500, attack: 0.005, decay: 0.08, sustain: 0.8, release: 0.12,
     },
   },
 ] as const satisfies readonly InstrumentEntry[];
