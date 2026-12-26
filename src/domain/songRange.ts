@@ -43,8 +43,8 @@ export function songRangeBars(project: Project, range: SongRange): { first: numb
   return { first, last: Math.max(first, Math.ceil(range.endTick / measureTicks)) };
 }
 
-/** 주어진 파트들을 마디 단위로 넓혀 감싸는 범위입니다. 파트가 없으면 첫 마디입니다. */
-export function spanOfParts(project: Project, parts: MidiPart[], fromSongStart: boolean): SongRange {
+/** 주어진 파트들(오디오 조각은 tick 구간)을 마디 단위로 넓혀 감싸는 범위입니다. 없으면 첫 마디입니다. */
+export function spanOfParts(project: Project, parts: Array<Pick<MidiPart, 'startTick' | 'durationTicks'>>, fromSongStart: boolean): SongRange {
   const measureTicks = getMeasureTicks(project);
   let start = fromSongStart || parts.length === 0 ? 0 : Infinity;
   let end = 0;

@@ -78,6 +78,11 @@
 
   /* 状態 */
   --color-warning: #ff9800;
+  --audio-clip-bg: #27496d;
+  --audio-clip-border: #4f83b8;
+  --audio-clip-selected: #1c3854;
+  --audio-clip-wave: #9cc8f5;
+  --audio-clip-text: #ffffff;
   --danger: #ff4d4d;
   --recording: #ff4444;
   --danger-muted: #aa5a5a;
@@ -206,6 +211,11 @@
 
   /* 状態 */
   --color-warning: #8f4a00;
+  --audio-clip-bg: #cfe2f7;
+  --audio-clip-border: #3d6ea3;
+  --audio-clip-selected: #b3d0f0;
+  --audio-clip-wave: #2b5a8c;
+  --audio-clip-text: #10263d;
   --danger: #b71c1c;
   --recording: #ff4444;
   --danger-muted: #b71c1c;

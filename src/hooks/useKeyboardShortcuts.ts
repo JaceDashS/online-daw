@@ -1,9 +1,9 @@
 import { ownsKeyboard } from '../utils/keyboardScope';
 import { useEffect } from 'react';
 import { useUIState } from '../store/uiStore';
+import { removeSelection } from '../store/actions/clipboardActions';
 import { 
   getProject, 
-  removeMultipleMidiParts, 
   mergeMidiParts, 
   undoMidiPartLevel, 
   redoMidiPartLevel, 
@@ -202,8 +202,8 @@ export const useKeyboardShortcuts = (): void => {
         }
         if (ui.selectedClipIds.size > 0) {
           e.preventDefault();
-          // 여러 파트를 한번에 삭제 (히스토리에 하나의 액션으로 기록)
-          removeMultipleMidiParts(Array.from(ui.selectedClipIds));
+          // 선택한 파트와 오디오 조각을 한번에 삭제 (히스토리에 하나의 액션으로 기록)
+          removeSelection(ui.selectedClipIds);
           ui.clearSelectedClipIds();
         }
         return;

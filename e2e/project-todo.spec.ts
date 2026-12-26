@@ -316,6 +316,7 @@ test('keeps each side of a room to its own list, also after a peer retry', async
     await add(host, 'host in room');
     // 방 안의 편집이 오가는 것을 확인해, 그때까지 Todo가 새지 않았음을 봅니다.
     await host.getByTitle('Add Track', { exact: true }).click();
+    await host.getByRole('button', { name: 'Instrument', exact: true }).click();
     await expect(trackHeader(guest, 'Track Control 4')).toBeVisible({ timeout: joinTimeout });
     expect(await titles(guest)).toEqual(['guest in room']);
     expect(await titles(host)).toEqual(['host only', 'host in room']);
@@ -333,6 +334,7 @@ test('keeps each side of a room to its own list, also after a peer retry', async
     await expect.poll(peers).toBe(before + 1);
     await expect.poll(state, { timeout: joinTimeout }).toBe('connected');
     await host.getByTitle('Add Track', { exact: true }).click();
+    await host.getByRole('button', { name: 'Instrument', exact: true }).click();
     await expect(trackHeader(guest, 'Track Control 5')).toBeVisible({ timeout: joinTimeout });
     expect(await titles(guest)).toEqual(['guest in room']);
 

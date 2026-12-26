@@ -48,6 +48,8 @@
 | `frames` | 채널 하나의 샘플 수 |
 | `byteLength` | 파일 크기 |
 
+소리를 쓰는 조각은 선택 필드 `audioClips`에, 오디오 트랙은 `kind: "audio"`로 저장합니다. 뜻과 복구 규칙은 [Audio Tracks](../audio/90-audio-tracks.md#model)를 따릅니다.
+
 형식이 어긋난 항목은 읽을 때 버립니다. 파일이 없는 항목은 목록에 남기고 곡을 열며, 빠진 수를 한 번 알리고 File 메뉴에 표시합니다.
 
 ### Unsaved Sound

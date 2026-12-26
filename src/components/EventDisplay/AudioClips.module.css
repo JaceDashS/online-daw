@@ -1,0 +1,108 @@
+.audioClip,
+.audioClip:hover {
+  background-color: var(--audio-clip-bg);
+  border: 1px solid var(--audio-clip-border);
+  color: var(--audio-clip-text);
+  cursor: grab;
+}
+
+.audioClip.selected {
+  background-color: var(--audio-clip-selected);
+  border-width: 2px;
+}
+
+.audioClip.missing {
+  border-style: dashed;
+  border-color: var(--color-warning);
+}
+
+.name {
+  height: 14px;
+  padding: 0 4px;
+  font-size: 9px;
+  line-height: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.wave {
+  display: block;
+  fill: var(--audio-clip-wave);
+}
+
+.fades {
+  position: absolute;
+  inset: 0;
+  stroke: var(--audio-clip-text);
+  stroke-width: 1;
+}
+
+.gainLine {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 7px;
+  margin-top: -3px;
+  cursor: ns-resize;
+  z-index: 2;
+}
+
+.gainLine::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 3px;
+  border-top: 1px solid var(--audio-clip-text);
+  opacity: 0;
+}
+
+.audioClip:hover .gainLine::after,
+.audioClip.selected .gainLine::after {
+  opacity: 0.6;
+}
+
+.trim {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+  z-index: 3;
+}
+
+.trimLeft {
+  left: -3px;
+}
+
+.trimRight {
+  right: -3px;
+}
+
+.fadeHandle {
+  position: absolute;
+  top: -1px;
+  width: 9px;
+  height: 9px;
+  margin-left: -5px;
+  border-radius: 2px;
+  background-color: var(--audio-clip-text);
+  cursor: ew-resize;
+  opacity: 0;
+  z-index: 4;
+}
+
+.audioClip:hover .fadeHandle,
+.audioClip.selected .fadeHandle {
+  opacity: 0.8;
+}

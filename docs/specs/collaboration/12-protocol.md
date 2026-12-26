@@ -183,3 +183,22 @@ interface PresenceRosterMessage extends P2PMessage {
 - A guest sends `presence` after each `initial-state` and on change. The host sends `presence-roster` on a join, a leave and a change. Each side sends at most one message per 300 ms.
 - A receiver trims names to 24 characters and ignores malformed entries. A guest accepts the roster only from the host.
 - Older clients ignore unknown message types, so no capability check is needed. These messages are queued behind framed transfers like every other message and never interrupt one.
+
+## Audio Tracks And Clips
+
+프로토콜 버전은 3 그대로이다. 이전 클라이언트가 모르는 변경 타입은 경고 후 무시하고 모르는 필드는 읽지 않기 때문이다.
+
+- `track-add`와 초기 상태의 오디오 트랙은 `kind: 'audio'`를 가진다. 악기 트랙의 메시지는 이전과 같다.
+- `audio-clip`은 `clipId`, `trackId`, `value: { action: 'add' | 'update' | 'remove', clip?, sound? }`를 싣는다. `clip`은 조각 전체이고 `sound`는 소리 목록 항목(메타데이터)이다.
+- 조각 변경은 파트처럼 순서대로 모두 보낸다. 트랙보다 먼저 온 조각은 트랙이 올 때까지 기다리고, 지운 조각이나 지운 트랙의 조각은 늦게 온 수정으로 되살아나지 않는다.
+- 소리 데이터는 보내지 않는다. 받는 쪽은 `Sound not received`로 보이고 조용하다.
+
+이전 클라이언트와 섞인 방:
+
+- 이전 게스트와 이전 호스트 모두 `audio-clip`을 경고 후 무시하며 연결은 유지한다.
+- 이전 클라이언트에는 오디오 트랙이 `instrument`가 `audio`인 빈 악기 트랙으로 보이고 조각은 없다.
+- 이전 호스트는 트랙의 `kind`와 조각을 보관하지 않는다. 그 방에 새로 들어오는 참가자는 오디오 트랙을 악기 트랙으로 받는다.
+
+- Input: 새 호스트와 새 게스트
+- Steps: 게스트가 오디오 트랙에서 조각을 옮긴다.
+- Result: 호스트의 같은 조각이 옮겨지고 다른 참가자에게 전달된다.

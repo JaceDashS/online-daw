@@ -162,6 +162,7 @@ test('a new track shows its instrument selector at the default height', async ({
   await openApp(page);
   await newProject(page, 'Empty');
   await page.getByTitle('Add Track').click();
+  await page.getByRole('button', { name: 'Instrument', exact: true }).click();
   const rows = page.locator('[class*="trackItem"]');
   await expect(rows).toHaveCount(2);
   const instrument = rows.nth(1).locator('select');

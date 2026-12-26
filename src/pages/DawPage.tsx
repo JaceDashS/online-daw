@@ -65,7 +65,8 @@ const DawPage: React.FC = () => {
       // 이미 프로젝트에 MIDI 파트가 있으면 로드하지 않음 (새로고침이 아닌 경우)
       const currentProject = getProject();
       // 복구하거나 연 프로젝트는 파트가 없어도 데모로 덮지 않는다.
-      if (getDocumentGeneration() > 0 || currentProject.midiParts.length > 0 || isCollaborationSessionActive()) {
+      if (getDocumentGeneration() > 0 || currentProject.midiParts.length > 0 || currentProject.audioClips?.length
+        || isCollaborationSessionActive()) {
         stopWatching();
         return;
       }

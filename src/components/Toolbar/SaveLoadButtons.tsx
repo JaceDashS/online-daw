@@ -1,6 +1,8 @@
 import { getDocumentGeneration } from '../../store/projectState';
 import { boundFile, quickSaveNativeProject, saveLocationLabel, type ProjectFile } from './projectFiles';
 import SoundLossDialog from './SoundLossDialog';
+import AudioImportDialog from '../AudioImportDialog';
+import { chooseAndImportAudio } from '../audioImport';
 import { pickNewSongFolder, pickSongFolder, supportsSongFolders } from '../../core/songStorage/platformFolders';
 import { readSong, SongFolderError, writeSong, type LoadedSong, type SongFolder } from '../../core/songStorage/songFolder';
 import { SONG_MIDI, songFolderName } from '../../core/songStorage/names';
@@ -513,7 +515,8 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
 
     // 기존 프로젝트에 MIDI 파트가 있으면 확인 모달 표시
     const currentProject = getProject();
-    if (isCollaborationSessionActive() || currentProject.midiParts.length > 0 || currentProject.tracks.length > 1) {
+    if (isCollaborationSessionActive() || currentProject.midiParts.length > 0 || currentProject.audioClips?.length
+      || currentProject.tracks.length > 1) {
       setPendingProject(project);
       setPendingFileInput(input);
       setStartAsNewProject(!isCollaborationSessionActive());
@@ -551,7 +554,8 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     if (preventCollaborativeReplacement()) return;
     // MIDI를 열 때와 같은 기준으로, 잃을 작업이 있으면 먼저 묻는다.
     const currentProject = getProject();
-    if (currentProject.midiParts.length > 0 || currentProject.tracks.length > 1 || hasUnsavedSounds()) {
+    if (currentProject.midiParts.length > 0 || currentProject.audioClips?.length
+      || currentProject.tracks.length > 1 || hasUnsavedSounds()) {
       setPendingNew(kind);
       return;
     }
@@ -1004,6 +1008,19 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
                 </svg>
                 <span>Load MIDI</span>
               </button>
+              <button
+                className={styles.dropdownItem}
+                onClick={() => {
+                  closeFileMenu();
+                  void chooseAndImportAudio(null);
+                }}
+                title="Import audio files as new audio tracks at the playhead"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M4 10V14M8 6V18M12 3V21M16 7V17M20 10V14" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                </svg>
+                <span>Import Audio</span>
+              </button>
             </div>
             <div className={styles.dropdownDivider}></div>
             <div className={styles.dropdownSection}>
@@ -1146,6 +1163,9 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
                     <strong>{exportSummary.notes}</strong> {exportSummary.notes === 1 ? 'note' : 'notes'}
                   </p>
                 )}
+                {saveMode === 'midi' && !!getProject().audioClips?.length && (
+                  <p data-midi-audio-note>Audio is left out. A MIDI file cannot hold audio tracks or clips.</p>
+                )}
               </div>
             </div>
             <div className={styles.modalFooter}>
@@ -1167,6 +1187,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       )}
       
       <SoundLossDialog />
+      <AudioImportDialog />
 
       {/* Confirm Modal */}
       {showConfirmModal && (

@@ -5,6 +5,8 @@ import { createPartTimeMapper } from '../../domain/timing/partTimeMapper';
 import { createClipThumbnail, summarizeClipNotes, visibleClipTicks } from './clipThumbnail';
 import { ClipNotes } from './ClipNotes';
 import { RecordingClip } from './RecordingClip';
+import { AudioLaneClips } from './AudioLaneClips';
+import { isAudioTrack } from '../../domain/audio/audioClips';
 import { getProject } from '../../store/projectStore';
 import { findMidiPartsByTrackId, findMidiPartById } from '../../store/projectState';
 import { isSplitMode } from '../../store/uiStore';
@@ -253,7 +255,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               // Alt 키를 누르고 있을 때만 트랙 레인에서 처리 (새 클립 생성)
               // 마키 선택은 이벤트 디스플레이 레벨에서 처리하므로 이벤트 전파 허용
               // 그리기 도구를 고른 때에는 Alt 없이도 파트를 그린다.
-              if (e.altKey || (drawTool && e.button === 0)) {
+              if (!isAudioTrack(track) && (e.altKey || (drawTool && e.button === 0))) {
                 e.stopPropagation(); // Alt 키가 있을 때만 이벤트 전파 차단
                 onTrackMouseDown(e, track.id);
               } else {
@@ -283,7 +285,16 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               />
             ))}
             
-            {findMidiPartsByTrackId(track.id).length === 0 && (
+            {isAudioTrack(track) ? (
+              <AudioLaneClips
+                trackId={track.id}
+                height={trackHeight}
+                pixelsPerSecond={pixelsPerSecond}
+                visibleStartTime={visibleStartTime}
+                visibleEndTime={visibleEndTime}
+                selectedClipIds={selectedClipIds}
+              />
+            ) : findMidiPartsByTrackId(track.id).length === 0 && (
               <span className={styles.emptyTrackHint} data-empty-track-hint>Double-click to add a part</span>
             )}
 

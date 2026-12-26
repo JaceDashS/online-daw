@@ -88,12 +88,20 @@ const newEmptyProject = async (page: Page) => {
   await expect(page.locator('[data-part-id]')).toHaveCount(0);
 };
 
-/** 소리 화면이 아직 없으므로 앱의 소리 저장소에 직접 넣습니다. */
+/** 앱의 소리 저장소에 직접 넣고, 저장에 남도록 조각이 쓰게 합니다. */
 const addSound = (page: Page, frames = 4000) => page.evaluate(async (bytes) => {
   const path = '/src/core/sounds/soundStore.ts';
   const store = await import(/* @vite-ignore */ path);
-  return await store.addSound(new Uint8Array(bytes),
+  const id = await store.addSound(new Uint8Array(bytes),
     { originalName: 'take.wav', extension: 'wav', sampleRate: 8000, channels: 1, frames: (bytes.length - 44) / 2 }) as string;
+  const [edits, audio] = await Promise.all(['/src/store/actions/userEdits.ts', '/src/domain/audio/audioClips.ts']
+    .map(module => import(/* @vite-ignore */ module)));
+  const track = audio.createAudioTrack('Voice');
+  edits.addTracksByUser([track], [], [{
+    id: `clip-${id}`, trackId: track.id, soundId: id, startTick: 0, offsetSeconds: 0, durationSeconds: 0.5,
+    gain: 1, fadeInSeconds: 0, fadeOutSeconds: 0,
+  }]);
+  return id;
 }, [...wavBytes(frames)]);
 
 async function soundZip(): Promise<Buffer> {
@@ -101,6 +109,15 @@ async function soundZip(): Promise<Buffer> {
   const wav = wavBytes(4000);
   project.audioFiles = [{
     id: 'take-1', file: 'take-1.wav', originalName: 'take.wav', sampleRate: 8000, channels: 1, frames: 4000, byteLength: wav.length,
+  }];
+  // 저장에는 조각이 쓰는 소리만 남습니다.
+  project.tracks.push({
+    id: 'voice', name: 'Voice', kind: 'audio', instrument: 'audio', volume: 0.8, pan: 0, effects: [], solo: false, mute: false,
+    mutedBySolo: false,
+  });
+  project.audioClips = [{
+    id: 'clip-take-1', trackId: 'voice', soundId: 'take-1', startTick: 0, offsetSeconds: 0, durationSeconds: 0.5,
+    gain: 1, fadeInSeconds: 0, fadeOutSeconds: 0,
   }];
   const zip = await writeZip([
     { name: 'Band/project.json', data: new Blob([JSON.stringify(project)]) },

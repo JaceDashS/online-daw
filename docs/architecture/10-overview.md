@@ -25,3 +25,7 @@ The app opens feedback locally and retains the existing comments API and authent
 ## MIDI Input And Recording
 
 `src/core/midi-input/` reads Web MIDI and plays held keys through the audio engine. `src/core/recording/` turns the same messages into notes and writes them to the store when the recording ends, so playback, history and collaboration see one ordinary part change. See [MIDI Keyboard and Recording Design](../design/audio/70-midi-keyboard-recording.md).
+
+## Audio Clips
+
+`src/domain/audio/` holds the pure clip, WAV and peak calculations. `src/core/sounds/` imports files and reads waveforms, and `src/core/audio/audioClipPlayer.ts` schedules short slices read from the stored WAV into the same track chain as the instruments. The playback controller only hands it the audio anchor, the loop and the lookahead. See [Audio Tracks Design](../design/audio/90-audio-tracks.md).

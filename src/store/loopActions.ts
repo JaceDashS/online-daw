@@ -1,4 +1,5 @@
 import { readSongRange, spanOfParts } from '../domain/songRange';
+import { clipSpan } from '../domain/audio/audioClips';
 import { getProject } from './projectState';
 import { setSongRange } from './projectActions';
 
@@ -16,10 +17,16 @@ export function toggleLoop(ui: LoopUi): void {
   }
   const project = getProject();
   if (!readSongRange(project)) {
-    const selected = project.midiParts.filter(part => ui.selectedClipIds.has(part.id));
+    const clips = project.audioClips ?? [];
+    const spans = (items: Array<{ id: string }>) => [
+      ...project.midiParts.filter(part => items.includes(part)),
+      ...clips.filter(clip => items.includes(clip)).map(clip => clipSpan(project, clip)),
+    ];
+    const all = [...project.midiParts, ...clips];
+    const selected = all.filter(item => ui.selectedClipIds.has(item.id));
     setSongRange(selected.length > 0
-      ? spanOfParts(project, selected, false)
-      : spanOfParts(project, project.midiParts, true));
+      ? spanOfParts(project, spans(selected), false)
+      : spanOfParts(project, spans(all), true));
   }
   ui.setLoopOn(true);
 }

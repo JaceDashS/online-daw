@@ -6,6 +6,10 @@ import type { Track } from '../../types/project';
 import { INSTRUMENTS } from '../../core/audio/instruments';
 import { describeMidiProgram } from '../../core/midi/describeMidiProgram';
 import styles from './TrackList.module.css';
+import { AddTrackButton, type NewTrackKind } from './AddTrackButton';
+import { createAudioTrack, isAudioTrack } from '../../domain/audio/audioClips';
+import { getAudioClips } from '../../store/actions/audioClipActions';
+import { chooseAndImportAudio } from '../audioImport';
 import { UI_CONSTANTS, AUDIO_CONSTANTS } from '../../constants/ui';
 import { useTimelineScrollTop } from '../../store/timelineScrollStore';
 import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
@@ -39,7 +43,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
   // 프로젝트 변경 구독 (트랙 추가/삭제 감지)
   useEffect(() => {
     const unsubscribeProject = subscribeToProjectChanges((event) => {
-      if (event.type === 'track' || event.type === 'replace') {
+      if (event.type === 'track' || event.type === 'audioClip' || event.type === 'replace') {
         // 트랙 추가/삭제 시 최신 트랙 목록으로 업데이트
         setTracks([...getProject().tracks]);
       }
@@ -285,14 +289,16 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
     return heights;
   }, [onTrackHeightsChange]);
 
-  const handleAddTrack = () => {
+  const handleAddTrack = (kind: NewTrackKind) => {
     const currentTracks = getProject().tracks;
     if (currentTracks.length >= 10) {
       alert('You can add up to 10 tracks.');
       return;
     }
     const trackNumber = currentTracks.length + 1;
-    const newTrack: Track = {
+    const newTrack: Track = kind === 'audio' ? createAudioTrack(
+      `Audio ${currentTracks.filter(isAudioTrack).length + 1}`,
+    ) : {
       id: `track-${Date.now()}`,
       name: `Track Control ${trackNumber}`,
       instrument: 'piano',
@@ -604,20 +610,36 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
                 <span className={styles.sliderValue}>{formatPan(track.pan)}</span>
               </div>
             </div>
-            <div className={styles.controlRow}>
-              <span className={styles.trackControlLabel}>Inst</span>
-              <select
-                className={styles.instrumentSelect}
-                title={describeMidiProgram(track)}
-                value={track.instrument}
-                onChange={(e) => handleInstrumentChange(track.id, e.target.value)}
-                onClick={(e) => e.stopPropagation()}
-              >
-                {INSTRUMENTS.map(({ id, label }) => (
-                  <option key={id} value={id}>{label}</option>
-                ))}
-              </select>
-            </div>
+            {isAudioTrack(track) ? (
+              <div className={styles.controlRow} data-audio-track-row>
+                <span className={styles.trackControlLabel}>Clip</span>
+                <button
+                  className={styles.instrumentSelect}
+                  title="Import audio files onto this track at the playhead"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void chooseAndImportAudio(track.id);
+                  }}
+                >
+                  Audio ({getAudioClips().filter(clip => clip.trackId === track.id).length}) Import...
+                </button>
+              </div>
+            ) : (
+              <div className={styles.controlRow}>
+                <span className={styles.trackControlLabel}>Inst</span>
+                <select
+                  className={styles.instrumentSelect}
+                  title={describeMidiProgram(track)}
+                  value={track.instrument}
+                  onChange={(e) => handleInstrumentChange(track.id, e.target.value)}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {INSTRUMENTS.map(({ id, label }) => (
+                    <option key={id} value={id}>{label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           <div 
             className={styles.resizeHandle}
@@ -625,17 +647,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
           />
         </div>
       ))}
-      {tracks.length < 10 && (
-        <div className={styles.addTrackButtonContainer}>
-          <button 
-            className={styles.addTrackButton}
-            onClick={handleAddTrack}
-            title="Add Track"
-          >
-            +
-          </button>
-        </div>
-      )}
+      {tracks.length < 10 && <AddTrackButton onAdd={handleAddTrack} />}
     </div>
   );
 });

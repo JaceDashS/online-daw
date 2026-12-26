@@ -57,6 +57,7 @@ export const deleteHistory = noteHistory.deleteHistory;
 export type MidiPartLevelAction =
   | ({ scope: 'part' } & partHistory.TimeSignatureAction)
   | ({ scope: 'part' } & partHistory.EditAction)
+  | { scope: 'part'; type: 'group'; actions: MidiPartLevelAction[] }
   | { scope: 'part'; type: 'trimStart'; partId: string; delta: number; durationDelta: number }
   | { scope: 'part'; type: 'addPart'; part: MidiPart }
   | { scope: 'part'; type: 'removePart'; part: MidiPart }
@@ -157,6 +158,7 @@ function canReplayPartAction(action: MidiPartLevelAction, undo: boolean): boolea
   };
   switch (action.type) {
     case 'edit': return action.canApply(undo);
+    case 'group': return action.actions.every(item => canReplayPartAction(item, undo));
     case 'trimStart': required = [action.partId]; break;
     case 'updatePart': return validUpdate(action);
     case 'updateMultipleParts': return action.updates.every(validUpdate);
@@ -205,6 +207,7 @@ function captureRemovedParts(action: MidiPartLevelAction, undo: boolean): MidiPa
     return live ? { ...structuredClone(live), historyIndex: getMidiPartHistory(part.id).undoStack.length } : part;
   };
   switch (action.type) {
+    case 'group': return { ...action, actions: action.actions.map(item => captureRemovedParts(item, undo)) };
     case 'addPart': return undo ? { ...action, part: capture(action.part) } : action;
     case 'removePart': return undo ? action : { ...action, part: capture(action.part) };
     case 'removeMultipleParts': return undo ? action : { ...action, parts: action.parts.map(capture) };

@@ -9,6 +9,10 @@ import { buildPlaybackEvents, isTrackAudible, type NoteEvent } from './buildPlay
 import { getScheduleLogEnabled } from '../../utils/debugLogToggles';
 import { enqueueDebugLog } from '../../utils/debugLogger';
 import { Metronome } from './Metronome';
+import { AudioClipPlayer } from './audioClipPlayer';
+import { createSoundBlocks } from './soundBlocks';
+import { getSound } from '../sounds/soundStore';
+import { subscribeToAudioClipChanges } from '../../store/projectEvents';
 import {
   createPlaybackAnchor,
   getAudioTimeForTimelineTime,
@@ -84,6 +88,8 @@ export type CountIn = { beats: number; beatSeconds: number };
 export class PlaybackController {
   private engine = playbackAudioEngine;
   private metronome = new Metronome();
+  private soundBlocks = createSoundBlocks(getSound);
+  private clips = new AudioClipPlayer(() => this.engine.clipOutput(), this.soundBlocks);
   private isMetronomeEnabled = false;
   
   /**
@@ -271,6 +277,7 @@ export class PlaybackController {
     };
     subscribeToMidiPartChanges(markEdited);
     subscribeToMidiNoteChanges(markEdited);
+    subscribeToAudioClipChanges(markEdited);
 
     // 프로젝트 변경을 구독하여 BPM/time signature 변경 시 타이밍 업데이트
     subscribeToProjectChanges((event) => {
@@ -283,6 +290,8 @@ export class PlaybackController {
         this.projectSnapshot = project;
         this.projectReplaced = true;
         this.engine.stopAll();
+        this.clips.reset();
+        this.soundBlocks.clear();
         this.metronome.clearScheduledTicks();
         this.queueEventRefresh();
       }
@@ -375,6 +384,7 @@ export class PlaybackController {
     this.syncProjectTracks(project);
     if (this.isPlaying) {
       this.engine.stopAll();
+      this.clips.reset();
       this.metronome.clearScheduledTicks();
     }
     this.projectSnapshot = project;
@@ -493,7 +503,10 @@ export class PlaybackController {
     const prefetchProject = this.projectSnapshot ?? project;
     const prebuiltEvents = this.buildEvents(prefetchProject);
     const prebuiltRevision = this.projectRevision;
-    await this.engine.prefetchSamplesForEvents(prebuiltEvents);
+    await Promise.all([
+      this.engine.prefetchSamplesForEvents(prebuiltEvents),
+      this.clips.prime(prefetchProject, playbackTime),
+    ]);
     if (!this.isPlaying || token !== this.startToken) {
       return null;
     }
@@ -552,6 +565,7 @@ export class PlaybackController {
     this.startToken += 1;
     this.clearScheduleTimer();
     this.engine.stopAll();
+    this.clips.reset();
     this.metronome.clearScheduledTicks();
     this.playbackAnchor = null;
     this.loop = null;
@@ -567,6 +581,7 @@ export class PlaybackController {
     this.startToken += 1;
     this.clearScheduleTimer();
     this.engine.stopAll();
+    this.clips.reset();
     this.metronome.clearScheduledTicks();
     this.playbackAnchor = null;
     this.loop = null;
@@ -591,8 +606,10 @@ export class PlaybackController {
     // Invalidate the old schedule synchronously, before the first await: stop old voices and
     // discard pending sample-load retries so nothing from the old position can start during the wait.
     this.engine.stopAll();
+    this.clips.reset();
     this.metronome.clearScheduledTicks();
     await this.engine.ensureRunning();
+    if (project.audioClips?.length) await this.clips.prime(project, playbackTime);
     if (!this.isPlaying || token !== this.startToken) {
       return null;
     }
@@ -691,6 +708,7 @@ export class PlaybackController {
     this.events = this.buildEvents(this.projectSnapshot);
     const moved = this.applyLoopChange(this.projectSnapshot);
     this.reconcileFutureVoices();
+    this.updateClips();
     if ((this.clickTimingDirty || moved) && this.isMetronomeEnabled) {
       this.metronome.clearScheduledTicks();
       for (const segment of this.segments(this.currentPosition(), this.cursor)) {
@@ -872,6 +890,7 @@ export class PlaybackController {
         lookaheadSeconds: this.scheduleLookaheadSeconds,
       });
     }
+    this.updateClips();
     const effectiveLookahead = getEffectiveLookaheadSeconds(this.scheduleLookaheadSeconds, this.autoLookahead);
     const windowEnd = playbackTime + effectiveLookahead;
     if (windowEnd <= scheduledUntil) {
@@ -901,6 +920,14 @@ export class PlaybackController {
       });
     }
     this.cursor = target;
+  }
+
+  private updateClips(): void {
+    if (!this.projectSnapshot || !this.playbackAnchor) return;
+    this.clips.update({
+      project: this.projectSnapshot, anchor: this.playbackAnchor, loop: this.loop,
+      lookaheadSeconds: getEffectiveLookaheadSeconds(this.scheduleLookaheadSeconds, this.autoLookahead),
+    });
   }
 
   /**
@@ -1030,6 +1057,8 @@ export class PlaybackController {
     
     // 모든 오디오 소스 중지
     this.engine.stopAll();
+    this.clips.reset();
+    this.soundBlocks.clear();
     
     // AudioEngine 리소스 해제
     this.metronome.clearScheduledTicks();

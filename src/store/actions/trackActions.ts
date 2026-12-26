@@ -9,6 +9,7 @@ import type { Track, Effect } from '../../types/project';
 import { getProject, addTrackToProject, removeTrackFromProject, findTrackById, findMidiPartsByTrackId } from '../projectState';
 import { notifyProjectChange, notifyTrackChange } from '../projectEvents';
 import { removeMidiPart } from '../midiPartActions';
+import { dropAudioClip, getAudioClips } from './audioClipActions';
 import { checkAndUpdatePartyTime } from '../../utils/partyTime';
 import { preloadPlaybackSamples } from '../../utils/audioPreload';
 
@@ -75,6 +76,8 @@ export const removeTrack = (trackId: string): void => {
     removeMidiPart(part.id, true); // skipHistory=true로 설정하여 개별 히스토리 추가 방지
   });
   
+  getAudioClips().filter(clip => clip.trackId === trackId).forEach(clip => dropAudioClip(clip.id));
+
   // 트랙 삭제
   removeTrackFromProject(trackId);
   if (removedTrack.solo && !getProject().tracks.some(track => track.solo)) {

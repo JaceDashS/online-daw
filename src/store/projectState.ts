@@ -11,6 +11,7 @@ import { clearProjectNoteHistory } from './history/noteHistory';
 import { clearProjectPartHistory } from './history/partHistory';
 import { repairTodos } from '../domain/todos';
 import { repairAudioFiles } from '../domain/sounds';
+import { isAudioTrack, repairAudioClips } from '../domain/audio/audioClips';
 import { generateUUID } from '../core/sync/utils/uuid';
 import { showWarning } from '../utils/toastStore';
 import { normalizeLoadedRange } from '../domain/songRange';
@@ -113,6 +114,7 @@ export const setProject = (project: Project, skipMigration = false): void => {
 
   const droppedTodos = repairProjectTodos(projectToLoad);
   repairProjectAudioFiles(projectToLoad);
+  const droppedAudio = repairProjectAudioTracks(projectToLoad);
 
   // 프로젝트 설정은 검증이 끝난 후에만 수행합니다.
   const replaced = projectToLoad !== currentProject;
@@ -143,6 +145,9 @@ export const setProject = (project: Project, skipMigration = false): void => {
       ? 'The Todo list in this project could not be read and was left empty.'
       : `${droppedTodos} unreadable Todo ${droppedTodos === 1 ? 'item was' : 'items were'} left out of this project.`, 10000);
   }
+  if (droppedAudio > 0) {
+    showWarning(`${droppedAudio} unreadable audio ${droppedAudio === 1 ? 'item was' : 'items were'} left out of this project.`, 10000);
+  }
   // AudioContext 자동 재생 정책 위반 방지를 위해 자동 프리로드 제거
   // void preloadPlaybackSamples(projectToLoad);
   
@@ -170,6 +175,33 @@ function repairProjectAudioFiles(project: Project): void {
   const audioFiles = repairAudioFiles(project.audioFiles);
   if (audioFiles.length > 0) project.audioFiles = audioFiles;
   else delete project.audioFiles;
+}
+
+/**
+ * 오디오 트랙에는 파트가 없고 조각은 오디오 트랙에만 있게 고칩니다.
+ * @returns 버린 조각과 파트의 수
+ */
+function repairProjectAudioTracks(project: Project): number {
+  let dropped = 0;
+  for (const track of project.tracks) {
+    if (track.kind !== undefined && track.kind !== 'audio' && track.kind !== 'instrument') delete track.kind;
+    if (!isAudioTrack(track) || !project.midiParts.some(part => part.trackId === track.id)) continue;
+    const hasClips = Array.isArray(project.audioClips)
+      && project.audioClips.some(clip => clip?.trackId === track.id);
+    if (hasClips) {
+      const rest = project.midiParts.filter(part => part.trackId !== track.id);
+      dropped += project.midiParts.length - rest.length;
+      project.midiParts = rest;
+    } else {
+      // 종류만 잘못 적힌 트랙은 노트를 살립니다.
+      delete track.kind;
+      track.instrument = 'piano';
+    }
+  }
+  const audio = repairAudioClips(project.audioClips, project.tracks, project.midiParts.map(part => part.id));
+  if (audio.clips.length > 0) project.audioClips = audio.clips;
+  else delete project.audioClips;
+  return dropped + audio.dropped;
 }
 
 /** setProject가 쓰는 마이그레이션과 검증입니다. 입력 객체를 고칠 수 있습니다. */

@@ -246,3 +246,16 @@ One ordered transport message carrying a byte slice of a logical collaboration m
 - Definition: The name a user chooses to show in rooms. It is stored on the computer and is empty by default.
 - Code: `getDisplayName`, `setDisplayName`.
 - Avoid: "account name", "user name".
+
+## Audio Track
+
+- Definition: A track that holds audio clips instead of MIDI parts. A track without a kind is an instrument track.
+- Code: `Track.kind`, `isAudioTrack`.
+- Related documentation: [Audio Tracks](specs/audio/90-audio-tracks.md).
+
+## Audio Clip
+
+- Definition: A placement of a range of one sound asset on an audio track. Its start is a musical position and its length is real time.
+- Code: `AudioClip`, `Project.audioClips`, `src/domain/audio/audioClips.ts`.
+- Related documentation: [Audio Tracks](specs/audio/90-audio-tracks.md#model).
+- Avoid: "part" for this item. A part holds MIDI notes. "region" and "sample".

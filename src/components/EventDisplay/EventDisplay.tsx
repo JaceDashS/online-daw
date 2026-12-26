@@ -1,3 +1,9 @@
+import { clipSpan, isAudioTrack } from '../../domain/audio/audioClips';
+import { getAudioClips } from '../../store/actions/audioClipActions';
+import { groupPartHistory } from '../../store/history/partHistory';
+import { findTrackById } from '../../store/projectState';
+import { moveSelectedClips } from './audioClipDrag';
+import { useAudioFileDrop } from './useAudioFileDrop';
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { addMidiPart, updateMidiPart, trimMidiPartStart, updateMultipleMidiParts, splitMidiPart, cloneMultipleMidiParts, mergeMidiParts, preparePartLevelHistoryEntries, addPartLevelHistoryEntry, setFlushPendingHistoryCallback } from '../../store/projectStore';
@@ -781,6 +787,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
 
   const handleLaneDoubleClick = (e: React.MouseEvent, trackId: string) => {
     if (ui.cursorMode !== null || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (isAudioTrack(findTrackById(trackId))) return;
     const rect = contentRef.current?.getBoundingClientRect();
     if (!rect) return;
     const x = e.clientX - rect.left;
@@ -1057,7 +1064,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
     const effectiveTimeSignature = timeSignature || getTimeSignature(project);
     const effectivePpqn = ppqn || getPpqn(project);
 
-    return calculatePartDropPosition({
+    const position = calculatePartDropPosition({
       partDragStart,
       partDragOffset: partDragOffsetRef.current,
       draggedPartsInfo,
@@ -1071,6 +1078,13 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
       timeSignature: effectiveTimeSignature,
       ppqn: effectivePpqn,
     });
+    // 파트는 오디오 트랙에 놓을 수 없으므로 원래 트랙에 둡니다.
+    return position && {
+      ...position,
+      partDropPositions: position.partDropPositions.map(drop => isAudioTrack(findTrackById(drop.newTrackId))
+        ? { ...drop, newTrackId: draggedPartsInfo.find(info => info.partId === drop.partId)!.originalTrackId }
+        : drop),
+    };
   }, [isDraggingPart, partDragStart, draggedPartId, draggedPartsInfo, pixelsPerSecond, tracks, trackHeights, isTrackMovingMode, ui.isQuantizeEnabled, bpm, timeSignature, ppqn]);
 
   // ???? ??? ?? ???
@@ -1146,7 +1160,11 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
         return { partId, newMeasureStart: measureStart, newTrackId };
       });
       
-      const newPartIds = cloneMultipleMidiParts(clones);
+      let newPartIds: string[] = [];
+      groupPartHistory(() => {
+        newPartIds = cloneMultipleMidiParts(clones);
+        newPartIds = [...newPartIds, ...moveSelectedClips(ui.selectedClipIds, dropPosition.baseTickDelta, true)];
+      });
       
       if (newPartIds.length > 0) {
         ui.setSelectedClipIds(new Set(newPartIds));
@@ -1171,6 +1189,15 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
       }
       
       // ???? ???? ref? ??
+      // 조각도 함께 옮기면 둘을 바로 한 단계로 기록합니다.
+      if (getAudioClips().some(clip => ui.selectedClipIds.has(clip.id))) {
+        groupPartHistory(() => {
+          addPartLevelHistoryEntry({ type: 'updateMultipleParts', updates: historyEntries });
+          moveSelectedClips(ui.selectedClipIds, dropPosition.baseTickDelta, false);
+        });
+        resetPartDragState();
+        return;
+      }
       pendingHistoryEntriesRef.current = { generation: getHistoryGeneration(), updates: historyEntries };
       isHistoryFlushedRef.current = false;
       
@@ -1221,7 +1248,12 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
         const selectedIds = calculateMarqueeSelectedPartIds({
           selectionRectangle: selectRect,
           tracks: currentProject.tracks,
-          midiParts: currentProject.midiParts,
+          midiParts: [
+            ...currentProject.midiParts,
+            ...(currentProject.audioClips ?? []).map(clip => ({
+              id: clip.id, trackId: clip.trackId, ...clipSpan(currentProject, clip),
+            })),
+          ],
           trackHeights,
           tempoMap: currentProject.timing?.tempoMap ?? [],
           timeSignature: projectTimeSignature,
@@ -1676,6 +1708,12 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
     };
   }, [pixelsPerSecond, ui]);
 
+  const audioDrop = useAudioFileDrop({
+    contentRef, pixelsPerSecond,
+    snap: ui.isQuantizeEnabled ? grid.snapTime : undefined,
+    onPlaced: clips => ui.setSelectedClipIds(new Set(clips.map(clip => clip.clipId))),
+  });
+
   // 그리기 도구의 미리보기는 실제로 만들어질 마디 범위를 보여 준다.
   let previewStart: { x: number; y: number; trackId: string } | null = dragStart;
   let previewEnd = dragCurrent;
@@ -1725,6 +1763,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
     <div 
       className={styles.eventDisplay} 
       ref={containerRef}
+      {...audioDrop}
     >
       <div 
         ref={contentRef} 

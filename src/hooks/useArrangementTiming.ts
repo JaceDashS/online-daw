@@ -2,12 +2,14 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { getProject, subscribeToProjectChanges } from '../store/projectStore';
 import { createArrangementGrid } from '../components/EventDisplay/arrangementGrid';
 import { getPpqn, getTimeSignature } from '../utils/midiTickUtils';
+import { clipEndTick } from '../domain/audio/audioClips';
 
 /** 격자와 타임라인 폭을 바꾸는 값만 모은 문자열입니다. 같으면 다시 렌더링하지 않습니다. */
 function readTimingKey(): string {
   const project = getProject();
   let endTick = 0;
   for (const part of project.midiParts) endTick = Math.max(endTick, part.startTick + part.durationTicks);
+  for (const clip of project.audioClips ?? []) endTick = Math.max(endTick, clipEndTick(project, clip));
   return JSON.stringify([project.timing?.tempoMap ?? [], getTimeSignature(project), getPpqn(project), endTick]);
 }
 

@@ -31,6 +31,8 @@ export interface EditAction {
 export type MidiPartLevelAction =
   | TimeSignatureAction
   | EditAction
+  /** 파트와 오디오 조각처럼 여러 기록이 한 번의 조작일 때 */
+  | { type: 'group'; actions: MidiPartLevelAction[] }
   | { type: 'trimStart'; partId: string; delta: number; durationDelta: number }
   | { type: 'addPart'; part: MidiPart }
   | { type: 'removePart'; part: MidiPart }
@@ -85,6 +87,20 @@ export function addPartLevelHistoryEntry(action: MidiPartLevelAction, generation
   midiPartLevelHistory.redoStack.length = 0; // Redo 스택 초기화
   if (midiPartLevelHistory.undoStack.length > MAX_PART_LEVEL_HISTORY) {
     midiPartLevelHistory.undoStack.shift();
+  }
+}
+
+/** `work`가 남긴 기록들을 실행 취소 한 번으로 묶습니다. */
+export function groupPartHistory<T>(work: () => T): T {
+  // 앞 조작의 늦은 기록(파트 끌기)이 묶음에 들어가지 않게 먼저 남깁니다.
+  flushPendingHistory();
+  const stack = midiPartLevelHistory.undoStack;
+  const mark = stack[stack.length - 1];
+  try {
+    return work();
+  } finally {
+    const from = mark ? stack.lastIndexOf(mark) + 1 : 0;
+    if ((!mark || from > 0) && stack.length - from > 1) stack.push({ type: 'group', actions: stack.splice(from) });
   }
 }
 

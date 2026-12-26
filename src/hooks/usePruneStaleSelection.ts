@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { subscribeToProjectChanges } from '../store/projectStore';
 import { findMidiPartById, findTrackById } from '../store/projectState';
+import { findAudioClip } from '../store/actions/audioClipActions';
 import { useUIState } from '../store/uiStore';
 import { getHoveredPartId, setHoveredPartId } from '../store/partHoverStore';
 
@@ -22,7 +23,7 @@ export const usePruneStaleSelection = (): void => {
       setSelectedTrackId(null);
     }
     if (selectedClipIds.size > 0) {
-      const remaining = [...selectedClipIds].filter((id) => findMidiPartById(id));
+      const remaining = [...selectedClipIds].filter((id) => findMidiPartById(id) || findAudioClip(id));
       if (remaining.length !== selectedClipIds.size) setSelectedClipIds(new Set(remaining));
     }
     if (editingPartId && !findMidiPartById(editingPartId)) {

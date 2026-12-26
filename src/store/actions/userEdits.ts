@@ -4,7 +4,8 @@
  * 뮤트와 솔로는 듣는 방법이라서 기록하지 않는다.
  */
 
-import type { Effect, MidiPart, Track } from '../../types/project';
+import type { AudioClip, Effect, MidiPart, Track } from '../../types/project';
+import { dropAudioClip, findAudioClip, getAudioClips, isOnAudioTrack, putAudioClip } from './audioClipActions';
 import { getProject, findTrackById, findMidiPartById, findMidiPartsByTrackId } from '../projectState';
 import { addTrack, removeTrack, updateTrack } from './trackActions';
 import { addMidiPart, removeMidiPart } from '../midiPartActions';
@@ -183,6 +184,87 @@ export function editTimeSignature(next: [number, number]): void {
 }
 
 // ---------------------------------------------------------------------------
+// オーディオクリップ
+// ---------------------------------------------------------------------------
+
+/** `before`가 null이면 추가, `after`가 null이면 삭제이다. */
+export interface ClipChange { before: AudioClip | null; after: AudioClip | null }
+
+const CLIP_FIELDS = [
+  'trackId', 'startTick', 'offsetSeconds', 'durationSeconds', 'gain', 'fadeInSeconds', 'fadeOutSeconds',
+] as const;
+
+const changesClip = ({ before, after }: ClipChange) =>
+  !before || !after ? before !== after : CLIP_FIELDS.some(field => before[field] !== after[field]);
+
+function clipChangeApplies({ before, after }: ClipChange, undo: boolean): boolean {
+  const from = undo ? after : before;
+  const to = undo ? before : after;
+  if (!from) return !findAudioClip(to!.id) && isOnAudioTrack(to!.trackId);
+  const live = findAudioClip(from.id);
+  if (!live) return false;
+  // 그 뒤에 협업 상대가 바꾼 값은 덮어쓰지 않는다.
+  return !to || (isOnAudioTrack(to.trackId)
+    && CLIP_FIELDS.every(field => from[field] === to[field] || live[field] === from[field]));
+}
+
+function applyClipChange({ before, after }: ClipChange, undo: boolean): void {
+  const from = undo ? after : before;
+  const to = undo ? before : after;
+  if (!to) {
+    // 되살릴 때에는 지우기 직전의 내용을 써야 한다.
+    Object.assign(from!, findAudioClip(from!.id));
+    dropAudioClip(from!.id);
+  } else if (!from) {
+    putAudioClip(to);
+  } else {
+    const next = { ...findAudioClip(from.id)! };
+    for (const field of CLIP_FIELDS) {
+      if (from[field] !== to[field]) Object.assign(next, { [field]: to[field] });
+    }
+    putAudioClip(next);
+  }
+}
+
+function clipAction(data: { changes: ClipChange[] }): EditAction {
+  return {
+    type: 'edit',
+    data,
+    canApply: undo => data.changes.every(change => clipChangeApplies(change, undo)),
+    apply: undo => {
+      last = null;
+      const changes = undo ? [...data.changes].reverse() : data.changes;
+      changes.forEach(change => applyClipChange(change, undo));
+    },
+  };
+}
+
+/**
+ * 조각 편집 하나를 적용하고 기록한다. `gestureKey`가 있으면 같은 조각에 이어지는 변경을 합친다.
+ * @returns 바뀐 것이 있으면 true
+ */
+export function editAudioClips(changes: ClipChange[], gestureKey?: string): boolean {
+  const wanted = structuredClone(changes.filter(changesClip))
+    .filter(change => clipChangeApplies(change, false));
+  if (!wanted.length) return false;
+  flushPendingHistory();
+  const ids = wanted.map(change => (change.after ?? change.before)!.id).join();
+  const key = gestureKey === undefined ? undefined : `clips:${ids}:${gestureKey}`;
+  const previous = key ? ongoing(key) : null;
+  wanted.forEach(change => applyClipChange(change, false));
+  if (previous?.type !== 'edit') {
+    push(clipAction({ changes: wanted }), key);
+    return true;
+  }
+  const data = previous.data as { changes: ClipChange[] };
+  data.changes.forEach((change, index) => { change.after = wanted[index].after; });
+  // 되돌아온 조작은 남길 것이 없다.
+  if (!data.changes.some(changesClip)) getPartLevelHistory().undoStack.pop();
+  else remember(previous, key!);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // トラックの追加と削除
 // ---------------------------------------------------------------------------
 
@@ -191,6 +273,8 @@ interface TrackSetData {
   tracks: Array<{ trackId: string; track?: Track; index: number }>;
   partIds: string[];
   parts: MidiPart[];
+  clipIds: string[];
+  clips: AudioClip[];
 }
 
 /** 트랙과 파트를 내용을 보관한 뒤 없앤다. */
@@ -206,7 +290,12 @@ function takeOut(data: TrackSetData): void {
     const part = findMidiPartById(id);
     return part ? [structuredClone(part)] : [];
   });
+  data.clips = data.clipIds.flatMap(id => {
+    const clip = findAudioClip(id);
+    return clip ? [{ ...clip }] : [];
+  });
   data.parts.forEach(part => removeMidiPart(part.id, true));
+  data.clips.forEach(clip => dropAudioClip(clip.id));
   data.tracks.forEach(item => removeTrack(item.trackId));
 }
 
@@ -228,6 +317,7 @@ function putBack(data: TrackSetData): void {
     }, 'peer', Math.min(item.index, getProject().tracks.length));
   }
   data.parts.forEach(part => addMidiPart(structuredClone(part), true));
+  data.clips.forEach(putAudioClip);
 }
 
 /** `removes`가 true이면 삭제 기록이고, false이면 추가 기록이다. */
@@ -239,12 +329,15 @@ function trackSetAction(data: TrackSetData, removes: boolean): EditAction {
     canApply: undo => {
       if (!taking(undo)) {
         return data.parts.every(part => !findMidiPartById(part.id)
-          && (data.tracks.some(item => item.trackId === part.trackId) || !!findTrackById(part.trackId)));
+          && (data.tracks.some(item => item.trackId === part.trackId) || !!findTrackById(part.trackId)))
+          && data.clips.every(clip => !findAudioClip(clip.id)
+            && (data.tracks.some(item => item.trackId === clip.trackId) || isOnAudioTrack(clip.trackId)));
       }
       if (!data.tracks.every(item => findTrackById(item.trackId))) return false;
       // 추가를 되돌릴 때, 기록에 없는 파트(상대가 만든 것)가 있는 트랙은 지우지 않는다.
       return removes || data.tracks.every(item => findMidiPartsByTrackId(item.trackId)
-        .every(part => data.partIds.includes(part.id)));
+        .every(part => data.partIds.includes(part.id))
+        && getAudioClips().every(clip => clip.trackId !== item.trackId || data.clipIds.includes(clip.id)));
     },
     apply: undo => {
       last = null;
@@ -261,18 +354,20 @@ export function removeTrackByUser(trackId: string): void {
     tracks: [{ trackId, index: 0 }],
     partIds: findMidiPartsByTrackId(trackId).map(part => part.id),
     parts: [],
+    clipIds: getAudioClips().filter(clip => clip.trackId === trackId).map(clip => clip.id),
+    clips: [],
   };
   takeOut(data);
   push(trackSetAction(data, true));
 }
 
 /**
- * 트랙과 파트를 함께 추가하고 한 단계로 기록한다. 파트는 기존 트랙에 놓일 수도 있다.
+ * 트랙과 파트, 오디오 조각을 함께 추가하고 한 단계로 기록한다. 파트는 기존 트랙에 놓일 수도 있다.
  * @throws {Error} 트랙 수 제한을 넘을 때. 그때까지 추가한 것은 기록한다.
  */
-export function addTracksByUser(tracks: Track[], parts: MidiPart[] = []): void {
+export function addTracksByUser(tracks: Track[], parts: MidiPart[] = [], clips: AudioClip[] = []): void {
   flushPendingHistory();
-  const data: TrackSetData = { tracks: [], partIds: [], parts: [] };
+  const data: TrackSetData = { tracks: [], partIds: [], parts: [], clipIds: [], clips: [] };
   try {
     for (const track of tracks) {
       if (findTrackById(track.id)) continue;
@@ -283,7 +378,11 @@ export function addTracksByUser(tracks: Track[], parts: MidiPart[] = []): void {
       addMidiPart(part, true);
       data.partIds.push(part.id);
     }
+    for (const clip of clips) {
+      putAudioClip(clip);
+      data.clipIds.push(clip.id);
+    }
   } finally {
-    if (data.tracks.length || data.partIds.length) push(trackSetAction(data, false));
+    if (data.tracks.length || data.partIds.length || data.clipIds.length) push(trackSetAction(data, false));
   }
 }

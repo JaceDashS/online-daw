@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
 import { importQaProject, qaProject, test, trackHeader } from './fixtures/sequencer';
 import { playButton } from './fixtures/clock';
+import { wavBytes } from '../scripts/unit-tests/song-wav';
 
 /** 가짜 MIDI 장치. 실제 건반이 아니라 `requestMIDIAccess`를 바꿔 메시지를 넣습니다. */
 interface FakeMidi {
@@ -10,7 +11,7 @@ interface FakeMidi {
   unplug(id: string): void;
   send(id: string, data: number[]): number;
 }
-interface Start { at: number; when: number; now: number }
+interface Start { at: number; when: number; now: number; seconds: number }
 type FakeWindow = Window & { fakeMidi: FakeMidi; starts: Start[] };
 
 async function installFakeMidi(page: Page, { refuse = false, devices = [['kb', 'Fake Keys']] } = {}): Promise<void> {
@@ -48,7 +49,10 @@ async function installFakeMidi(page: Page, { refuse = false, devices = [['kb', '
       const start = type.prototype.start;
       if (!Object.prototype.hasOwnProperty.call(type.prototype, 'start')) continue;
       type.prototype.start = function (this: AudioScheduledSourceNode, when = 0, ...rest: number[]) {
-        win.starts.push({ at: performance.now(), when, now: this.context.currentTime });
+        win.starts.push({
+          at: performance.now(), when, now: this.context.currentTime,
+          seconds: (this as AudioBufferSourceNode).buffer?.duration ?? 0,
+        });
         return (start as (...args: number[]) => void).call(this, when, ...rest);
       };
     }
@@ -244,4 +248,56 @@ test('every loop pass adds to the same part', async ({ page }) => {
   expect(takes).toHaveLength(1);
   expect([takes[0].startTick, takes[0].durationTicks]).toEqual([0, 1920]);
   expect(takes[0].notes.map(note => note.note).sort()).toEqual([36, 38]);
+});
+
+/** 곡에 처음부터 4초짜리 오디오 조각을 가진 트랙을 더합니다. */
+const addAudioTrack = (page: Page) => page.evaluate(async (bytes) => {
+  const paths = ['/src/core/sounds/placeSounds.ts'];
+  const [place] = await Promise.all(paths.map(path => import(/* @vite-ignore */ path)));
+  await place.placeRecording({ wav: new Blob([new Uint8Array(bytes)]), startTick: 0, name: 'Voice.wav' });
+}, [...wavBytes(32000)]);
+
+/** 0.5초씩 잘라 예약하는 것은 오디오 조각입니다. */
+const clipStarts = (page: Page) => page.evaluate(() =>
+  (window as unknown as FakeWindow).starts.filter(start => start.seconds === 0.5));
+
+test('an audio track can neither be recorded on nor played', async ({ page }) => {
+  await installFakeMidi(page);
+  await importQaProject(page);
+  await connect(page);
+  const startCount = () => page.evaluate(() => (window as unknown as FakeWindow).starts.length);
+  await expect.poll(async () => {
+    const before = await startCount();
+    await tap(page, 60, 30);
+    return (await startCount()) - before;
+  }, { timeout: 20_000 }).toBeGreaterThan(0);
+
+  await page.getByTitle('Add Track').click();
+  await page.getByRole('button', { name: 'Audio', exact: true }).click();
+  await trackHeader(page, 'Audio 1').click();
+  const before = await startCount();
+  await tap(page, 60, 50);
+  expect(await startCount()).toBe(before);
+  await recordButton(page).click();
+  await expect(page.getByText('MIDI cannot be recorded on an audio track.', { exact: false })).toBeVisible();
+  await expect(recordButton(page)).toHaveAttribute('data-recording-state', 'idle');
+});
+
+test('the count-in plays no audio clip', async ({ page }) => {
+  await installFakeMidi(page);
+  await importQaProject(page);
+  await addAudioTrack(page);
+  await connect(page);
+  await trackHeader(page, 'QA Empty Track').click();
+  await page.getByTitle('Metronome').click();
+  const clicked = await page.evaluate(() => (window as unknown as FakeWindow).starts.length);
+  await recordButton(page).click();
+  await expectRecording(page);
+  await expect.poll(async () => (await clipStarts(page)).length).toBeGreaterThan(0);
+  // 첫 예비 박은 곡의 시작보다 한 마디(2초) 앞입니다.
+  const firstClick = await page.evaluate(index => (window as unknown as FakeWindow).starts[index].when, clicked);
+  const firstClip = Math.min(...(await clipStarts(page)).map(start => start.when));
+  expect(firstClip - firstClick).toBeGreaterThan(1.99);
+  expect(firstClip - firstClick).toBeLessThan(2.01);
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
 });

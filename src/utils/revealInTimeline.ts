@@ -13,7 +13,8 @@ export function revealInTimeline(partId: string, startSeconds: number, pixelsPer
       }
     }
     requestAnimationFrame(() => {
-      const part = document.querySelector(`[data-part-id="${CSS.escape(partId)}"]`);
+      const id = CSS.escape(partId);
+      const part = document.querySelector(`[data-part-id="${id}"], [data-clip-id="${id}"]`);
       let container = part?.parentElement ?? null;
       while (container && !/auto|scroll/.test(getComputedStyle(container).overflowY)) container = container.parentElement;
       if (!part || !container) return;

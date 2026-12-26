@@ -33,9 +33,11 @@ import {
   subscribeToProjectChanges,
   subscribeToTrackChanges,
 } from '../../src/store/projectEvents';
-import type { Project, Track } from '../../src/types/project';
+import type { AudioClip, Project, Track } from '../../src/types/project';
 
-import { removeTrackByUser, editBpm, editTrack } from '../../src/store/actions/userEdits';
+import { addTracksByUser, editAudioClips, removeTrackByUser, editBpm, editTrack } from '../../src/store/actions/userEdits';
+import { findAudioClip, getAudioClips } from '../../src/store/actions/audioClipActions';
+import { removeSelection } from '../../src/store/actions/clipboardActions';
 import { undoMidiPartLevel, redoMidiPartLevel } from '../../src/store/projectStore';
 import { resetAllHistoriesForTests } from '../../src/store/history/history';
 
@@ -1076,6 +1078,86 @@ test('a guest sends the track order only for a track that is not last, and undo 
     const tempo = (guest.sentToHost as ChangeMessage[]).filter(message => message.data.change.type === 'bpm');
     assert.deepEqual(tempo.map(message => message.data.change.value), [90, 120]);
   } finally { manager.disconnect(); }
+});
+
+const audioTrack: Track = { ...createTrack('audio-1', 'Audio 1'), kind: 'audio', instrument: 'audio' };
+const audioClip: AudioClip = { id: 'clip-1', trackId: 'audio-1', soundId: 'sound-1', startTick: 0, offsetSeconds: 0,
+  durationSeconds: 2, gain: 1, fadeInSeconds: 0, fadeOutSeconds: 0 };
+const soundInfo = { id: 'sound-1', file: 'sound-1.wav', originalName: 'take.wav', sampleRate: 8000, channels: 1,
+  frames: 16000, byteLength: 32044 };
+const projectWithSound = (): Project => ({ ...createTestProject(), audioFiles: [{ ...soundInfo }] });
+const sharedAudio = () => structuredClone({
+  kinds: getProject().tracks.map(track => track.kind), clips: getProject().audioClips,
+  sounds: getProject().audioFiles,
+});
+
+/** 한쪽에서 편집하며 보낸 메시지를 모읍니다. */
+function recordAudioEdits(isHost: boolean, edit: () => void) {
+  resetAllHistoriesForTests();
+  setProject(projectWithSound(), true);
+  const side = createMockCollaborationManager({ clientId: 'sender', isHost });
+  const manager = new SyncManager(side.manager);
+  try {
+    edit();
+    return { messages: (isHost ? side.broadcasts : side.sentToHost) as ChangeMessage[], expected: sharedAudio() };
+  } finally { manager.disconnect(); }
+}
+
+function receive(isHost: boolean, messages: P2PMessage[]) {
+  setProject(createTestProject(), true);
+  const side = createMockCollaborationManager({ clientId: 'receiver', isHost });
+  const manager = new SyncManager(side.manager);
+  try {
+    for (const message of messages) side.p2pCallbacks[0](message);
+    return side;
+  } finally { manager.disconnect(); }
+}
+
+test('audio tracks and clip edits reach the other side in both directions', () => {
+  for (const senderIsHost of [true, false]) {
+    const sent = recordAudioEdits(senderIsHost, () => {
+      addTracksByUser([structuredClone(audioTrack)], [], [{ ...audioClip }]);
+      editAudioClips([{ before: findAudioClip('clip-1')!, after: { ...findAudioClip('clip-1')!, startTick: 960 } }]);
+      editAudioClips([{ before: null, after: { ...audioClip, id: 'clip-2', startTick: 3840 } }]);
+      removeSelection(['clip-1']);
+      undoMidiPartLevel();
+    });
+    receive(!senderIsHost, sent.messages);
+    assert.deepEqual(sharedAudio(), sent.expected, senderIsHost ? 'host to guest' : 'guest to host');
+    assert.equal(getAudioClips().length, 2);
+  }
+});
+
+test('a clip that arrives before its track waits for it, and a late update does not revive a removed clip', () => {
+  const sent = recordAudioEdits(true, () => {
+    addTracksByUser([structuredClone(audioTrack)], [], [{ ...audioClip }]);
+    editAudioClips([{ before: findAudioClip('clip-1')!, after: { ...findAudioClip('clip-1')!, gain: 0.5 } }]);
+    removeSelection(['clip-1']);
+  });
+  const [trackAdd, clipAdd, update, remove] = sent.messages;
+  receive(false, [clipAdd, trackAdd]);
+  assert.deepEqual(getAudioClips().map(clip => clip.id), ['clip-1']);
+  receive(false, [trackAdd, clipAdd, remove, update]);
+  assert.equal(getAudioClips().length, 0);
+});
+
+test('the initial snapshot carries audio tracks, clips and sound information', () => {
+  const sent = recordAudioEdits(true, () => addTracksByUser([structuredClone(audioTrack)], [], [{ ...audioClip }]));
+  const host = createMockCollaborationManager({ clientId: 'host', isHost: true });
+  const sender = new SyncManager(host.manager);
+  sender.onGuestConnected('guest');
+  sender.disconnect();
+  receive(false, [host.sentToGuest[0].message]);
+  assert.deepEqual(sharedAudio(), sent.expected);
+});
+
+test('a change type from a newer version is ignored', () => {
+  setProject(createTestProject(), true);
+  const before = structuredClone(getProject());
+  const side = receive(true, [{ protocolVersion: 3, id: 'future', type: 'change', from: 'guest', timestamp: 1,
+    data: { change: { type: 'future-change', value: {}, timestamp: 1, clientId: 'guest' } } } as unknown as P2PMessage]);
+  assert.deepEqual(getProject().tracks, before.tracks);
+  assert.equal(side.broadcasts.length, 1);
 });
 
 console.log('\n' + '='.repeat(60));

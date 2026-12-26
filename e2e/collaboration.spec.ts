@@ -32,6 +32,7 @@ test('shares snapshots and live edits over native WebRTC while keeping mute and 
     const guest = await guestContext.newPage();
     await importQaProject(host);
     await host.getByTitle('Add Track', { exact: true }).click();
+    await host.getByRole('button', { name: 'Instrument', exact: true }).click();
     await renameTrack(host, 'Track Control 4', 'Host snapshot track');
     await guest.goto('/');
     await expect(guest.locator('[data-part-id]').first()).toBeVisible();
@@ -60,6 +61,7 @@ test('shares snapshots and live edits over native WebRTC while keeping mute and 
 
     await trackHeader(guest, 'QA Piano').getByTitle('Mute', { exact: true }).click();
     await guest.getByTitle('Add Track', { exact: true }).click();
+    await guest.getByRole('button', { name: 'Instrument', exact: true }).click();
     await renameTrack(guest, 'Track Control 5', 'Guest live track');
     await expect(trackHeader(host, 'Guest live track')).toBeVisible();
     await expect(trackHeader(host, 'QA Piano').getByTitle('Mute', { exact: true })).toBeVisible();

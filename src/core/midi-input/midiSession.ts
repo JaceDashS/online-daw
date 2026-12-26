@@ -12,6 +12,7 @@ import { getProject } from '../../store/projectState';
 import { subscribeToProjectChanges, subscribeToTrackChanges } from '../../store/projectEvents';
 import { isCollaborationSessionActive } from '../sync/collaborationSession';
 import type { Track } from '../../types/project';
+import { isAudioTrack } from '../../domain/audio/audioClips';
 
 let selectedTrackId: string | null = null;
 let quantize = false;
@@ -32,8 +33,14 @@ export const midiRecorder = new MidiRecorder({
   transport: playbackController,
   isQuantizeEnabled: () => quantize,
   pedalsDown: () => livePlayer.pedalsDown(),
-  unavailableReason: () => midiInput.getState().status === 'connected'
-    ? null : 'Connect a MIDI keyboard to record. Use the MIDI button next to Record.',
+  unavailableReason: () => {
+    if (midiInput.getState().status !== 'connected') {
+      return 'Connect a MIDI keyboard to record. Use the MIDI button next to Record.';
+    }
+    const track = getLiveTrack();
+    if (!track) return 'Add an instrument track to record.';
+    return isAudioTrack(track) ? 'MIDI cannot be recorded on an audio track. Select an instrument track to record.' : null;
+  },
 });
 
 export const recordingSession = new RecordingSession(midiRecorder);

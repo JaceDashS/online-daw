@@ -4,3 +4,4 @@
 - [Playback event build](20-playback-event-build.md) — compiled tempo lookup and tick-based sustain decisions.
 - [Performance Baseline](30-performance-baseline.md) — load, playback, memory and three hour session baseline with targets.
 - [Recovery Save Cost](40-recovery-save-cost.md) — Main thread cost of the recovery copy during playback.
+- [Audio Clip Memory](50-audio-clip-memory.md) — Memory and start time of a one hour audio clip.

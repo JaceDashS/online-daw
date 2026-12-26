@@ -19,6 +19,8 @@ flowchart LR
     K --> R[Select and reveal]
 ```
 
+오디오 조각은 파트 클립보드에 함께 담으며 파트와 조각의 변경은 `groupPartHistory`로 한 항목이 된다. 조각은 [Audio Tracks](../audio/90-audio-tracks.md)를 따른다.
+
 복제는 파트의 노트 편집 기록도 복사하고 붙여넣기는 복사하지 않는다.
 
 - Scenario: 긴 파트를 툴바로 복제하면 복사본이 파트 뒤에 생기고 타임라인이 그 위치로 스크롤된다.

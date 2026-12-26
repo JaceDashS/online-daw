@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useUIState } from '../store/uiStore';
 import { getProject, findMidiPartById } from '../store/projectState';
+import { findAudioClip, getAudioClips } from '../store/actions/audioClipActions';
 import { copyParts, cutParts, duplicateParts, pasteParts } from '../store/actions/clipboardActions';
 import { getPpqn, getTimeSignature, secondsToTicksPure, ticksToSecondsPure } from '../utils/midiTickUtils';
 import { getPlaybackTime } from '../utils/playbackTimeStore';
@@ -14,14 +15,16 @@ export function usePartClipboard() {
     if (!partIds.length) return;
     ui.setSelectedClipIds(new Set(partIds));
     const project = getProject();
-    const first = partIds.map(id => findMidiPartById(id)!).reduce((a, b) => (b.startTick < a.startTick ? b : a));
+    const first = partIds.map(id => findMidiPartById(id) ?? findAudioClip(id)!).reduce((a, b) => (b.startTick < a.startTick ? b : a));
     const { startTime } = ticksToSecondsPure(first.startTick, 0, project.timing?.tempoMap ?? [],
       getTimeSignature(project), getPpqn(project));
     revealInTimeline(first.id, startTime, ui.pixelsPerSecond);
   }, [ui]);
 
   return useMemo(() => ({
-    selectAll: () => ui.setSelectedClipIds(new Set(getProject().midiParts.map(part => part.id))),
+    selectAll: () => ui.setSelectedClipIds(new Set(
+      [...getProject().midiParts, ...getAudioClips()].map(item => item.id),
+    )),
     copy: () => copyParts(ui.selectedClipIds),
     cut: () => {
       if (cutParts(ui.selectedClipIds)) ui.clearSelectedClipIds();

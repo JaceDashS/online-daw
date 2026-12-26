@@ -9,6 +9,7 @@
  * - 여러 MidiPart를 flatten하여 하나의 트랙으로 병합
  */
 
+import { isAudioTrack } from '../../domain/audio/audioClips';
 import type { Project, MidiNote, MidiPart, TempoEvent, TimeSigEvent, MidiControlChange, Track } from '../../types/project';
 import type { SmfFile, SmfTrack, MidiEvent } from './smfTypes';
 import { MIDI_CONSTANTS } from '../../constants/midi';
@@ -592,7 +593,8 @@ export function exportProjectToSmf(
   const lanes: ExportLane[] = [];
   
   // 2. 각 트랙별로 SMF 트랙 생성 (템포/타임시그니처 이벤트 제외)
-  for (const track of project.tracks) {
+  // 오디오 트랙은 MIDI에 담을 것이 없다.
+  for (const track of project.tracks.filter(item => !isAudioTrack(item))) {
     const parts = project.midiParts.filter(p => p.trackId === track.id);
     
     if (parts.length > 0 || track.name) {

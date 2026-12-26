@@ -5,10 +5,11 @@
  * Phase 4 리팩토링의 일부로 projectStore.ts에서 분리되었습니다.
  */
 
+import { isAudioTrack } from '../domain/audio/audioClips';
 import { clipNoteTicks } from '../domain/timing/clipNoteTicks';
 import type { MidiPart, MidiNote, MidiControlChange, MidiPitchBend } from '../types/project';
 import { mapPitchBendTicks, PITCH_BEND_CENTER, readPitchBends } from '../domain/pitchBend';
-import { getProject, addMidiPartToProject, removeMidiPartFromProject, removeMultipleMidiPartsFromProject, findMidiPartById, updateMidiPartInIndex } from './projectState';
+import { getProject, addMidiPartToProject, removeMidiPartFromProject, removeMultipleMidiPartsFromProject, findMidiPartById, updateMidiPartInIndex, findTrackById } from './projectState';
 import { notifyProjectChange, notifyMidiPartChange } from './projectEvents';
 import { getMidiPartHistory, cloneHistory as cloneNoteHistory, rebaseNoteHistory } from './history/noteHistory';
 import { addPartLevelHistoryEntry } from './history/partHistory';
@@ -39,6 +40,7 @@ export const addMidiPart = (part: MidiPart, skipHistory = false): void => {
     throw new Error('MidiPart must have startTick and durationTicks. Legacy parts should be migrated at load time via migrateProjectAtLoad.');
   }
   
+  if (isAudioTrack(findTrackById(part.trackId))) return;
   const partToAdd = part;
   
   // 노트 배열이 없으면 초기화
@@ -162,6 +164,9 @@ export const updateMidiPart = (partId: string, updates: Partial<MidiPart>, skipH
   if (updatesWithoutNotes.durationTicks !== undefined) {
     part.durationTicks = updatesWithoutNotes.durationTicks;
   }
+  
+  // 파트는 오디오 트랙으로 옮길 수 없다.
+  if (isAudioTrack(findTrackById(updatesWithoutNotes.trackId ?? ''))) delete updatesWithoutNotes.trackId;
   
   if (updatesWithoutNotes.trackId !== undefined) {
     part.trackId = updatesWithoutNotes.trackId;

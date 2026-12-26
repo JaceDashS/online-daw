@@ -334,7 +334,8 @@ export function calculateMarqueeSelectedPartIds({
 }: {
   selectionRectangle: { left: number; right: number; top: number; bottom: number };
   tracks: Array<{ id: string }>;
-  midiParts: MidiPart[];
+  /** 오디오 조각도 같은 모양으로 함께 넘깁니다. */
+  midiParts: Array<Pick<MidiPart, 'id' | 'trackId' | 'startTick' | 'durationTicks'>>;
   trackHeights: Map<string, number>;
   tempoMap: TempoEvent[];
   timeSignature: [number, number];
@@ -342,7 +343,7 @@ export function calculateMarqueeSelectedPartIds({
   pixelsPerSecond: number;
 }): Set<string> {
   const selectedPartIds = new Set<string>();
-  const partsByTrackId = new Map<string, MidiPart[]>();
+  const partsByTrackId = new Map<string, Parameters<typeof calculateMarqueeSelectedPartIds>[0]['midiParts']>();
   let accumulatedHeight = 0;
 
   midiParts.forEach((part) => {

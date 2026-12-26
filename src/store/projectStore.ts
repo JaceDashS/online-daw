@@ -30,6 +30,7 @@ import {
 } from '../domain/timing/timingUtils';
 import { addMidiPart, removeMidiPart, updateMidiPart, updateMultipleMidiParts, trimMidiPartStart } from './midiPartActions';
 import { getProject } from './projectState';
+import type { MidiPartLevelAction } from './history/history';
 import { notifyProjectChange, notifyMidiNoteChange } from './projectEvents';
 
 
@@ -338,6 +339,76 @@ function restorePart(snapshot: MidiPart): void {
   addMidiPart(part, true);
 }
 
+function undoPartAction(action: MidiPartLevelAction): void {
+  switch (action.type) {
+  case 'group':
+    [...action.actions].reverse().forEach(undoPartAction);
+    break;
+  case 'edit':
+    action.apply(true);
+    break;
+  case 'timeSignature':
+    applyTimeSignatureChange(action, true);
+    break;
+  case 'trimStart': {
+    const part = getProject().midiParts.find(p => p.id === action.partId);
+    if (part) trimMidiPartStart(part.id, part.startTick + action.delta, part.durationTicks - action.durationDelta, true);
+    break;
+  }
+  case 'addPart':
+    // 파트 추가의 undo는 파트 삭제
+    removeMidiPart(action.part.id, true);
+    break;
+  case 'removePart': {
+    // 파트 삭제의 undo는 파트 추가 (히스토리 상태를 사용하여 노트 복원)
+    restorePart(action.part);
+    break;
+  }
+  case 'removeMultipleParts':
+    // 여러 파트 삭제의 undo는 여러 파트 추가 (히스토리 상태를 사용하여 노트 복원)
+    action.parts.forEach(partData => {
+      restorePart(partData);
+    });
+    break;
+  case 'updatePart':
+    updateMidiPart(action.partId, partReplayChanges(action.oldPart, action.newPart), true);
+    break;
+  case 'updateMultipleParts':
+    updateMultipleMidiParts(action.updates.map(entry => ({
+      partId: entry.partId,
+      updates: partReplayChanges(entry.oldPart, entry.newPart),
+    })), true);
+    break;
+  case 'splitPart': {
+    // 스플릿의 undo는 원본 파트 복원 (두 파트 삭제하고 원본 추가)
+    const firstPartId = action.firstPart.id;
+    const secondPartId = action.secondPart.id;
+    removeMidiPart(firstPartId, true);
+    removeMidiPart(secondPartId, true);
+    // 원본 파트 복원 시 히스토리에서 노트 상태 복원
+    restorePart(action.originalPart);
+    break;
+  }
+  case 'mergeParts': {
+    // 머지의 undo는 원본 파트들 복원 (머지된 파트 삭제하고 원본들 추가)
+    const mergedPartId = action.mergedPart.id;
+    removeMidiPart(mergedPartId, true);
+    action.originalParts.forEach(restorePart);
+    break;
+  }
+  case 'clonePart':
+    // 복제의 undo는 복제본 삭제
+    removeMidiPart(action.clonedPart.id, true);
+    break;
+  case 'cloneMultipleParts':
+    // 다중 복제의 undo는 모든 복제본 삭제
+    action.clones.forEach(clone => {
+      removeMidiPart(clone.clonedPart.id, true);
+    });
+    break;
+  }
+}
+
 /**
  * 이벤트 디스플레이 히스토리(파트 레벨) 언두를 실행합니다.
  * 
@@ -349,73 +420,79 @@ function restorePart(snapshot: MidiPart): void {
  * - Phase 5.3: history.undoPartLevel API를 사용하여 히스토리 스택 직접 접근 제거
  */
 export const undoMidiPartLevel = (): void => {
-  undoPartLevel((action) => {
-    switch (action.type) {
-    case 'edit':
-      action.apply(true);
-      break;
-    case 'timeSignature':
-      applyTimeSignatureChange(action, true);
-      break;
-    case 'trimStart': {
-      const part = getProject().midiParts.find(p => p.id === action.partId);
-      if (part) trimMidiPartStart(part.id, part.startTick + action.delta, part.durationTicks - action.durationDelta, true);
-      break;
-    }
-    case 'addPart':
-      // 파트 추가의 undo는 파트 삭제
-      removeMidiPart(action.part.id, true);
-      break;
-    case 'removePart': {
-      // 파트 삭제의 undo는 파트 추가 (히스토리 상태를 사용하여 노트 복원)
-      restorePart(action.part);
-      break;
-    }
-    case 'removeMultipleParts':
-      // 여러 파트 삭제의 undo는 여러 파트 추가 (히스토리 상태를 사용하여 노트 복원)
-      action.parts.forEach(partData => {
-        restorePart(partData);
-      });
-      break;
-    case 'updatePart':
-      updateMidiPart(action.partId, partReplayChanges(action.oldPart, action.newPart), true);
-      break;
-    case 'updateMultipleParts':
-      updateMultipleMidiParts(action.updates.map(entry => ({
-        partId: entry.partId,
-        updates: partReplayChanges(entry.oldPart, entry.newPart),
-      })), true);
-      break;
-    case 'splitPart': {
-      // 스플릿의 undo는 원본 파트 복원 (두 파트 삭제하고 원본 추가)
-      const firstPartId = action.firstPart.id;
-      const secondPartId = action.secondPart.id;
-      removeMidiPart(firstPartId, true);
-      removeMidiPart(secondPartId, true);
-      // 원본 파트 복원 시 히스토리에서 노트 상태 복원
-      restorePart(action.originalPart);
-      break;
-    }
-    case 'mergeParts': {
-      // 머지의 undo는 원본 파트들 복원 (머지된 파트 삭제하고 원본들 추가)
-      const mergedPartId = action.mergedPart.id;
-      removeMidiPart(mergedPartId, true);
-      action.originalParts.forEach(restorePart);
-      break;
-    }
-    case 'clonePart':
-      // 복제의 undo는 복제본 삭제
-      removeMidiPart(action.clonedPart.id, true);
-      break;
-    case 'cloneMultipleParts':
-      // 다중 복제의 undo는 모든 복제본 삭제
-      action.clones.forEach(clone => {
-        removeMidiPart(clone.clonedPart.id, true);
-      });
-      break;
-    }
-  });
+  undoPartLevel(undoPartAction);
 };
+
+function redoPartAction(action: MidiPartLevelAction): void {
+  switch (action.type) {
+  case 'group':
+    action.actions.forEach(redoPartAction);
+    break;
+  case 'edit':
+    action.apply(false);
+    break;
+  case 'timeSignature':
+    applyTimeSignatureChange(action);
+    break;
+  case 'trimStart': {
+    const part = getProject().midiParts.find(p => p.id === action.partId);
+    if (part) trimMidiPartStart(part.id, part.startTick - action.delta, part.durationTicks + action.durationDelta, true);
+    break;
+  }
+  case 'addPart': {
+    // 파트 추가의 redo는 파트를 다시 추가 (action.part.historyIndex를 사용하여 노트 상태 복원)
+    restorePart(action.part);
+    break;
+  }
+  case 'removePart':
+    // 파트 삭제
+    removeMidiPart(action.part.id, true);
+    break;
+  case 'removeMultipleParts':
+    // 여러 파트 삭제
+    action.parts.forEach(partData => {
+      removeMidiPart(partData.id, true);
+    });
+    break;
+  case 'updatePart':
+    updateMidiPart(action.partId, partReplayChanges(action.newPart, action.newPart), true);
+    break;
+  case 'updateMultipleParts':
+    updateMultipleMidiParts(action.updates.map(entry => ({
+      partId: entry.partId,
+      updates: partReplayChanges(entry.newPart, entry.newPart),
+    })), true);
+    break;
+  case 'splitPart': {
+    // 스플릿 (원본 삭제하고 두 파트 추가)
+    removeMidiPart(action.originalPart.id, true);
+    // 첫 번째 파트 추가 시 히스토리 복원
+    restorePart(action.firstPart);
+    // 두 번째 파트 추가 시 히스토리 복원
+    restorePart(action.secondPart);
+    break;
+  }
+  case 'mergeParts': {
+    // 머지 (원본들 삭제하고 머지된 파트 추가)
+    action.originalParts.forEach(part => removeMidiPart(part.id, true));
+    // 머지된 파트 추가 시 히스토리 복원
+    restorePart(action.mergedPart);
+    break;
+  }
+  case 'clonePart': {
+    // 복제의 redo는 파트를 다시 추가 (히스토리 맵에서 현재 히스토리 상태를 확인하여 노트 상태 복원)
+    restorePart(action.clonedPart);
+    break;
+  }
+  case 'cloneMultipleParts': {
+    // 다중 복제의 redo는 모든 복제본을 다시 추가 (히스토리 맵에서 현재 히스토리 상태를 확인하여 노트 상태 복원)
+    action.clones.forEach(clone => {
+      restorePart(clone.clonedPart);
+    });
+    break;
+  }
+  }
+}
 
 /**
  * 이벤트 디스플레이 히스토리(파트 레벨) 리두를 실행합니다.
@@ -428,71 +505,5 @@ export const undoMidiPartLevel = (): void => {
  * - Phase 5.3: history.redoPartLevel API를 사용하여 히스토리 스택 직접 접근 제거
  */
 export const redoMidiPartLevel = (): void => {
-  redoPartLevel((action) => {
-    switch (action.type) {
-    case 'edit':
-      action.apply(false);
-      break;
-    case 'timeSignature':
-      applyTimeSignatureChange(action);
-      break;
-    case 'trimStart': {
-      const part = getProject().midiParts.find(p => p.id === action.partId);
-      if (part) trimMidiPartStart(part.id, part.startTick - action.delta, part.durationTicks + action.durationDelta, true);
-      break;
-    }
-    case 'addPart': {
-      // 파트 추가의 redo는 파트를 다시 추가 (action.part.historyIndex를 사용하여 노트 상태 복원)
-      restorePart(action.part);
-      break;
-    }
-    case 'removePart':
-      // 파트 삭제
-      removeMidiPart(action.part.id, true);
-      break;
-    case 'removeMultipleParts':
-      // 여러 파트 삭제
-      action.parts.forEach(partData => {
-        removeMidiPart(partData.id, true);
-      });
-      break;
-    case 'updatePart':
-      updateMidiPart(action.partId, partReplayChanges(action.newPart, action.newPart), true);
-      break;
-    case 'updateMultipleParts':
-      updateMultipleMidiParts(action.updates.map(entry => ({
-        partId: entry.partId,
-        updates: partReplayChanges(entry.newPart, entry.newPart),
-      })), true);
-      break;
-    case 'splitPart': {
-      // 스플릿 (원본 삭제하고 두 파트 추가)
-      removeMidiPart(action.originalPart.id, true);
-      // 첫 번째 파트 추가 시 히스토리 복원
-      restorePart(action.firstPart);
-      // 두 번째 파트 추가 시 히스토리 복원
-      restorePart(action.secondPart);
-      break;
-    }
-    case 'mergeParts': {
-      // 머지 (원본들 삭제하고 머지된 파트 추가)
-      action.originalParts.forEach(part => removeMidiPart(part.id, true));
-      // 머지된 파트 추가 시 히스토리 복원
-      restorePart(action.mergedPart);
-      break;
-    }
-    case 'clonePart': {
-      // 복제의 redo는 파트를 다시 추가 (히스토리 맵에서 현재 히스토리 상태를 확인하여 노트 상태 복원)
-      restorePart(action.clonedPart);
-      break;
-    }
-    case 'cloneMultipleParts': {
-      // 다중 복제의 redo는 모든 복제본을 다시 추가 (히스토리 맵에서 현재 히스토리 상태를 확인하여 노트 상태 복원)
-      action.clones.forEach(clone => {
-        restorePart(clone.clonedPart);
-      });
-      break;
-    }
-    }
-  });
+  redoPartLevel(redoPartAction);
 };

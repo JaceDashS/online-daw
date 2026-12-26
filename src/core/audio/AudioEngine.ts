@@ -125,6 +125,7 @@ import { buildPlaybackEvents, type NoteEvent } from './buildPlaybackEvents';
 import { getInstrument } from './instruments';
 import { startSynthVoice } from './synthVoice';
 import type { LiveNoteRequest, LiveVoice } from '../midi-input/livePlayer';
+import type { ClipOutput } from './audioClipPlayer';
 import { interruptVoice, releaseVoiceAt, trackVoice, type AudioVoice } from './voiceInterruption';
 import {
   getBoundedPitchOffsetSeconds,
@@ -902,6 +903,31 @@ export class AudioEngine {
         voice.end = Math.min(voice.end, now + voice.releaseSeconds);
         gain.linearRampToValueAtTime(0, voice.end);
         for (const source of voice.sources) source.stop(voice.end);
+      },
+    };
+  }
+
+  /** 오디오 조각이 쓰는 출력. 노트와 같은 트랙 노드와 voice 목록을 써서 믹서, stopAll, 반복 끝이 함께 적용됩니다. */
+  clipOutput(): ClipOutput | null {
+    const context = this.context;
+    if (!context) return null;
+    return {
+      sampleRate: context.sampleRate,
+      now: () => context.currentTime,
+      play: (track, channels, when) => {
+        const nodes = this.getOrCreateTrackNodes(track.id, track.volume, track.pan);
+        if (!nodes) return null;
+        const buffer = context.createBuffer(channels.length, channels[0].length, context.sampleRate);
+        channels.forEach((data, channel) => buffer.copyToChannel(data, channel));
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        const interrupt = context.createGain();
+        source.connect(interrupt);
+        interrupt.connect(nodes.gain);
+        source.start(when);
+        const voice: AudioVoice = { sources: [source], interrupt, start: when, end: when + buffer.duration, trackId: track.id };
+        trackVoice(this.activeVoices, voice);
+        return { release: (at: number) => releaseVoiceAt(voice, at) };
       },
     };
   }

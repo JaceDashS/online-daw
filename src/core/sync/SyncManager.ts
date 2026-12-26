@@ -14,7 +14,7 @@ import { setMasterEffects, updateMasterPan } from '../../store/projectActions';
 import { notifyProjectChange } from '../../store/projectEvents';
 import { getProject, setProject } from '../../store/projectState';
 import { migrateProjectAtLoad } from '../../store/projectMigration';
-import { subscribeToProjectChanges, subscribeToTrackChanges, subscribeToMidiPartChanges, subscribeToMidiNoteChanges } from '../../store/projectEvents';
+import { subscribeToProjectChanges, subscribeToTrackChanges, subscribeToMidiPartChanges, subscribeToMidiNoteChanges, subscribeToAudioClipChanges } from '../../store/projectEvents';
 import type { ProjectChangeEvent, TrackChangeEvent, MidiPartChangeEvent, MidiNoteChangeEvent } from '../../store/projectEvents';
 import { createSimpleTiming, getBpm, getTimeSignature } from '../../utils/midiTickUtils';
 import { clearTimingCache } from '../../domain/timing/timingCache';
@@ -25,12 +25,19 @@ import type { Effect, MidiNote, MidiPart, Project, Track } from '../../types/pro
 import { addMidiPart, removeMidiPart, updateMidiPart, findMidiPart, trimMidiPartStart } from '../../store/midiPartActions';
 import { addNoteToMidiPart, updateNoteInMidiPart, removeNoteFromMidiPart, addMultipleNotesToMidiPart, removeMultipleNotesFromMidiPart } from '../../store/actions/noteActions';
 
+import { readAudioClip } from '../../domain/audio/audioClips';
+import { addSoundInfo, dropAudioClip, findAudioClip, putAudioClip } from '../../store/actions/audioClipActions';
+import type { AudioClip, ProjectAudioFile } from '../../types/project';
+
 type SerializableValue = string | number | boolean | null | SerializableValue[] | { [key: string]: SerializableValue };
 type SerializableRecord = { [key: string]: SerializableValue };
 const PROTOCOL_VERSION = 3;
-function sharedTrack({ id, name, instrument, volume, pan, effects, midiProgram, midiMix }: Track) {
+// 오디오 조각은 모르는 종류의 변경을 무시하는 이전 버전과도 함께 쓸 수 있어 버전을 올리지 않았습니다.
+function sharedTrack({ id, name, instrument, volume, pan, effects, kind, midiProgram, midiMix }: Track) {
+  // 종류는 오디오 트랙만 보냅니다. 악기 트랙의 메시지는 이전과 같습니다.
   return {
     id, name, instrument, volume, pan, effects: structuredClone(effects),
+    ...(kind === 'audio' && { kind }),
     ...(midiProgram && { midiProgram: structuredClone(midiProgram) }),
     ...(midiMix && { midiMix: structuredClone(midiMix) }),
   };
@@ -65,6 +72,12 @@ type MidiPartChangeValue = {
   changes?: Partial<MidiPart>;
   newStartTick?: number;
   newDurationTicks?: number;
+};
+type AudioClipChangeValue = {
+  action: 'add' | 'remove' | 'update';
+  clip?: AudioClip;
+  /** 조각이 쓰는 소리의 정보. 데이터는 따로 보냅니다. */
+  sound?: ProjectAudioFile;
 };
 type MidiNoteChangeValue = {
   action: 'add' | 'remove' | 'update' | 'addMultiple' | 'removeMultiple';
@@ -126,7 +139,8 @@ export class SyncManager {
       this.subscribeToProjectChanges(),
       this.subscribeToTrackChanges(),
       this.subscribeToMidiPartChanges(),
-      this.subscribeToMidiNoteChanges()
+      this.subscribeToMidiNoteChanges(),
+      this.subscribeToAudioClipChanges()
     );
 
   }
@@ -219,7 +233,8 @@ export class SyncManager {
 
   private deliverLocalChange(change: RemoteChange, send: (value: RemoteChange) => void): void {
     // Ordered list operations are not last-write-wins values. Never collapse independent edits.
-    if (change.type === 'midi-part' || change.type === 'midi-note' || changesTrackOrder(change)) {
+    if (change.type === 'midi-part' || change.type === 'midi-note' || change.type === 'audio-clip'
+      || changesTrackOrder(change)) {
       send(change);
       return;
     }
@@ -506,20 +521,23 @@ export class SyncManager {
    */
   private deferChild(message: ChangeMessage): boolean {
     const change = message.data.change;
-    if (!change.partId || (change.type !== 'midi-part' && change.type !== 'midi-note')) return false;
-    const value = change.value as MidiPartChangeValue;
-    let entry = this.waitingParts.get(change.partId);
-    if (entry && change.type === 'midi-part' && value.action === 'remove') {
+    // 파트와 오디오 조각은 트랙보다 먼저 올 수 있습니다.
+    const id = change.type === 'audio-clip' ? change.clipId : change.partId;
+    if (!id || (change.type !== 'midi-part' && change.type !== 'midi-note' && change.type !== 'audio-clip')) return false;
+    const value = change.value as MidiPartChangeValue | AudioClipChangeValue;
+    let entry = this.waitingParts.get(id);
+    if (entry && change.type !== 'midi-note' && value.action === 'remove') {
       this.waitingCount -= entry.messages.length;
-      this.waitingParts.delete(change.partId);
+      this.waitingParts.delete(id);
       return false;
     }
     if (!entry) {
-      if (change.type !== 'midi-part' || value.action !== 'add' || !value.part ||
-          value.part.id !== change.partId || findMidiPart(change.partId) || this.removedTracks.has(value.part.trackId) ||
-          getProject().tracks.some(t => t.id === value.part!.trackId)) return false;
-      entry = { trackId: value.part.trackId, messages: [] };
-      this.waitingParts.set(change.partId, entry);
+      const child = 'clip' in value ? value.clip : (value as MidiPartChangeValue).part;
+      if (change.type === 'midi-note' || value.action !== 'add' || !child ||
+          child.id !== id || findMidiPart(id) || findAudioClip(id) || this.removedTracks.has(child.trackId) ||
+          getProject().tracks.some(t => t.id === child.trackId)) return false;
+      entry = { trackId: child.trackId, messages: [] };
+      this.waitingParts.set(id, entry);
     }
     if (this.waitingCount >= 1024) {
       this.waitingParts.clear();
@@ -598,6 +616,8 @@ export class SyncManager {
         return change.type;
       case 'midi-part':
         return `${change.type}:${change.partId}`;
+      case 'audio-clip':
+        return `${change.type}:${change.clipId}`;
       case 'midi-note':
         return `${change.type}:${change.partId}:${change.noteId}`;
       case 'bpm':
@@ -702,6 +722,20 @@ export class SyncManager {
               }
               break;
           }
+          break;
+        }
+
+        case 'audio-clip': {
+          const value = change.value as AudioClipChangeValue;
+          if (value.action === 'remove') {
+            if (change.clipId) dropAudioClip(change.clipId);
+            break;
+          }
+          const clip = readAudioClip(value.clip);
+          // 지운 조각이 늦게 온 수정으로 되살아나지 않게 합니다.
+          if (!clip || this.removedTracks.has(clip.trackId) || (value.action === 'add') === !!findAudioClip(clip.id)) break;
+          addSoundInfo(value.sound);
+          putAudioClip(clip);
           break;
         }
 
@@ -892,6 +926,25 @@ export class SyncManager {
           this.sendChangeToHost(change);
         }
       }
+    });
+  }
+
+  private subscribeToAudioClipChanges(): () => void {
+    return subscribeToAudioClipChanges((event) => {
+      if (this.suppressOutgoing) return;
+      const clip = event.type === 'remove' ? undefined : event.clip;
+      const clipId = event.type === 'remove' ? event.clipId : event.clip.id;
+      const sound = clip && getProject().audioFiles?.find(entry => entry.id === clip.soundId);
+      const change: RemoteChange = {
+        type: 'audio-clip',
+        clipId,
+        trackId: clip?.trackId,
+        value: { action: event.type, ...(clip && { clip }), ...(sound && { sound }) },
+        timestamp: Date.now(),
+        clientId: this.clientId,
+      };
+      if (this.isHost) this.broadcastChange(change);
+      else this.sendChangeToHost(change);
     });
   }
 

@@ -1,5 +1,6 @@
 import { getPpqn } from '../../domain/timing/timingUtils';
 import { mapPitchBendTicks } from '../../domain/pitchBend';
+import { isAudioTrack } from '../../domain/audio/audioClips';
 import type { Project, Track } from '../../types/project';
 
 export const MAX_TRACKS = 10;
@@ -20,7 +21,12 @@ export function planMidiMerge(source: Project, destination: Project, firstTrack:
   if (!Number.isInteger(start) || start < 0 || start > existing.length || (flatten && !existing[start])) {
     throw new Error('Choose an existing destination or the next available track.');
   }
-  if (!flatten && start + source.tracks.length > MAX_TRACKS) throw new Error('The import would exceed the 10-track limit.');
+  if (flatten && isAudioTrack(existing[start])) throw new Error('MIDI cannot be merged into an audio track.');
+  // 오디오 트랙은 건너뛰고 다음 악기 트랙에 놓습니다.
+  const skipped = existing.slice(start).filter(isAudioTrack).length;
+  if (!flatten && start + skipped + source.tracks.length > MAX_TRACKS) {
+    throw new Error('The import would exceed the 10-track limit.');
+  }
   const srcPpqn = getPpqn(source);
   const dstPpqn = getPpqn(destination);
   if (![srcPpqn, dstPpqn].every(value => Number.isInteger(value) && value > 0)) throw new Error('Invalid MIDI resolution.');
@@ -39,9 +45,11 @@ export function planMidiMerge(source: Project, destination: Project, firstTrack:
   }
   const tracks: Track[] = [];
   const targetIds = new Map<string, string>();
-  source.tracks.forEach((track, index) => {
+  let cursor = start;
+  source.tracks.forEach(track => {
     if (targetIds.has(track.id)) throw new Error('Duplicate source track ID.');
-    let target = existing[flatten ? start : start + index];
+    while (!flatten && isAudioTrack(existing[cursor])) cursor++;
+    let target = existing[flatten ? start : cursor++];
     if (!target) {
       target = { ...structuredClone(track), id: allocate('track') };
       tracks.push(target);

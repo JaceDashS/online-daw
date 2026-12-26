@@ -1,4 +1,4 @@
-import type { Track, Effect, MidiPart, MidiNote } from '../types/project';
+import type { Track, Effect, MidiPart, MidiNote, AudioClip } from '../types/project';
 
 /**
  * 트랙 변경 이벤트 타입
@@ -37,6 +37,12 @@ export type MidiNoteChangeEvent =
   | { type: 'addMultiple'; partId: string; notes: MidiNote[] }
   | { type: 'removeMultiple'; partId: string; noteIndices: number[] };
 
+/** 오디오 조각 변경 이벤트 타입. 노트처럼 데이터가 크지 않으므로 바뀐 조각을 통째로 담습니다. */
+export type AudioClipChangeEvent =
+  | { type: 'add'; clip: AudioClip }
+  | { type: 'update'; clip: AudioClip }
+  | { type: 'remove'; clipId: string };
+
 /**
  * 프로젝트 변경 이벤트 타입 (Discriminated Union)
  * Publisher-Subscriber 패턴을 사용하여 프로젝트 변경을 구독자에게 알립니다.
@@ -48,6 +54,7 @@ export type ProjectChangeEvent =
   | { type: 'master'; changes: { volume?: number; pan?: number; effects?: Effect[] } }
   | { type: 'track'; trackId?: string }
   | { type: 'midiPart'; partId?: string }
+  | { type: 'audioClip'; clipId: string }
   /** Todo 목록이 바뀌었다. 음악 데이터는 그대로이므로 재생과 화면은 다시 만들 것이 없다. */
   | { type: 'todos' }
   /** 소리 파일 목록이 늘었다. 음악 데이터는 그대로다. */
@@ -66,6 +73,22 @@ const trackSubscribers = new Set<TrackSubscriber>();
 const projectSubscribers = new Set<ProjectSubscriber>();
 const midiPartSubscribers = new Set<MidiPartSubscriber>();
 const midiNoteSubscribers = new Set<MidiNoteSubscriber>();
+const audioClipSubscribers = new Set<(event: AudioClipChangeEvent) => void>();
+
+export const subscribeToAudioClipChanges = (callback: (event: AudioClipChangeEvent) => void): (() => void) => {
+  audioClipSubscribers.add(callback);
+  return () => audioClipSubscribers.delete(callback);
+};
+
+export const notifyAudioClipChange = (event: AudioClipChangeEvent) => {
+  audioClipSubscribers.forEach(cb => {
+    try {
+      cb(event);
+    } catch (error) {
+      console.error('Error in audio clip subscriber:', error);
+    }
+  });
+};
 
 /**
  * 트랙 변경 이벤트를 구독합니다.

@@ -74,6 +74,28 @@ export interface Project {
   audioFiles?: ProjectAudioFile[];
   /** 곡과 함께 저장하는 설정. 필드가 없거나 값이 잘못되면 기본값을 씁니다. */
   settings?: ProjectSettings;
+  /** 오디오 트랙에 놓인 소리 조각입니다. 없으면 필드가 없습니다. */
+  audioClips?: AudioClip[];
+}
+
+/**
+ * 오디오 트랙에 놓인 소리 조각 하나. 시작은 음악 위치(tick)이고 길이는 실제 시간(초)입니다.
+ * 템포가 바뀌면 시작은 옮겨지지만 소리는 늘어나지 않습니다.
+ */
+export interface AudioClip {
+  id: string;
+  trackId: string;
+  /** ProjectAudioFile.id */
+  soundId: string;
+  startTick: Tick;
+  /** 소리 파일 안에서 조각이 시작하는 위치(초) */
+  offsetSeconds: number;
+  /** 조각의 길이(초) */
+  durationSeconds: number;
+  /** 선형 배율. 1이 원본 크기입니다. */
+  gain: number;
+  fadeInSeconds: number;
+  fadeOutSeconds: number;
 }
 
 export interface ProjectSettings {
@@ -222,9 +244,13 @@ export interface Effect {
  * 트랙 데이터
  * 각 트랙은 악기 설정, 볼륨/패닝, 이펙터 정보를 포함합니다.
  */
+export type TrackKind = 'instrument' | 'audio';
+
 export interface Track {
   id: string;
   name: string;
+  /** 없으면 악기 트랙입니다. */
+  kind?: TrackKind;
   /** 악기 식별자 (예: 'piano', 'guitar', 'drum', 등) */
   instrument: string;
   /** 볼륨 (0.0 ~ 1.0) */

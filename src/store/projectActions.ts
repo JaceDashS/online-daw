@@ -9,6 +9,7 @@ import { addPartLevelHistoryEntry, flushPendingHistory, type TimeSignatureAction
 import { clearTimingCache } from '../domain/timing/timingCache';
 import { getMeasureTicks, type SongRange } from '../domain/songRange';
 import { readPitchBends } from '../domain/pitchBend';
+import { getAudioClips, putAudioClip } from './actions/audioClipActions';
 
 /**
  * 프로젝트 설정 관련 액션들
@@ -145,6 +146,13 @@ export function applyTimeSignatureChange(action: TimeSignatureAction, undo = fal
         pitchBends: readPitchBends(part).map(bend => convert(bend, value => ({ ...value, tick: tick(value.tick) }))),
       }),
     }, true);
+  }
+  // 오디오 조각은 시작 위치만 옮기고 길이는 그대로입니다.
+  for (const clip of getAudioClips()) {
+    const { startTick } = convert(
+      { id: clip.id, startTick: clip.startTick }, value => ({ ...value, startTick: tick(value.startTick) }),
+    );
+    putAudioClip({ ...clip, startTick });
   }
   notifyProjectChange({ type: 'timeSignature' as const, timeSignature: signature });
 }

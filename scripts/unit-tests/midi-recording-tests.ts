@@ -223,6 +223,19 @@ test('plays the selected track and falls back to the first one', () => {
   assert.equal(resolveLiveTrack({ ...project, tracks: [] }, 't'), null);
 });
 
+test('never plays an audio track and falls back to the first instrument track', () => {
+  const voice = track({ id: 'voice', kind: 'audio', instrument: 'audio' });
+  const project = { ...song(), tracks: [voice, track()] };
+  assert.equal(resolveLiveTrack(project, null)!.id, 't');
+  assert.equal(resolveLiveTrack(project, 'master')!.id, 't');
+  assert.equal(resolveLiveTrack(project, 'voice')!.id, 'voice');
+  assert.equal(resolveLiveTrack({ ...project, tracks: [voice] }, null), null);
+  const played: LiveNoteRequest[] = [];
+  const player = new LivePlayer({ playLiveNote: request => { played.push(request); return { release() {} }; } });
+  player.handle({ type: 'noteOn', channel: 0, note: 60, velocity: 100 }, 'kb', voice, false);
+  assert.equal(played.length, 0);
+});
+
 // ---------------------------------------------------------------------------
 // 時刻の変換と録音
 // ---------------------------------------------------------------------------

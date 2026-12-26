@@ -5,6 +5,7 @@
 import type { MidiInputMessage } from './midiMessages';
 import type { Project, Track } from '../../types/project';
 import { isTrackAudible } from '../audio/buildPlaybackEvents';
+import { isAudioTrack } from '../../domain/audio/audioClips';
 
 export interface LiveVoice { release(): void }
 
@@ -21,9 +22,13 @@ export interface LiveEngine {
   playLiveNote(request: LiveNoteRequest): LiveVoice | null;
 }
 
-/** 선택한 트랙이 없으면(마스터 선택 포함) 첫 트랙입니다. */
+/**
+ * 선택한 트랙이 없으면(마스터 선택 포함) 첫 악기 트랙입니다.
+ * 선택한 오디오 트랙은 그대로 돌려주어 연주와 녹음이 거절하게 합니다.
+ */
 export function resolveLiveTrack(project: Project, selectedTrackId: string | null): Track | null {
-  return project.tracks.find(track => track.id === selectedTrackId) ?? project.tracks[0] ?? null;
+  return project.tracks.find(track => track.id === selectedTrackId)
+    ?? project.tracks.find(track => !isAudioTrack(track)) ?? null;
 }
 
 export class LivePlayer {
@@ -61,7 +66,7 @@ export class LivePlayer {
     }
     this.held.get(key)?.voice.release();
     this.held.delete(key);
-    if (!track || !isTrackAudible(track, hasSolo)) return;
+    if (!track || isAudioTrack(track) || !isTrackAudible(track, hasSolo)) return;
     const voice = this.engine.playLiveNote({
       midi: message.note, velocity: message.velocity, trackId: track.id,
       trackVolume: track.volume ?? 1, trackPan: track.pan ?? 0, instrument: track.instrument,
