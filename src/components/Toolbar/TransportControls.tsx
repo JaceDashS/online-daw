@@ -25,8 +25,9 @@ function runClockFrom(time: number, anchor: PlaybackAnchor): void {
   const delaySeconds = getAnchorStartDelaySeconds(anchor, playbackController.getEngine().getCurrentTime());
   const loop = playbackController.getActiveLoop();
   setPlaybackLoop(loop);
-  startPlaybackClock(time, delaySeconds, loop);
+  // 시작 명령이 알리는 기준점을 저장소가 받도록 먼저 재생 상태로 둔다.
   setPlaybackRunning(true);
+  startPlaybackClock(time, delaySeconds, loop);
 }
 
 /** Playback transport. Space toggles playback except in text-entry controls. */

@@ -178,6 +178,8 @@ test('the playhead stays inside the loop while playing', async ({ page }) => {
   await openQa(page, [0, 1]);
   await loopButton(page).click();
   await playButton(page).click();
+  // 첫 재생은 샘플을 불러온 뒤에 움직이므로, 위치가 움직인 다음부터 관찰한다.
+  await expect.poll(() => seconds(page), { timeout: 15_000 }).toBeGreaterThan(0);
   const samples: number[] = [];
   const until = Date.now() + 5_000;
   while (Date.now() < until) {

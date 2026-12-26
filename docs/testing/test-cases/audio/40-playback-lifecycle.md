@@ -223,3 +223,40 @@ See [Sample Decoding Test Cases](10-sample-decoding.md) for bundled decoder fail
 - Steps: 상대가 일시정지한 뒤 상대 또는 이쪽에서 재생하고, 마지막에 상대가 정지한다.
 - Result: 재생이 이어지고, 정지는 Worker 응답 전에도 `0:00.00`을 보여 준다.
 - Test: [transport-pause.spec.ts](../../../../e2e/transport-pause.spec.ts) — follows a partner through pause, play and stop when clock replies are late
+
+## Clock Worker Starts Late
+
+- Input: 0초 또는 반복 구간 1–2초 안의 1.5초에서 재생을 시작하고, Worker가 `start`를 800ms 늦게 받는다.
+- Steps: 16ms 프레임을 진행하며 표시 위치를 오디오 기준점의 위치와 비교한다.
+- Result: 위치는 오디오를 따르고, 반복으로 되돌아갈 때 말고는 뒤로 가지 않는다.
+- Test: [playback-clock-tests.ts](../../../../scripts/unit-tests/playback-clock-tests.ts) — the position follows the audio when the worker starts 800 ms late
+- Test: [transport-clock.spec.ts](../../../../e2e/transport-clock.spec.ts) — follows the audio clock and never goes back when the clock worker starts late
+
+## Late And Bursty Clock Ticks
+
+- Input: 재생 중 Worker의 틱이 600ms 동안 쌓였다가 한꺼번에, 100ms 늦게 도착한다. 반복이 켜진 경우도 같다.
+- Steps: 프레임을 진행하며 표시 위치를 확인한다.
+- Result: 위치가 뒤로 가지 않고 오디오 위치를 유지한다.
+- Test: [playback-clock-tests.ts](../../../../scripts/unit-tests/playback-clock-tests.ts) — late and bursty ticks do not move the position back
+
+## Frame Stamped Before The Start
+
+- Input: 애니메이션 프레임의 시각이 재생 기준 시각보다 100ms 이르다.
+- Steps: 0초, 일반 시작 위치, 반복 안의 시작 위치에서 각각 프레임을 처리한다.
+- Result: 시작 위치와 0초보다 앞을 보여 주지 않고, 시간 글자에 음수가 없다.
+- Test: [playback-clock-tests.ts](../../../../scripts/unit-tests/playback-clock-tests.ts) — a frame stamped before the start
+- Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — playback time text never prints negative parts
+
+## Audio Anchor Already Passed
+
+- Input: 화면 클럭을 시작할 때 오디오 앵커가 200ms 전에 지났다.
+- Steps: 3초에서 시작하고 프레임을 진행한다.
+- Result: 위치가 3.2초에서 이어진다.
+- Test: [playback-clock-tests.ts](../../../../scripts/unit-tests/playback-clock-tests.ts) — the clock catches up with an anchor that has already passed
+
+## Reply To An Earlier Command
+
+- Input: 일시정지 직후 다시 재생했고, Worker가 두 명령의 응답을 그 뒤에 보낸다.
+- Steps: 일시정지 응답과 새 틱을 차례로 전달한다.
+- Result: 이전 명령의 응답은 버리고 위치는 오디오를 따른다.
+- Test: [playback-clock-tests.ts](../../../../scripts/unit-tests/playback-clock-tests.ts) — replies to earlier commands do not move the position

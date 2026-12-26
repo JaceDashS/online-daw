@@ -18,7 +18,7 @@ import { findComponentColorViolations, findRawColors } from './color-token-tests
 import { clearTimingCache, getCachedTicksToSeconds } from '../../src/domain/timing/timingCache';
 import { audioLevelStore } from '../../src/utils/audioLevelStore';
 import { playbackController } from '../../src/core/audio/PlaybackController';
-import { getMeasureNumberAtTime } from '../../src/components/Toolbar/TimelinePosition.utils';
+import { formatPlaybackTime, getMeasureNumberAtTime } from '../../src/components/Toolbar/TimelinePosition.utils';
 import type { MidiNote, MidiPart, Project } from '../../src/types/project';
 
 type TestFn = () => void | Promise<void>;
@@ -677,6 +677,13 @@ test('toolbar measure number follows tempo changes', () => {
   assert.deepEqual(
     [0, 1.99, 2, 4, 5.99, 6].map(time => getMeasureNumberAtTime(time, tempoMap, [4, 4], 480)),
     [1, 1, 2, 2, 2, 3],
+  );
+});
+
+test('playback time text never prints negative parts', () => {
+  assert.deepEqual(
+    [-1.2, -0.001, 0, 61.259, Number.NaN].map(formatPlaybackTime),
+    ['0:00.00', '0:00.00', '0:00.00', '1:01.25', '0:00.00'],
   );
 });
 

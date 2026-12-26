@@ -13,7 +13,8 @@ const lateBy = 0.05;
 async function playFor(page: Page, duration = 0.8): Promise<void> {
   await playButton(page).click();
   const from = await seconds(page);
-  await expect.poll(() => seconds(page)).toBeGreaterThan(from + duration);
+  // 첫 재생은 샘플을 불러온 뒤에 움직이므로 느린 실행에서는 기본 제한 5초가 모자란다.
+  await expect.poll(() => seconds(page), { timeout: 15_000 }).toBeGreaterThan(from + duration);
 }
 
 async function pauseWithLateReply(page: Page, pause = () => pauseButton(page).click()): Promise<void> {

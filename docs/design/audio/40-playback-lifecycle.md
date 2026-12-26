@@ -36,7 +36,7 @@ flowchart LR
 
 [TransportControls.tsx](../../../src/components/Toolbar/TransportControls.tsx)는 일시정지할 때 저장소, 화면 상태, Worker(`pause { time }`)에 같은 위치를 쓴다. 정지(로컬, 협업 상대, 파티타임)는 저장소에 0을 바로 쓴다.
 
-재생 준비 중의 시킹은 `PlaybackController`의 시작 요청을 취소하고 새 앵커를 돌려준다. 그래서 시작과 시킹은 같은 `runClockFrom`으로 앵커의 시작 지연을 적용해 클럭을 돌린다.
+재생 준비 중의 시킹은 `PlaybackController`의 시작 요청을 취소하고 새 앵커를 돌려준다. 그래서 시작과 시킹은 같은 `runClockFrom`으로 앵커까지 남은 시간을 적용해 클럭을 돌린다. 저장소는 이 기준을 명령과 함께 바로 받으므로 Worker가 늦게 시작해도 오디오를 따른다([Worker Clock](../playback/30-worker-playback-clock.md#공유-시각과-명령-번호)).
 
 - Input: 3초 지점에서 일시정지했고 Worker의 응답이 3.05초로 늦게 도착하는 상태
 - Steps: 일시정지 effect가 3초를 저장소와 화면 상태에 쓴다. 늦은 응답은 무시한다. Play를 누른다.

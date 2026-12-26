@@ -41,6 +41,7 @@ export function getAudioTimeForTimelineTime(
   return anchor.audioTime + (timelineTime - anchor.timelineTime);
 }
 
+/** 기준점까지 남은 시간 (초). 이미 지났으면 음수라서, 화면 클럭이 지난 만큼을 따라잡는다. */
 export function getAnchorStartDelaySeconds(
   anchor: PlaybackAnchor,
   audioCurrentTime: number
@@ -48,7 +49,7 @@ export function getAnchorStartDelaySeconds(
   if (!Number.isFinite(audioCurrentTime)) {
     return 0;
   }
-  return Math.max(0, anchor.audioTime - audioCurrentTime);
+  return anchor.audioTime - audioCurrentTime;
 }
 
 export function getBoundedPitchOffsetSeconds(

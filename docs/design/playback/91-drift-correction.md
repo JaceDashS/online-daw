@@ -34,8 +34,10 @@
 
 ### 예측 기반 시간 계산
 ```typescript
-predicted = sourceTime + (nowPerf - sourcePerf) / 1000
+predicted = sourceTime + Math.max(0, nowPerf - sourcePerf) / 1000
 ```
+
+`sourcePerf`는 틱이 도착한 시각이 아니라 `sourceTime`이 성립하는 시각([공유 시각](30-worker-playback-clock.md#공유-시각과-명령-번호))입니다. 늦게 또는 몰려 온 틱도 위치를 되돌리지 않습니다. 시작 지연 중이거나 rAF의 프레임 시각이 `sourcePerf`보다 이르면 진행하지 않으므로 시작 위치보다 앞을 보여 주지 않습니다. 시간 글자(`formatPlaybackTime`)는 음수를 0으로 표시합니다.
 
 ### 단계별 보정 전략
 - **smooth_small**: 작은 드리프트(≤ 임계값)는 12% 보정
@@ -80,7 +82,7 @@ graph TD
 ## 코드 구조
 
 ```typescript
-const predicted = sourceTime + (nowPerf - sourcePerf) / 1000;
+const predicted = sourceTime + Math.max(0, nowPerf - sourcePerf) / 1000;
 const driftMs = (predicted - displayTime) * 1000;
 const absDrift = Math.abs(driftMs);
 const hardResetMs = Math.max(200, driftThresholdMs * 8);
@@ -110,7 +112,7 @@ sequenceDiagram
     
     Worker->>Store: sourceTime, sourcePerf 전달
     Store->>Store: 현재 시간 확인 (nowPerf)
-    Store->>Store: 예측 시간 계산<br/>predicted = sourceTime + (nowPerf - sourcePerf) / 1000
+    Store->>Store: 예측 시간 계산<br/>predicted = sourceTime + max(0, nowPerf - sourcePerf) / 1000
     Store->>Store: 드리프트 측정<br/>drift = predicted - displayTime
     
     alt 드리프트 ≤ 임계값

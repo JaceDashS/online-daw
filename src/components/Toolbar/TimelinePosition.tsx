@@ -5,7 +5,7 @@ import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 import { getProject } from '../../store/projectStore';
 import { getPpqn } from '../../domain/timing/timingUtils';
 import { bpmToMpqn } from '../../domain/timing/timingConversions';
-import { getMeasureNumberAtTime } from './TimelinePosition.utils';
+import { formatPlaybackTime, getMeasureNumberAtTime } from './TimelinePosition.utils';
 
 interface TimelinePositionProps {
   bpm: number;
@@ -27,13 +27,6 @@ const TimelinePosition: React.FC<TimelinePositionProps> = ({
     ? project.timing.tempoMap
     : [{ tick: 0, mpqn: bpmToMpqn(bpm) }];
   const currentMeasure = getMeasureNumberAtTime(currentTime, tempoMap, timeSignature, getPpqn(project));
-
-  const formatTime = (seconds: number): string => {
-    const minutes = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    const milliseconds = Math.floor((seconds % 1) * 100);
-    return `${minutes}:${secs.toString().padStart(2, '0')}.${milliseconds.toString().padStart(2, '0')}`;
-  };
 
   const handleBeatsChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const numValue = parseInt(e.target.value, 10);
@@ -77,7 +70,7 @@ const TimelinePosition: React.FC<TimelinePositionProps> = ({
           <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" fill="none"/>
           <path d="M12 6V12L16 14" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
         </svg>
-        <span className={styles.timeValue}>{formatTime(currentTime)}</span>
+        <span className={styles.timeValue}>{formatPlaybackTime(currentTime)}</span>
       </div>
       <div className={styles.measureDisplay}>
         <svg className={styles.icon} width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">

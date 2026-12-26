@@ -1,29 +1,37 @@
 import type { LoopSpan } from '../core/audio/playbackTimeline';
+import { toLocalTime, toSharedTime } from './sharedClock';
 
 /**
  * 재생 클럭 명령 타입
  */
 type PlaybackCommand =
-  | { type: 'start'; time: number; delayMs?: number; loop?: LoopSpan | null }
-  | { type: 'pause'; time: number }
-  | { type: 'stop'; time?: number }
-  | { type: 'seek'; time: number; delayMs?: number }
+  | { type: 'start'; time: number; delayMs?: number; loop?: LoopSpan | null; commandId: number; sentAt: number }
+  | { type: 'pause'; time: number; commandId: number }
+  | { type: 'stop'; time?: number; commandId: number }
+  | { type: 'seek'; time: number; delayMs?: number; commandId: number; sentAt: number }
   | { type: 'setInterval'; intervalMs: number };
 
 /**
  * 재생 클럭 틱 메시지 타입
  */
-type PlaybackTick = { type: 'tick'; time: number };
+type PlaybackTick = { type: 'tick'; time: number; measuredAt: number; commandId: number };
 
 /**
- * 재생 시간 변경 리스너 콜백 함수 타입
+ * 재생 시간 변경 리스너 콜백 함수 타입. `measuredAt`은 `time`이 성립하는 메인 스레드의 `performance.now()` 시각
  */
-type PlaybackListener = (time: number) => void;
+type PlaybackListener = (time: number, measuredAt: number) => void;
 
 let worker: Worker | null = null;
 let workerFailed = false;
 let intervalMsSetting: number | null = null;
+let lastCommandId = 0;
 const listeners = new Set<PlaybackListener>();
+
+function notify(time: number, measuredAt: number): void {
+  for (const listener of listeners) {
+    listener(time, measuredAt);
+  }
+}
 
 /**
  * Worker 인스턴스를 생성하고 반환합니다
@@ -40,11 +48,9 @@ function ensureWorker(): Worker | null {
       worker = new Worker(new URL('../workers/playbackClock.worker.ts', import.meta.url), { type: 'module' });
       worker.onmessage = (event: MessageEvent<PlaybackTick>) => {
         if (event.data?.type !== 'tick') return;
-        const receivedTime = event.data.time;
-        
-        for (const listener of listeners) {
-          listener(receivedTime);
-        }
+        // 이전 명령의 보고는 지금의 위치가 아니다.
+        if (event.data.commandId !== lastCommandId) return;
+        notify(event.data.time, toLocalTime(event.data.measuredAt));
       };
       worker.onerror = () => {
         workerFailed = true;
@@ -98,12 +104,22 @@ export function subscribePlaybackClock(listener: PlaybackListener): () => void {
  * 재생 클럭을 시작합니다
  * 
  * @param time - 시작할 재생 시간 (초)
- * @param delaySeconds - 클록 진행을 늦출 시간 (초)
+ * @param delaySeconds - 클록 진행을 늦출 시간 (초). 음수면 그만큼 이미 진행한 상태입니다
  * @param loop - 반복 구간. 시작 위치가 구간 끝보다 앞이면 끝에서 되돌아갑니다
  */
 export function startPlaybackClock(time: number, delaySeconds = 0, loop: LoopSpan | null = null): void {
-  const delayMs = Number.isFinite(delaySeconds) ? Math.max(0, delaySeconds * 1000) : 0;
-  postCommand({ type: 'start', time, delayMs, loop });
+  runClock({ type: 'start', time, loop }, delaySeconds);
+}
+
+/** Worker가 늦게 시작해도 화면이 오디오 기준점을 따르도록, 구독자에게 같은 기준을 바로 알립니다. */
+function runClock(
+  command: { type: 'start'; time: number; loop: LoopSpan | null } | { type: 'seek'; time: number },
+  delaySeconds: number
+): void {
+  const delayMs = Number.isFinite(delaySeconds) ? delaySeconds * 1000 : 0;
+  const now = performance.now();
+  postCommand({ ...command, delayMs, commandId: ++lastCommandId, sentAt: toSharedTime(now) });
+  notify(command.time, now + delayMs);
 }
 
 /**
@@ -112,7 +128,7 @@ export function startPlaybackClock(time: number, delaySeconds = 0, loop: LoopSpa
  * @param time - 일시정지한 재생 위치 (초). Worker도 이 위치에 멈춥니다
  */
 export function pausePlaybackClock(time: number): void {
-  postCommand({ type: 'pause', time });
+  postCommand({ type: 'pause', time, commandId: ++lastCommandId });
 }
 
 /**
@@ -121,7 +137,7 @@ export function pausePlaybackClock(time: number): void {
  * @param time - 중지할 재생 시간 (초, 기본값: 0)
  */
 export function stopPlaybackClock(time = 0): void {
-  postCommand({ type: 'stop', time });
+  postCommand({ type: 'stop', time, commandId: ++lastCommandId });
 }
 
 /**
@@ -131,8 +147,7 @@ export function stopPlaybackClock(time = 0): void {
  * @param delaySeconds - 이동 후 클록 진행을 늦출 시간 (초)
  */
 export function seekPlaybackClock(time: number, delaySeconds = 0): void {
-  const delayMs = Number.isFinite(delaySeconds) ? Math.max(0, delaySeconds * 1000) : 0;
-  postCommand({ type: 'seek', time, delayMs });
+  runClock({ type: 'seek', time }, delaySeconds);
 }
 
 /**

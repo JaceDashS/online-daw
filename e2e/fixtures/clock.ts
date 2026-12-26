@@ -95,3 +95,71 @@ export async function expectAdvancing(page: Page): Promise<void> {
 export async function clickRuler(page: Page, x: number): Promise<void> {
   await page.locator('[class*="rulerContent"]').first().click({ position: { x, y: 10 } });
 }
+
+export type ClockSample = { shown: number; expected: number; delivered: boolean };
+
+type DelayWindow = Window & { clockSamples: ClockSample[] };
+
+/**
+ * 클럭 Worker에 보내는 첫 `start` 명령을 늦게 전달해, Worker가 늦게 시작하는 느린 기기를 흉내 낸다.
+ * 매 프레임의 표시 위치와, 명령을 보낸 순간의 오디오 시계로 정한 위치를 함께 기록한다.
+ */
+export async function delayFirstClockStart(page: Page, delayMs: number): Promise<void> {
+  await page.addInitScript((delay) => {
+    const win = window as unknown as DelayWindow;
+    win.clockSamples = [];
+    let audio: AudioContext | null = null;
+    window.AudioContext = new Proxy(window.AudioContext, {
+      construct(target, args: [AudioContextOptions?]) {
+        audio = new target(...args);
+        return audio;
+      },
+    });
+    let anchor: { audioTime: number; time: number } | null = null;
+    let delivered = false;
+    const sample = () => {
+      const text = Array.from(document.querySelectorAll('span'), span => span.textContent ?? '')
+        .find(value => /^-?\d+:-?\d/.test(value));
+      if (anchor && audio && text) {
+        const [minutes, rest] = text.split(':');
+        win.clockSamples.push({
+          // 표시 형식을 벗어난 음수 시각도 검사에 걸리도록 남긴다.
+          shown: text.includes('-') ? -1 : Number(minutes) * 60 + Number(rest),
+          expected: anchor.time + Math.max(0, audio.currentTime - anchor.audioTime),
+          delivered,
+        });
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+
+    window.Worker = class extends Worker {
+      private readonly isClock: boolean;
+      private queue: unknown[] | null = null;
+
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        this.isClock = String(url).includes('playbackClock');
+      }
+
+      override postMessage(message: unknown): void {
+        const command = message as { type?: string; time: number; delayMs: number };
+        if (this.isClock && !anchor && command.type === 'start' && audio) {
+          anchor = { audioTime: audio.currentTime + command.delayMs / 1000, time: command.time };
+          this.queue = [];
+          setTimeout(() => {
+            this.queue!.forEach(queued => super.postMessage(queued));
+            this.queue = null;
+            delivered = true;
+          }, delay);
+        }
+        // 뒤이은 명령도 순서를 지켜 함께 늦어진다.
+        if (this.queue) this.queue.push(message);
+        else super.postMessage(message);
+      }
+    };
+  }, delayMs);
+}
+
+export const clockSamples = (page: Page) =>
+  page.evaluate(() => (window as unknown as DelayWindow).clockSamples);

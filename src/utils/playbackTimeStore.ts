@@ -14,11 +14,8 @@ let driftLoggingEnabled = false;
 let rafId: number | null = null;
 let isSubscribed = false;
 const listeners = new Set<PlaybackListener>();
-let lastSourceUpdatePerf = 0;
 let lastDriftLogAt = 0;
 const DRIFT_LOG_THROTTLE_MS = 1000;
-
-const MIN_SOURCE_UPDATE_INTERVAL_MS = 1;
 
 let loop: LoopSpan | null = null;
 
@@ -114,7 +111,8 @@ function computeDisplayTime(nowPerf: number): number {
     return displayTime;
   }
 
-  let predicted = sourceTime + (nowPerf - sourcePerf) / 1000;
+  // 시작 지연 중이거나 프레임 시각이 기준 시각보다 이르면 진행하지 않는다.
+  let predicted = sourceTime + Math.max(0, nowPerf - sourcePerf) / 1000;
   const activeLoop = loop && sourceTime < loop.end ? loop : null;
   if (activeLoop) {
     predicted = locateInLoop(activeLoop, predicted).time;
@@ -197,27 +195,16 @@ function scheduleFrame(): void {
  * 소스 재생 시간을 업데이트합니다
  * 
  * @param time - 새로운 소스 시간 (초)
- * @param isSeek - 사용자가 지정한 위치면 true. 클럭 틱과 달리 항상 적용합니다
+ * @param measuredAt - `time`이 성립하는 `performance.now()` 시각. 늦게 도착한 틱은 과거, 시작 지연 중이면 미래입니다
  */
-function updateSource(time: number, isSeek = false): void {
-  const nowPerf = getPerfNow();
-  const timeSinceLastUpdate = nowPerf - lastSourceUpdatePerf;
-
-  if (!isSeek && timeSinceLastUpdate < MIN_SOURCE_UPDATE_INTERVAL_MS && hasSource) {
-    if (time > sourceTime || (loop && sourceTime - time > (loop.end - loop.start) / 2)) {
-      sourceTime = time;
-      sourcePerf = nowPerf;
-    }
-    return;
+function updateSource(time: number, measuredAt = getPerfNow()): void {
+  if (hasSource && isRunning) {
+    const nowPerf = getPerfNow();
+    maybeLogSourceDrift(nowPerf, time + Math.max(0, nowPerf - measuredAt) / 1000);
   }
 
-  if (hasSource) {
-    maybeLogSourceDrift(nowPerf, time);
-  }
-
-  sourceTime = time;
-  sourcePerf = nowPerf;
-  lastSourceUpdatePerf = nowPerf;
+  sourceTime = Math.max(0, time);
+  sourcePerf = measuredAt;
   hasSource = true;
 
   if (!isRunning) {
@@ -231,11 +218,11 @@ function updateSource(time: number, isSeek = false): void {
  */
 function ensureSubscribed(): void {
   if (isSubscribed) return;
-  subscribePlaybackClock((time) => {
+  subscribePlaybackClock((time, measuredAt) => {
     // 멈춰 있을 때의 위치는 setPlaybackTime만 정한다. 늦게 도착한 Worker 보고를 받으면
     // 화면 상태와 어긋나, 다음 Play가 그 차이를 사용자 시킹으로 판단한다.
     if (!isRunning) return;
-    updateSource(time);
+    updateSource(time, measuredAt);
     if (listeners.size === 0) return;
     scheduleFrame();
   });
@@ -280,8 +267,8 @@ export function subscribePlaybackTime(listener: PlaybackListener): () => void {
  */
 export function setPlaybackTime(time: number): void {
   if (!Number.isFinite(time)) return;
-  updateSource(time, true);
-  displayTime = time;
+  updateSource(time);
+  displayTime = sourceTime;
   if (listeners.size > 0) {
     if (isRunning) {
       scheduleFrame();
