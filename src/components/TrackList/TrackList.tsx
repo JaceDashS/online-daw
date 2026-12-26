@@ -190,7 +190,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
   };
 
   const handleDeleteTrack = (trackId: string, trackName: string) => {
-    if (window.confirm(`"${trackName}" 트랙을 삭제하시겠습니까?`)) {
+    if (window.confirm(`Delete the track "${trackName}" and its parts?`)) {
       removeTrack(trackId);
       // 선택된 트랙이 삭제되면 선택 해제
       if (onTrackSelect && selectedTrackId === trackId) {
@@ -283,7 +283,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
   const handleAddTrack = () => {
     const currentTracks = getProject().tracks;
     if (currentTracks.length >= 10) {
-      alert('최대 10개의 트랙만 추가할 수 있습니다.');
+      alert('You can add up to 10 tracks.');
       return;
     }
     const trackNumber = currentTracks.length + 1;

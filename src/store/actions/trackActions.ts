@@ -45,7 +45,7 @@ export function assertTrack(track: Track | undefined, trackId?: string): asserts
 export const addTrack = (track: Track, origin: 'local' | 'peer' = 'local'): void => {
   if (findTrackById(track.id)) return;
   if (origin === 'local' && getProject().tracks.length >= 10) {
-    throw new Error('최대 10개의 트랙만 추가할 수 있습니다.');
+    throw new Error('You can add up to 10 tracks.');
   }
   addTrackToProject(track);
   notifyTrackChange(track.id, track, 'add');

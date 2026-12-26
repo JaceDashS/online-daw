@@ -16,8 +16,8 @@ import {
 } from '../../utils/uiPreview';
 
 const SAMPLE_NOTICES = [
-  { id: 'preview-n1', title: '오늘 밤 11시부터 30분간 점검합니다' },
-  { id: 'preview-n2', title: '<b>HTML은 텍스트로</b>' },
+  { id: 'preview-n1', title: 'Maintenance tonight from 11 PM for 30 minutes' },
+  { id: 'preview-n2', title: '<b>HTML is shown as text</b>' },
 ];
 
 const ROOM_ERRORS: Array<{ code: string; status: number }> = [

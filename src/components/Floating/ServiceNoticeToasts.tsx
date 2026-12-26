@@ -122,7 +122,7 @@ const ServiceNoticeToasts: React.FC = () => {
             type="button"
             className={styles.close}
             onClick={() => dismiss(toast.key)}
-            aria-label="닫기"
+            aria-label="Close notice"
           >
             ×
           </button>
