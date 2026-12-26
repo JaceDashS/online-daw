@@ -622,25 +622,21 @@ const CollaborationButtons: React.FC = () => {
               }
             }}
           />
-          {!isNarrowScreen && (
-            <>
-              <button
-                className={styles.joinConfirmButton}
-                onClick={handleJoinConfirm}
-                disabled={joinRoomCode.trim().length !== 4}
-                title="Join"
-              >
-                Join
-              </button>
-              <button
-                className={styles.cancelButton}
-                onClick={handleCancel}
-                title="Cancel"
-              >
-                Cancel
-              </button>
-            </>
-          )}
+          <button
+            className={styles.joinConfirmButton}
+            onClick={handleJoinConfirm}
+            disabled={joinRoomCode.trim().length !== 4}
+            title="Join"
+          >
+            Join
+          </button>
+          <button
+            className={styles.cancelButton}
+            onClick={handleCancel}
+            title="Cancel"
+          >
+            Cancel
+          </button>
         </div>
       )}
 

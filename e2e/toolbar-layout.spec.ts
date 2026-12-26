@@ -37,3 +37,15 @@ for (const theme of ['dark', 'light']) {
     }
   });
 }
+
+test('a room can be joined or cancelled with buttons in the narrow layout', async ({ page }) => {
+  await importQaProject(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByTitle('Collaboration', { exact: true }).hover();
+  await page.getByTitle('Join an existing session', { exact: true }).click();
+  await expect(page.getByTitle('Join', { exact: true })).toBeDisabled();
+  await page.getByPlaceholder('0000').fill('1234');
+  await expect(page.getByTitle('Join', { exact: true })).toBeEnabled();
+  await page.getByTitle('Cancel', { exact: true }).click();
+  await expect(page.getByPlaceholder('0000')).toHaveCount(0);
+});

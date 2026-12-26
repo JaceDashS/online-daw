@@ -129,6 +129,13 @@
 - Result — 겹치거나 화면 밖으로 나간 컨트롤이 없다. 한 줄에 다 들어가지 않으면 오른쪽 묶음이 다음 줄로 넘어가고, 패널 토글은 모든 데스크톱 너비에서 보인다.
 - Test — [Toolbar layout E2E](../../../../e2e/toolbar-layout.spec.ts)
 
+## Join Form At Narrow Widths
+
+- Input — 1280px 너비의 창, 방에 들어가지 않은 상태
+- Steps — Collaboration 메뉴에서 Join을 고르고 방 번호를 넣은 뒤 Cancel을 누른다.
+- Result — Join과 Cancel 버튼이 보인다. Join은 네 자리를 넣어야 켜지고, Cancel은 입력을 닫는다.
+- Test — [Toolbar layout E2E](../../../../e2e/toolbar-layout.spec.ts)
+
 ## Fractional Tempo Display
 
 - Input — 템포가 545455 µs/박(약 109.99991 BPM)인 프로젝트와 497925 µs/박(약 120.5 BPM)인 프로젝트
