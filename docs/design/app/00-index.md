@@ -8,4 +8,5 @@
 - [Project Recovery](70-project-recovery.md) — Change detection, storage layout, save timing and page presence.
 - [Project Todo](80-project-todo.md) — Data flow, load repair, room sessions and panel focus.
 - [First Song](90-first-song.md) — Part and note creation, new projects, import selection and shortcut list.
+- [Undo History](95-undo-history.md) — Gesture grouping and track restore.
 - [Feedback Dialogs](98-feedback-dialogs.md) — In app feedback writing and motion preferences

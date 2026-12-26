@@ -42,12 +42,12 @@ export function assertTrack(track: Track | undefined, trackId?: string): asserts
  * @param track - 추가할 트랙 객체
  * @throws {Error} 최대 10개 트랙 제한을 초과할 경우
  */
-export const addTrack = (track: Track, origin: 'local' | 'peer' = 'local'): void => {
+export const addTrack = (track: Track, origin: 'local' | 'peer' = 'local', index?: number): void => {
   if (findTrackById(track.id)) return;
   if (origin === 'local' && getProject().tracks.length >= 10) {
     throw new Error('You can add up to 10 tracks.');
   }
-  addTrackToProject(track);
+  addTrackToProject(track, index);
   notifyTrackChange(track.id, track, 'add');
   notifyProjectChange({ type: 'track' as const, trackId: track.id });
   void preloadPlaybackSamples(getProject());

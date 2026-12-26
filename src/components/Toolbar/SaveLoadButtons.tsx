@@ -19,8 +19,7 @@ import { useHoverMenu } from '../../hooks/useHoverMenu';
 import { BREAKPOINTS } from '../../constants/ui';
 import { useSongRange } from '../../hooks/useSongRange';
 import { summarizeMidiExport } from './midiExportSummary';
-import { addMidiParts } from '../../store/midiPartActions';
-import { addTrack } from '../../store/actions/trackActions';
+import { addTracksByUser } from '../../store/actions/userEdits';
 
 /**
  * 플랫폼 타입
@@ -614,8 +613,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     } else {
       try {
         const plan = planMidiMerge(pendingProject, getProject(), startFromTrack, importToSingleTrack, generateUUID());
-        plan.tracks.forEach(track => addTrack(track));
-        addMidiParts(plan.parts);
+        addTracksByUser(plan.tracks, plan.parts);
       } catch (error) {
         alert(error instanceof Error ? error.message : 'Failed to merge MIDI.');
         return;

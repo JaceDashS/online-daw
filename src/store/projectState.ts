@@ -569,8 +569,8 @@ export const removeMultipleMidiPartsFromProject = (partIds: Set<string>): void =
  * @remarks
  * 내부적으로 배열 조작과 인덱스 업데이트를 수행하며, 액션 함수에서 사용됩니다.
  */
-export const addTrackToProject = (track: Track): void => {
-  currentProject.tracks.push(track);
+export const addTrackToProject = (track: Track, index = currentProject.tracks.length): void => {
+  currentProject.tracks.splice(index, 0, track);
   addTrackToIndex(track);
 };
 

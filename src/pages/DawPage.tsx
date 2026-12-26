@@ -9,7 +9,8 @@ import Inspector from '../components/Inspector/Inspector';
 import AdminPanels from '../components/Inspector/AdminPanels';
 import Mixer from '../components/Mixer/Mixer';
 import FloatingButton from '../components/Floating/FloatingButton';
-import { getProject, updateBpm, updateTimeSignature, subscribeToProjectChanges, subscribeToTrackChanges, setProject } from '../store/projectStore';
+import { getProject, subscribeToProjectChanges, subscribeToTrackChanges, setProject } from '../store/projectStore';
+import { editBpm, editTimeSignature } from '../store/actions/userEdits';
 import { subscribeToMidiPartChanges, subscribeToMidiNoteChanges } from '../store/projectEvents';
 import { getDocumentGeneration } from '../store/projectState';
 import { useUIState } from '../store/uiStore';
@@ -165,7 +166,7 @@ const DawPage: React.FC = () => {
 
 
 
-    updateBpm(newBpm);
+    editBpm(newBpm);
 
 
 
@@ -175,7 +176,7 @@ const DawPage: React.FC = () => {
 
 
 
-    updateTimeSignature(newTimeSignature);
+    editTimeSignature(newTimeSignature);
 
 
 

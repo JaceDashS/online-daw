@@ -56,6 +56,15 @@ import { resetAllHistoriesForTests } from '../../src/store/history/history';
 import { addPartLevelHistoryEntry, getHistoryGeneration, getPartLevelHistory } from '../../src/store/history/partHistory';
 import { findMidiPartsByTrackId } from '../../src/store/projectState';
 
+import {
+  editTrack, editBpm, editMasterVolume, editMasterPan, editEffects, editTimeSignature,
+  addTracksByUser, removeTrackByUser, setEditPointer,
+} from '../../src/store/actions/userEdits';
+import {
+  addTrack, updateTrack, addEffectToTrack, removeEffectFromTrack, updateEffectInTrack, reorderEffectsInTrack,
+  updateBpm, updateMasterVolume, addEffectToMaster,
+} from '../../src/store/projectStore';
+
 type TestFn = () => void;
 
 let testCount = 0;
@@ -687,6 +696,198 @@ test('splitting carries the held pedal value of every channel', () => {
     [[0, 0, 80], [0, 1, 100]]);
   assert.deepEqual(findMidiPart(firstPartId)!.controlChanges!.filter(cc => cc.tick === 960)
     .map(cc => [cc.channel, cc.value]), [[0, 0], [1, 0]]);
+});
+
+// ---------------------------------------------------------------------------
+// トラック・テンポ・ミキサーの取り消し (E-06)
+// ---------------------------------------------------------------------------
+
+const trackIds = () => getProject().tracks.map(track => track.id);
+const trackNamed = (name: string) => getProject().tracks.find(track => track.name === name)!;
+const undoDepth = () => getPartLevelHistory().undoStack.length;
+/** 누르기 → 변경 → 떼기인 조작 하나. */
+function gestureOf(run: () => void) { setEditPointer(true); run(); setEditPointer(false); }
+
+function threeTracks() {
+  resetState();
+  const project = makeBaseProject();
+  const base = project.tracks[0];
+  project.tracks = [
+    { ...base, id: 'a', name: 'A', effects: [] },
+    { ...base, id: 'b', name: 'B', volume: 0.5, pan: -0.25, instrument: 'drum',
+      effects: [{ type: 'reverb', enabled: true, params: { roomSize: 40 } }] },
+    { ...base, id: 'c', name: 'C', effects: [] },
+  ];
+  setProject(project, true);
+  addMidiPart({ id: 'p', trackId: 'b', startTick: 480, durationTicks: 960,
+    notes: [{ note: 60, velocity: 90, startTick: 0, durationTicks: 480 }],
+    controlChanges: [{ tick: 0, controller: 64, value: 127, channel: 0 }] }, true);
+}
+
+test('a deleted track returns at its place with parts, controllers, effects and settings', () => {
+  threeTracks();
+  const before = structuredClone({ track: trackNamed('B'), part: findMidiPart('p')! });
+  removeTrackByUser('b');
+  assert.deepEqual(trackIds(), ['a', 'c']);
+  assert.equal(findMidiPart('p'), undefined);
+  undoMidiPartLevel();
+  const restored = trackNamed('B');
+  assert.notEqual(restored.id, 'b', 'a removed ID stays tombstoned for peers');
+  assert.deepEqual(getProject().tracks.map(track => track.name), ['A', 'B', 'C']);
+  assert.deepEqual({ ...restored, id: 'b', previousMute: undefined }, { ...before.track, previousMute: undefined });
+  assert.deepEqual(findMidiPart('p'), { ...before.part, trackId: restored.id });
+});
+
+test('older history follows a restored track and the deletion redoes repeatedly', () => {
+  threeTracks();
+  editTrack('b', { volume: 0.7 });
+  updateMidiPart('p', { startTick: 960 });
+  editTrack('b', { name: 'Bass' });
+  addNoteToMidiPart('p', { note: 62, velocity: 80, startTick: 480, durationTicks: 240 });
+  removeTrackByUser('b');
+  for (let round = 0; round < 3; round++) {
+    undoMidiPartLevel();
+    assert.equal(trackNamed('Bass').volume, 0.7);
+    assert.equal(findMidiPart('p')!.notes.length, 2);
+    redoMidiPartLevel();
+    assert.deepEqual(trackIds(), ['a', 'c']);
+    assert.equal(findMidiPart('p'), undefined);
+  }
+  undoMidiPartLevel(); // delete
+  undoMidiPartLevel(); // name
+  assert.equal(trackNamed('B').volume, 0.7);
+  undoMidiPartLevel(); // part move
+  assert.equal(findMidiPart('p')!.startTick, 480);
+  undoMidiPartLevel(); // volume
+  assert.equal(trackNamed('B').volume, 0.5);
+  redoMidiPartLevel();
+  redoMidiPartLevel();
+  redoMidiPartLevel();
+  assert.equal(findMidiPart('p')!.startTick, 960);
+  assert.equal(trackNamed('Bass').volume, 0.7);
+  undoMidiPart('p');
+  assert.equal(findMidiPart('p')!.notes.length, 1, 'the note history of the part survives');
+});
+
+test('adding a track is undone and redone, but not when it holds parts made elsewhere', () => {
+  threeTracks();
+  addTracksByUser([{ ...trackNamed('A'), id: 'new', name: 'New' }]);
+  undoMidiPartLevel();
+  assert.deepEqual(trackIds(), ['a', 'b', 'c']);
+  redoMidiPartLevel();
+  const added = trackNamed('New').id;
+  addMidiPart({ id: 'peer', trackId: added, startTick: 0, durationTicks: 960, notes: [] }, true);
+  undoMidiPartLevel();
+  assert.ok(findMidiPart('peer'));
+});
+
+test('tracks and parts added together are one step', () => {
+  threeTracks();
+  const depth = undoDepth();
+  addTracksByUser([{ ...trackNamed('A'), id: 'imported', name: 'Imported' }], [
+    { id: 'i1', trackId: 'imported', startTick: 0, durationTicks: 960, notes: [] },
+    { id: 'i2', trackId: 'a', startTick: 0, durationTicks: 960, notes: [] },
+  ]);
+  assert.equal(undoDepth(), depth + 1);
+  undoMidiPartLevel();
+  assert.deepEqual([trackIds(), findMidiPart('i1'), findMidiPart('i2')], [['a', 'b', 'c'], undefined, undefined]);
+  redoMidiPartLevel();
+  assert.equal(findMidiPart('i1')!.trackId, trackNamed('Imported').id);
+  assert.equal(findMidiPart('i2')!.trackId, 'a');
+});
+
+test('tempo, track and master properties and effects undo in the order of the edits', () => {
+  threeTracks();
+  const snapshot = () => structuredClone({ tracks: getProject().tracks, bpm: getProject().timing!.tempoMap[0].mpqn,
+    master: [getProject().masterVolume, getProject().masterPan, getProject().masterEffects], part: findMidiPart('p') });
+  const states = [snapshot()];
+  const step = (run: () => void) => { gestureOf(run); states.push(snapshot()); };
+  step(() => editBpm(90));
+  step(() => updateMidiPart('p', { startTick: 1920 }));
+  step(() => editTrack('a', { volume: 0.25 }));
+  step(() => editTrack('a', { pan: 0.5 }));
+  step(() => editTrack('a', { name: 'Lead' }));
+  step(() => editTrack('a', { instrument: 'drum' }));
+  step(() => editMasterVolume(0.5));
+  step(() => editMasterPan(-0.5));
+  step(() => editEffects(null, () => addEffectToMaster({ type: 'eq', enabled: true, params: { lowGain: 0 } })));
+  step(() => editEffects('a', () => addEffectToTrack('a', { type: 'eq', enabled: true, params: { lowGain: 0 } })));
+  step(() => editEffects('a', () => addEffectToTrack('a', { type: 'reverb', enabled: true, params: {} })));
+  step(() => editEffects('a', () => reorderEffectsInTrack('a', 0, 1)));
+  step(() => editEffects('a', () => updateEffectInTrack('a', 0, { enabled: false })));
+  step(() => editEffects('a', () => removeEffectFromTrack('a', 1)));
+  step(() => editTimeSignature([3, 4]));
+  for (let i = states.length - 2; i >= 0; i--) {
+    undoMidiPartLevel();
+    assert.deepEqual(snapshot(), states[i], `undo to state ${i}`);
+  }
+  for (let i = 1; i < states.length; i++) {
+    redoMidiPartLevel();
+    assert.deepEqual(snapshot(), states[i], `redo to state ${i}`);
+  }
+});
+
+test('one drag, one run of wheel steps and one knob turn are one step each', () => {
+  threeTracks();
+  const depth = undoDepth();
+  gestureOf(() => { for (const volume of [0.1, 0.2, 0.3]) editTrack('a', { volume }); });
+  gestureOf(() => editTrack('a', { volume: 0.4 }));
+  assert.equal(undoDepth(), depth + 2);
+  // 휠: 누르지 않고 이어지는 변경
+  for (const pan of [0.01, 0.02, 0.03]) editTrack('a', { pan });
+  assert.equal(undoDepth(), depth + 3);
+  for (const roomSize of [10, 20, 30]) {
+    editEffects('b', () => updateEffectInTrack('b', 0, { params: { roomSize } }));
+  }
+  assert.equal(undoDepth(), depth + 4);
+  undoMidiPartLevel();
+  assert.equal(trackNamed('B').effects[0].params.roomSize, 40);
+  undoMidiPartLevel();
+  assert.equal(trackNamed('A').pan, 0);
+  undoMidiPartLevel();
+  assert.equal(trackNamed('A').volume, 0.3);
+  // 되돌아온 끌기는 남지 않는다.
+  gestureOf(() => { editTrack('a', { volume: 0.9 }); editTrack('a', { volume: 0.3 }); });
+  assert.equal(undoDepth(), depth + 1);
+});
+
+test('a run of meter changes is one step and an empty project records it too', () => {
+  for (const withPart of [true, false]) {
+    threeTracks();
+    if (!withPart) removeMidiPart('p', true);
+    const depth = undoDepth();
+    editTimeSignature([3, 4]);
+    editTimeSignature([5, 4]);
+    editTimeSignature([7, 8]);
+    assert.equal(undoDepth(), depth + 1);
+    undoMidiPartLevel();
+    assert.deepEqual(getProject().timing!.timeSigMap[0], { tick: 0, num: 4, den: 4 });
+    if (withPart) assert.equal(findMidiPart('p')!.startTick, 480);
+  }
+});
+
+test('changes made without the user edit functions stay out of the history', () => {
+  threeTracks();
+  updateTrack('a', { volume: 0.1, name: 'Remote' });
+  updateTrack('a', { mute: true, solo: true });
+  updateBpm(70);
+  addEffectToMaster({ type: 'eq', enabled: true, params: {} });
+  updateMasterVolume(0.2);
+  addTrack({ ...trackNamed('C'), id: 'loaded' });
+  assert.equal(undoDepth(), 0);
+});
+
+test('a value changed elsewhere is not overwritten and loading clears everything', () => {
+  threeTracks();
+  editTrack('a', { volume: 0.5 });
+  editBpm(90);
+  updateBpm(140);
+  undoMidiPartLevel();
+  assert.equal(getProject().timing!.tempoMap[0].mpqn, 60000000 / 140);
+  assert.equal(trackNamed('A').volume, 1, 'the stale entry is skipped');
+  editTrack('a', { volume: 0.5 });
+  setProject(makeBaseProject(), true);
+  assert.equal(undoDepth(), 0);
 });
 
 console.log('\n' + '='.repeat(60));

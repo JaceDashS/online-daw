@@ -13,10 +13,22 @@ export interface TickOriginals {
 export type TimeSignatureAction =
   { type: 'timeSignature'; from: [number, number]; to: [number, number]; originals: TickOriginals };
 
+/**
+ * 트랙·템포·믹서 같은 설정 편집. 되돌리는 방법은 기록한 쪽이 가진다.
+ * `data`의 trackId는 트랙이 새 ID로 복원될 때 함께 바뀐다.
+ */
+export interface EditAction {
+  type: 'edit';
+  data: unknown;
+  /** false이면 대상이 사라졌거나 그 뒤에 다른 곳에서 바뀐 것이므로 건너뛴다. */
+  canApply(undo: boolean): boolean;
+  apply(undo: boolean): void;
+}
 
 // 이벤트 디스플레이 히스토리 액션 타입 (파트 추가, 삭제, 이동, 리사이즈, 스플릿, 머지, 복제 등. 노트 편집은 제외)
 export type MidiPartLevelAction =
   | TimeSignatureAction
+  | EditAction
   | { type: 'trimStart'; partId: string; delta: number; durationDelta: number }
   | { type: 'addPart'; part: MidiPart }
   | { type: 'removePart'; part: MidiPart }
@@ -88,6 +100,24 @@ export function flushPendingHistory(): void {
   if (flushPendingHistoryCallback) {
     flushPendingHistoryCallback();
   }
+}
+
+/**
+ * 삭제한 트랙은 새 ID로 복원하므로, 남아 있는 모든 기록이 새 ID를 가리키게 한다.
+ * 노트와 컨트롤 변경에는 트랙 ID가 없어 훑지 않는다.
+ */
+export function remapHistoryTrackId(from: string, to: string, extra?: unknown): void {
+  const visit = (value: unknown): void => {
+    if (!value || typeof value !== 'object') return;
+    const record = value as Record<string, unknown>;
+    if (record.trackId === from) record.trackId = to;
+    for (const key in record) {
+      if (key !== 'notes' && key !== 'controlChanges') visit(record[key]);
+    }
+  };
+  visit(midiPartLevelHistory.undoStack);
+  visit(midiPartLevelHistory.redoStack);
+  visit(extra);
 }
 
 /**

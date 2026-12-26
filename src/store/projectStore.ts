@@ -339,6 +339,9 @@ function restorePart(snapshot: MidiPart): void {
 export const undoMidiPartLevel = (): void => {
   undoPartLevel((action) => {
     switch (action.type) {
+    case 'edit':
+      action.apply(true);
+      break;
     case 'timeSignature':
       applyTimeSignatureChange(action, true);
       break;
@@ -415,6 +418,9 @@ export const undoMidiPartLevel = (): void => {
 export const redoMidiPartLevel = (): void => {
   redoPartLevel((action) => {
     switch (action.type) {
+    case 'edit':
+      action.apply(false);
+      break;
     case 'timeSignature':
       applyTimeSignatureChange(action);
       break;

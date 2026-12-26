@@ -35,6 +35,22 @@ function isMixerChange(change: RemoteChange) {
   return ['channel-volume', 'channel-pan', 'channel-effect', 'master-pan', 'master-effect'].includes(change.type);
 }
 
+/**
+ * 게스트가 보낸 순서에서 추가할 트랙의 자리만 찾는다. 목록이 낡았을 수 있으므로 다른 트랙은 옮기지 않는다.
+ * 바로 앞의 남아 있는 트랙 뒤에 두고, 없으면 맨 앞에 둔다. 목록을 쓸 수 없으면 undefined(맨 뒤)이다.
+ */
+function placeFromOrder(order: unknown, trackId: string): number | undefined {
+  if (!Array.isArray(order)) return undefined;
+  const at = order.indexOf(trackId);
+  if (at < 0) return undefined;
+  const ids = getProject().tracks.map(track => track.id);
+  for (let i = at - 1; i >= 0; i--) {
+    const found = ids.indexOf(order[i] as string);
+    if (found >= 0) return found + 1;
+  }
+  return 0;
+}
+
 function changesTrackOrder(change: RemoteChange) {
   return change.type === 'track-add' || change.type === 'track-remove';
 }
@@ -265,6 +281,8 @@ export class SyncManager {
    * 호스트에게 변경사항 전송 (실제 전송 로직)
    */
   private sendChangeToHostMessage(change: RemoteChange): void {
+    // 복원한 트랙처럼 맨 뒤가 아닌 추가만 자리를 알린다. 맨 뒤 추가는 호스트의 기본 동작과 같다.
+    const order = change.type === 'track-add' ? getProject().tracks.map(t => t.id) : [];
     const changeMessage: ChangeMessage = {
       protocolVersion: PROTOCOL_VERSION,
       id: generateUUID(),
@@ -272,7 +290,8 @@ export class SyncManager {
       from: this.clientId,
       timestamp: Date.now(),
       data: {
-        change
+        change,
+        ...(order.length && order[order.length - 1] !== change.trackId ? { trackOrder: order } : {}),
       }
     };
 
@@ -440,7 +459,7 @@ export class SyncManager {
       // 호스트: 게스트로부터 변경사항 수신
       // 충돌 감지 및 해결
       const resolvedChange = this.resolveConflictIfNeeded(change);
-      this.applyChange(resolvedChange);
+      this.applyRemoteChange(resolvedChange, changeMessage.data.trackOrder);
       if (changesTrackOrder(resolvedChange)) {
         this.sendBroadcastChange(resolvedChange);
         if (change.type === 'track-add' && change.trackId) this.releaseChildren(change.trackId); // Acknowledge optimistic adds with the authoritative lane order.
@@ -582,7 +601,7 @@ export class SyncManager {
   /**
    * 원격 변경사항 적용
    */
-  private applyRemoteChange(change: RemoteChange): void {
+  private applyRemoteChange(change: RemoteChange, guestOrder?: unknown): void {
 
     try {
       this.suppressOutgoing = true;
@@ -592,7 +611,8 @@ export class SyncManager {
         case 'track-add': {
           const track = change.value as Track;
           if (!change.trackId || track?.id !== change.trackId || this.removedTracks.has(track.id)) break;
-          addTrack({ ...sharedTrack(track), solo: false, mute: false, mutedBySolo: false }, 'peer');
+          addTrack({ ...sharedTrack(track), solo: false, mute: false, mutedBySolo: false }, 'peer',
+            placeFromOrder(guestOrder, track.id));
           break;
         }
         case 'track-remove':

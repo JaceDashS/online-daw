@@ -1,5 +1,7 @@
 import React, { useState, useImperativeHandle, forwardRef, useCallback, useEffect } from 'react';
-import { getProject, updateTrack, addTrack, removeTrack, subscribeToProjectChanges, subscribeToTrackChanges } from '../../store/projectStore';
+import { getProject, updateTrack, subscribeToProjectChanges, subscribeToTrackChanges } from '../../store/projectStore';
+import { editTrack, addTracksByUser, removeTrackByUser } from '../../store/actions/userEdits';
+import { showInfo } from '../../utils/toastStore';
 import type { Track } from '../../types/project';
 import { INSTRUMENTS } from '../../core/audio/instruments';
 import styles from './TrackList.module.css';
@@ -68,7 +70,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
 
   const handleSave = (trackId: string) => {
     if (editValue.trim()) {
-      updateTrack(trackId, { name: editValue.trim() });
+      editTrack(trackId, { name: editValue.trim() });
     }
     setEditingTrackId(null);
     setEditValue('');
@@ -189,36 +191,35 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
     // pub-sub이 자동으로 업데이트하므로 forceUpdate 불필요
   };
 
-  const handleDeleteTrack = (trackId: string, trackName: string) => {
-    if (window.confirm(`Delete the track "${trackName}" and its parts?`)) {
-      removeTrack(trackId);
-      // 선택된 트랙이 삭제되면 선택 해제
-      if (onTrackSelect && selectedTrackId === trackId) {
-        onTrackSelect(null);
-      }
+  const handleDeleteTrack = (trackId: string) => {
+    removeTrackByUser(trackId);
+    showInfo('Track deleted. Press Ctrl+Z to bring it back.');
+    // 선택된 트랙이 삭제되면 선택 해제
+    if (onTrackSelect && selectedTrackId === trackId) {
+      onTrackSelect(null);
     }
   };
 
   const handleVolumeChange = (trackId: string, value: number) => {
-    updateTrack(trackId, { volume: faderPositionToVolume(value) });
+    editTrack(trackId, { volume: faderPositionToVolume(value) });
     // pub-sub이 자동으로 업데이트하므로 forceUpdate 불필요
   };
 
   const handlePanChange = (trackId: string, value: number) => {
     const panNormalized = value / AUDIO_CONSTANTS.PAN_MAX_DISPLAY;
-    updateTrack(trackId, { pan: panNormalized });
+    editTrack(trackId, { pan: panNormalized });
     // pub-sub이 자동으로 업데이트하므로 forceUpdate 불필요
   };
 
   const handleVolumeReset = (trackId: string, e: React.MouseEvent<HTMLInputElement>) => {
     e.preventDefault();
-    updateTrack(trackId, { volume: faderPositionToVolume(AUDIO_CONSTANTS.VOLUME_UNITY) });
+    editTrack(trackId, { volume: faderPositionToVolume(AUDIO_CONSTANTS.VOLUME_UNITY) });
     // pub-sub이 자동으로 업데이트하므로 forceUpdate 불필요
   };
 
   const handlePanReset = (trackId: string, e: React.MouseEvent<HTMLInputElement>) => {
     e.preventDefault();
-    updateTrack(trackId, { pan: AUDIO_CONSTANTS.PAN_DEFAULT / AUDIO_CONSTANTS.PAN_MAX_DISPLAY });
+    editTrack(trackId, { pan: AUDIO_CONSTANTS.PAN_DEFAULT / AUDIO_CONSTANTS.PAN_MAX_DISPLAY });
     // pub-sub이 자동으로 업데이트하므로 forceUpdate 불필요
   };
 
@@ -254,7 +255,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
   });
 
   const handleInstrumentChange = (trackId: string, instrument: string) => {
-    updateTrack(trackId, { instrument });
+    editTrack(trackId, { instrument });
     // pub-sub이 자동으로 업데이트하므로 forceUpdate 불필요
   };
 
@@ -299,7 +300,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
       mutedBySolo: false,
     };
     try {
-      addTrack(newTrack);
+      addTracksByUser([newTrack]);
       // pub-sub이 자동으로 업데이트하므로 forceUpdate 불필요
       
       // 새 트랙의 높이를 슬라이더 값에 맞춰 즉시 동기화
@@ -554,7 +555,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
                 title="Delete Track"
                 onClick={(e) => {
                   e.stopPropagation();
-                  handleDeleteTrack(track.id, track.name);
+                  handleDeleteTrack(track.id);
                 }}
               >
                 ×

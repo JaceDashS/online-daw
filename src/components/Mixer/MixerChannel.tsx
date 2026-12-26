@@ -3,6 +3,7 @@ import styles from './MixerChannel.module.css';
 import LevelMeter from './LevelMeter';
 import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 import { updateTrack, getProject, subscribeToTrackChanges } from '../../store/projectStore';
+import { editTrack } from '../../store/actions/userEdits';
 import type { Track } from '../../types/project';
 import { AUDIO_CONSTANTS } from '../../constants/ui';
 import { faderPositionToVolume, formatVolumeDb, volumeToFaderPosition } from '../../utils/volumeFader';
@@ -57,13 +58,13 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
   }, []);
   
   const handleVolumeChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    updateTrack(track.id, { volume: faderPositionToVolume(parseInt(e.target.value)) });
+    editTrack(track.id, { volume: faderPositionToVolume(parseInt(e.target.value)) });
   }, [track.id]);
 
   const handlePanChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const value = parseInt(e.target.value);
     const panNormalized = value / AUDIO_CONSTANTS.PAN_MAX_DISPLAY;
-    updateTrack(track.id, { pan: panNormalized });
+    editTrack(track.id, { pan: panNormalized });
   }, [track.id]);
 
   const handleVolumeWheel = useCallback((e: WheelEvent) => {
@@ -73,7 +74,7 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
     const nextPosition = Math.max(AUDIO_CONSTANTS.VOLUME_MIN, Math.min(AUDIO_CONSTANTS.VOLUME_MAX, position + delta));
     // 페이더가 움직이지 않으면 저장값을 바꾸지 않는다.
     if (nextPosition === position) return;
-    updateTrack(track.id, { volume: faderPositionToVolume(nextPosition) });
+    editTrack(track.id, { volume: faderPositionToVolume(nextPosition) });
   }, [track.id, currentTrack.volume]);
 
   const handlePanWheel = useCallback((e: WheelEvent) => {
@@ -82,7 +83,7 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
     const currentValue = Math.round(currentTrack.pan * AUDIO_CONSTANTS.PAN_MAX_DISPLAY);
     const newValue = Math.max(AUDIO_CONSTANTS.PAN_MIN, Math.min(AUDIO_CONSTANTS.PAN_MAX, currentValue + delta));
     const panNormalized = newValue / AUDIO_CONSTANTS.PAN_MAX_DISPLAY;
-    updateTrack(track.id, { pan: panNormalized });
+    editTrack(track.id, { pan: panNormalized });
   }, [track.id, currentTrack.pan]);
 
   const volumeWheelRef = useNonPassiveWheel<HTMLDivElement>(handleVolumeWheel);
@@ -90,7 +91,7 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
 
   const handleVolumeReset = useCallback((e: React.MouseEvent<HTMLInputElement>) => {
     e.preventDefault();
-    updateTrack(track.id, { volume: faderPositionToVolume(AUDIO_CONSTANTS.VOLUME_UNITY) });
+    editTrack(track.id, { volume: faderPositionToVolume(AUDIO_CONSTANTS.VOLUME_UNITY) });
   }, [track.id]);
 
   const handlePanReset = useCallback((e: React.MouseEvent<HTMLInputElement>) => {
@@ -117,7 +118,7 @@ const MixerChannel: React.FC<MixerChannelProps> = ({ track, isSelected, onClick 
     
     // 클릭한 위치가 thumb 영역인지 확인
     if (clickX >= thumbLeft && clickX <= thumbRight) {
-      updateTrack(track.id, { pan: AUDIO_CONSTANTS.PAN_DEFAULT / AUDIO_CONSTANTS.PAN_MAX_DISPLAY });
+      editTrack(track.id, { pan: AUDIO_CONSTANTS.PAN_DEFAULT / AUDIO_CONSTANTS.PAN_MAX_DISPLAY });
     }
   }, [track.id, currentTrack.pan]);
 

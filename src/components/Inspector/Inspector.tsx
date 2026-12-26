@@ -4,6 +4,7 @@ import EffectItem from './EffectItem';
 import InspectorTabs from './InspectorTabs';
 import TodoPanel from './TodoPanel';
 import { getProject, addEffectToTrack, removeEffectFromTrack, updateEffectInTrack, reorderEffectsInTrack, addEffectToMaster, removeEffectFromMaster, updateEffectInMaster, reorderEffectsInMaster, subscribeToTrackChanges, subscribeToProjectChanges } from '../../store/projectStore';
+import { editEffects } from '../../store/actions/userEdits';
 import { findTrackById } from '../../store/projectState';
 import { getBpm, getTimeSignature } from '../../utils/midiTickUtils';
 import type { Effect } from '../../types/project';
@@ -104,33 +105,33 @@ const Inspector: React.FC<InspectorProps> = ({ selectedTrackId }) => {
     };
 
     if (isMaster) {
-      addEffectToMaster(newEffect);
+      editEffects(null, () => addEffectToMaster(newEffect));
     } else {
-      addEffectToTrack(trackId, newEffect);
+      editEffects(trackId, () => addEffectToTrack(trackId, newEffect));
     }
   }, [trackId, isMaster, effects.length]);
 
   const handleUpdateEffect = useCallback((trackId: string, effectIndex: number, updates: Partial<Effect>) => {
     if (isMaster) {
-      updateEffectInMaster(effectIndex, updates);
+      editEffects(null, () => updateEffectInMaster(effectIndex, updates));
     } else {
-      updateEffectInTrack(trackId, effectIndex, updates);
+      editEffects(trackId, () => updateEffectInTrack(trackId, effectIndex, updates));
     }
   }, [isMaster]);
 
   const handleRemoveEffect = useCallback((trackId: string, effectIndex: number) => {
     if (isMaster) {
-      removeEffectFromMaster(effectIndex);
+      editEffects(null, () => removeEffectFromMaster(effectIndex));
     } else {
-      removeEffectFromTrack(trackId, effectIndex);
+      editEffects(trackId, () => removeEffectFromTrack(trackId, effectIndex));
     }
   }, [isMaster]);
 
   const handleReorderEffects = useCallback((trackId: string, fromIndex: number, toIndex: number) => {
     if (isMaster) {
-      reorderEffectsInMaster(fromIndex, toIndex);
+      editEffects(null, () => reorderEffectsInMaster(fromIndex, toIndex));
     } else {
-      reorderEffectsInTrack(trackId, fromIndex, toIndex);
+      editEffects(trackId, () => reorderEffectsInTrack(trackId, fromIndex, toIndex));
     }
     setDraggedIndex(null);
     setDropTargetIndex(null);

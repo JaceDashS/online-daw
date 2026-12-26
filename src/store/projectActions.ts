@@ -62,7 +62,7 @@ export const updateTimeSignature = (timeSignature: [number, number]): void => {
   const previous = getTimeSignature(project);
   const changed = previous[0] !== timeSignature[0] || previous[1] !== timeSignature[1];
 
-  if (!changed || project.midiParts.length === 0) {
+  if (!changed) {
     setMeter(timeSignature);
     notifyProjectChange({ type: 'timeSignature' as const, timeSignature });
     return;

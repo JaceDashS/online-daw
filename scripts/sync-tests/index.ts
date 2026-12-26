@@ -34,6 +34,10 @@ import {
 } from '../../src/store/projectEvents';
 import type { Project, Track } from '../../src/types/project';
 
+import { removeTrackByUser, editBpm } from '../../src/store/actions/userEdits';
+import { undoMidiPartLevel, redoMidiPartLevel } from '../../src/store/projectStore';
+import { resetAllHistoriesForTests } from '../../src/store/history/history';
+
 type TestFn = () => void;
 type P2PCallback = (message: P2PMessage) => void;
 
@@ -886,6 +890,127 @@ test('a guest starts a session with an empty list and keeps what it wrote on lat
     next.applyProjectState(createTestProject());
     assert.equal(getProject().todos, undefined);
   } finally { next.disconnect(); }
+});
+
+function threeTrackProject(): Project {
+  const project = createTestProject();
+  project.tracks = [createTrack('a', 'A'), { ...createTrack('b', 'B'), volume: 0.5,
+    effects: [{ type: 'eq', enabled: true, params: { lowGain: 3 } }] }, createTrack('c', 'C')];
+  project.midiParts = [{ id: 'part-1', trackId: 'b', startTick: 480, durationTicks: 960,
+    notes: [{ note: 60, velocity: 100, startTick: 0, durationTicks: 480 }],
+    controlChanges: [{ tick: 0, controller: 64, value: 127 }] }];
+  return project;
+}
+
+const shared = () => structuredClone({
+  tracks: getProject().tracks.map(({ id, name, volume, effects }) => ({ id, name, volume, effects })),
+  parts: getProject().midiParts,
+});
+
+test('a track deletion, undo and redo reach the other side from either role', () => {
+  for (const senderIsHost of [true, false]) {
+    resetAllHistoriesForTests();
+    setProject(threeTrackProject(), true);
+    const sender = createMockCollaborationManager({ clientId: 'sender', isHost: senderIsHost });
+    const sending = new SyncManager(sender.manager);
+    removeTrackByUser('b');
+    undoMidiPartLevel();
+    redoMidiPartLevel();
+    undoMidiPartLevel();
+    const expected = shared();
+    sending.disconnect();
+    assert.deepEqual(expected.tracks.map(track => track.name), ['A', 'B', 'C']);
+
+    setProject(threeTrackProject(), true);
+    const receiver = createMockCollaborationManager({ clientId: 'receiver', isHost: !senderIsHost });
+    const receiving = new SyncManager(receiver.manager);
+    try {
+      for (const message of senderIsHost ? sender.broadcasts : sender.sentToHost) receiver.p2pCallbacks[0](message);
+      assert.deepEqual(shared(), expected, senderIsHost ? 'host to guest' : 'guest to host');
+      if (!senderIsHost) {
+        const last = receiver.broadcasts.filter(message => (message as ChangeMessage).data.change.type === 'track-add').at(-1);
+        assert.deepEqual((last as ChangeMessage).data.trackOrder, expected.tracks.map(track => track.id));
+      }
+    } finally { receiving.disconnect(); }
+  }
+});
+
+test('late messages for the deleted ID stay ignored and early parts wait for the restored track', () => {
+  resetAllHistoriesForTests();
+  setProject(threeTrackProject(), true);
+  const sender = createMockCollaborationManager({ clientId: 'sender', isHost: true });
+  const sending = new SyncManager(sender.manager);
+  const oldTrack = structuredClone(getProject().tracks[1]);
+  removeTrackByUser('b');
+  undoMidiPartLevel();
+  const expected = shared();
+  sending.disconnect();
+  const messages = sender.broadcasts as ChangeMessage[];
+  const [remove, add, part] = [
+    messages.find(message => message.data.change.type === 'track-remove')!,
+    messages.find(message => message.data.change.type === 'track-add')!,
+    messages.filter(message => message.data.change.type === 'midi-part').at(-1)!,
+  ];
+  const late = (id: string, change: Omit<RemoteChange, 'timestamp' | 'clientId'>): ChangeMessage => ({
+    protocolVersion: 3, id, type: 'change', from: 'sender', timestamp: 1,
+    data: { change: { ...change, timestamp: 1, clientId: 'sender' } } });
+
+  setProject(threeTrackProject(), true);
+  const guest = createMockCollaborationManager({ clientId: 'guest', isHost: false });
+  const receiving = new SyncManager(guest.manager);
+  try {
+    const receive = guest.p2pCallbacks[0];
+    receive(remove);
+    receive(part); // 트랙보다 먼저 도착한 파트는 기다린다.
+    assert.equal(getProject().midiParts.length, 0);
+    receive(add);
+    receive(late('old-track', { type: 'track-add', trackId: 'b', value: oldTrack }));
+    receive(late('old-part', { type: 'midi-part', partId: 'stale', trackId: 'b', value: { action: 'add',
+      part: { id: 'stale', trackId: 'b', startTick: 0, durationTicks: 960, notes: [] } } }));
+    assert.deepEqual(shared(), expected);
+  } finally { receiving.disconnect(); }
+});
+
+test('the host uses a guest track order only to place the added track', () => {
+  const cases: Array<[unknown, string[]]> = [
+    [['a', 'new', 'b'], ['c', 'a', 'new', 'b']],
+    [['gone', 'a', 'gone-too', 'new'], ['c', 'a', 'new', 'b']],
+    [['new', 'a', 'b', 'c'], ['new', 'c', 'a', 'b']],
+    [['gone', 'new'], ['new', 'c', 'a', 'b']],
+    [undefined, ['c', 'a', 'b', 'new']],
+    ['a,new', ['c', 'a', 'b', 'new']],
+    [['a', 'b'], ['c', 'a', 'b', 'new']],
+    [[1, null, 'new'], ['new', 'c', 'a', 'b']],
+  ];
+  for (const [index, [trackOrder, expected]] of cases.entries()) {
+    const project = createTestProject();
+    project.tracks = ['c', 'a', 'b'].map(id => createTrack(id));
+    project.midiParts = [];
+    setProject(project, true);
+    const host = createMockCollaborationManager({ clientId: 'host', isHost: true });
+    const manager = new SyncManager(host.manager);
+    try {
+      host.p2pCallbacks[0]({ protocolVersion: 3, id: `add-${index}`, type: 'change', from: 'guest', timestamp: 1,
+        data: { change: { type: 'track-add', trackId: 'new', value: createTrack('new'), timestamp: 1, clientId: 'guest' },
+          ...(trackOrder !== undefined && { trackOrder }) } });
+      assert.deepEqual(getProject().tracks.map(track => track.id), expected, `case ${index}`);
+    } finally { manager.disconnect(); }
+  }
+});
+
+test('a guest sends the track order only for a track that is not last, and undo of its own tempo is shared', () => {
+  resetAllHistoriesForTests();
+  setProject(createTestProject(), true);
+  const guest = createMockCollaborationManager({ clientId: 'guest', isHost: false });
+  const manager = new SyncManager(guest.manager);
+  try {
+    addTrack(createTrack('tail'));
+    assert.equal((guest.sentToHost.at(-1) as ChangeMessage).data.trackOrder, undefined);
+    editBpm(90);
+    undoMidiPartLevel();
+    const tempo = (guest.sentToHost as ChangeMessage[]).filter(message => message.data.change.type === 'bpm');
+    assert.deepEqual(tempo.map(message => message.data.change.value), [90, 120]);
+  } finally { manager.disconnect(); }
 });
 
 console.log('\n' + '='.repeat(60));

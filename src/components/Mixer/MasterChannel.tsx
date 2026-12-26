@@ -2,7 +2,8 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import styles from './MasterChannel.module.css';
 import LevelMeter from './LevelMeter';
 import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
-import { getProject, subscribeToProjectChanges, updateMasterVolume, updateMasterPan } from '../../store/projectStore';
+import { getProject, subscribeToProjectChanges } from '../../store/projectStore';
+import { editMasterVolume, editMasterPan } from '../../store/actions/userEdits';
 import { AUDIO_CONSTANTS } from '../../constants/ui';
 import { faderPositionToVolume, formatVolumeDb, volumeToFaderPosition } from '../../utils/volumeFader';
 
@@ -56,13 +57,13 @@ const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) =>
   }, []);
 
   const handleVolumeChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    updateMasterVolume(faderPositionToVolume(parseInt(e.target.value)));
+    editMasterVolume(faderPositionToVolume(parseInt(e.target.value)));
   }, []);
 
   const handlePanChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const value = parseInt(e.target.value);
     const panNormalized = value / AUDIO_CONSTANTS.PAN_MAX_DISPLAY;
-    updateMasterPan(panNormalized);
+    editMasterPan(panNormalized);
   }, []);
 
   const handleVolumeWheel = useCallback((e: WheelEvent) => {
@@ -72,7 +73,7 @@ const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) =>
     const nextPosition = Math.max(AUDIO_CONSTANTS.VOLUME_MIN, Math.min(AUDIO_CONSTANTS.VOLUME_MAX, position + delta));
     // 페이더가 움직이지 않으면 저장값을 바꾸지 않는다.
     if (nextPosition === position) return;
-    updateMasterVolume(faderPositionToVolume(nextPosition));
+    editMasterVolume(faderPositionToVolume(nextPosition));
   }, [masterVolume]);
 
   const handlePanWheel = useCallback((e: WheelEvent) => {
@@ -81,7 +82,7 @@ const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) =>
     const currentValue = Math.round(masterPan * AUDIO_CONSTANTS.PAN_MAX_DISPLAY);
     const newValue = Math.max(AUDIO_CONSTANTS.PAN_MIN, Math.min(AUDIO_CONSTANTS.PAN_MAX, currentValue + delta));
     const panNormalized = newValue / AUDIO_CONSTANTS.PAN_MAX_DISPLAY;
-    updateMasterPan(panNormalized);
+    editMasterPan(panNormalized);
   }, [masterPan]);
 
   const volumeWheelRef = useNonPassiveWheel<HTMLDivElement>(handleVolumeWheel);
@@ -89,7 +90,7 @@ const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) =>
 
   const handleVolumeReset = useCallback((e: React.MouseEvent<HTMLInputElement>) => {
     e.preventDefault();
-    updateMasterVolume(faderPositionToVolume(AUDIO_CONSTANTS.VOLUME_UNITY));
+    editMasterVolume(faderPositionToVolume(AUDIO_CONSTANTS.VOLUME_UNITY));
   }, []);
 
   const handlePanReset = useCallback((e: React.MouseEvent<HTMLInputElement>) => {
@@ -116,7 +117,7 @@ const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) =>
     
     // 클릭한 위치가 thumb 영역인지 확인
     if (clickX >= thumbLeft && clickX <= thumbRight) {
-      updateMasterPan(AUDIO_CONSTANTS.PAN_DEFAULT / AUDIO_CONSTANTS.PAN_MAX_DISPLAY);
+      editMasterPan(AUDIO_CONSTANTS.PAN_DEFAULT / AUDIO_CONSTANTS.PAN_MAX_DISPLAY);
     }
   }, [masterPan]);
 

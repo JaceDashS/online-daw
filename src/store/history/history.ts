@@ -56,6 +56,7 @@ export const deleteHistory = noteHistory.deleteHistory;
 
 export type MidiPartLevelAction =
   | ({ scope: 'part' } & partHistory.TimeSignatureAction)
+  | ({ scope: 'part' } & partHistory.EditAction)
   | { scope: 'part'; type: 'trimStart'; partId: string; delta: number; durationDelta: number }
   | { scope: 'part'; type: 'addPart'; part: MidiPart }
   | { scope: 'part'; type: 'removePart'; part: MidiPart }
@@ -155,6 +156,7 @@ function canReplayPartAction(action: MidiPartLevelAction, undo: boolean): boolea
     return !!live && !!findTrackById(live.trackId) && !!destination && !!findTrackById(destination);
   };
   switch (action.type) {
+    case 'edit': return action.canApply(undo);
     case 'trimStart': required = [action.partId]; break;
     case 'updatePart': return validUpdate(action);
     case 'updateMultipleParts': return action.updates.every(validUpdate);
