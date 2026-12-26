@@ -42,8 +42,17 @@ function listFiles(page: Page, root = 'picked'): Promise<Record<string, number>>
         else found[prefix + entry] = (await (handle as FileSystemFileHandle).getFile()).size;
       }
     };
-    await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true }) as Folder, '');
-    return found;
+    const list = await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true }) as Folder;
+    // 저장은 파일을 바꿔 놓으므로, 훑는 사이에 사라지면 처음부터 다시 읽습니다.
+    for (;;) {
+      try {
+        await walk(list, '');
+        return found;
+      } catch (error) {
+        if ((error as DOMException).name !== 'NotFoundError') throw error;
+        for (const key in found) delete found[key];
+      }
+    }
   }, root);
 }
 
