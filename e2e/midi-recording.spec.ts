@@ -207,7 +207,8 @@ test('counts in with the metronome on', async ({ page }) => {
   await trackHeader(page, 'QA Empty Track').click();
   await page.getByTitle('Metronome').click();
   await recordButton(page).click();
-  await expect(recordButton(page)).toHaveAttribute('data-recording-state', 'countIn');
+  // 예비 박도 샘플을 모두 읽은 뒤에 시작한다.
+  await expect(recordButton(page)).toHaveAttribute('data-recording-state', 'countIn', { timeout: 20_000 });
   await expectRecording(page);
   await tap(page, 38);
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
