@@ -45,6 +45,8 @@ async function openMixer(page: Page): Promise<void> {
   // 트랙의 분석기는 재생 엔진을 준비할 때 만들어진다.
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(meters(page).first()).toBeVisible();
+  // 분석기는 첫 샘플을 불러온 뒤에 생기므로 그때까지 기다린다.
+  await expect.poll(() => reads(page), { timeout: 15_000 }).toBeGreaterThan(0);
 }
 
 test('meters show fixed levels per side in both themes', async ({ page }) => {
