@@ -31,6 +31,8 @@ export const useKeyboardShortcuts = (): void => {
       if (!(e.target instanceof HTMLElement)) return;
       const target = e.target;
       if (ownsKeyboard(target)) return;
+      // 확인 창 안의 키는 그 창의 몫이다. 버튼의 Enter와 Space도 그대로 둔다.
+      if (target.closest('[aria-modal="true"]')) return;
       
       // 버튼/select에서 스페이스바/엔터 기본 동작 방지 (먼저 체크)
       // contentEditable은 제외 (실제 입력이 필요)

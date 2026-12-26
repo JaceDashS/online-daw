@@ -9,11 +9,9 @@ import Inspector from '../components/Inspector/Inspector';
 import AdminPanels from '../components/Inspector/AdminPanels';
 import Mixer from '../components/Mixer/Mixer';
 import FloatingButton from '../components/Floating/FloatingButton';
-import { getProject, updateBpm, updateTimeSignature, subscribeToProjectChanges, subscribeToTrackChanges, setProject, updateTrack } from '../store/projectStore';
+import { getProject, updateBpm, updateTimeSignature, subscribeToProjectChanges, subscribeToTrackChanges, setProject } from '../store/projectStore';
 import { subscribeToMidiPartChanges, subscribeToMidiNoteChanges } from '../store/projectEvents';
-import { addEffectToMaster } from '../store/projectActions';
 import { getDocumentGeneration } from '../store/projectState';
-import type { Effect } from '../types/project';
 import { useUIState } from '../store/uiStore';
 import { setTimelineScrollTop } from '../store/timelineScrollStore';
 import { useResize } from '../hooks/useResize';
@@ -23,19 +21,13 @@ import { UI_CONSTANTS } from '../constants/ui';
 import { APP_VERSION } from '../constants/app';
 import { getBpm, getTimeSignature } from '../utils/midiTickUtils';
 import { cleanupAllResources } from '../utils/resourceCleanup';
-import { importMidiFileToProject } from '../core/midi/MidiParser';
 import { checkAndUpdatePartyTime } from '../utils/partyTime';
 import { subscribeAudioLoading } from '../utils/audioLoadingStore';
 import { initLongTaskLogger } from '../utils/longTaskLogger';
 import { isCollaborationSessionActive } from '../core/sync/collaborationSession';
+import { loadDemoProject } from '../core/demo/demoProject';
 import { loadWithoutEdits } from '../core/recovery/projectRecovery';
 import RecoveryDialog from '../components/Recovery/RecoveryDialog';
-
-// 초기 로드할 MIDI 파일 목록
-const DEFAULT_MIDI_FILES = [
-  'Jace - Glassy Snow.mid',
-  // 여기에 추가 MIDI 파일을 나열할 수 있습니다
-];
 
 const DawPage: React.FC = () => {
   // 초기 MIDI 파일 랜덤 로드 (한 번만 실행)
@@ -76,28 +68,8 @@ const DawPage: React.FC = () => {
         return;
       }
 
-      if (DEFAULT_MIDI_FILES.length === 0) {
-        return;
-      }
-
       try {
-        // 랜덤하게 하나 선택
-        const randomIndex = Math.floor(Math.random() * DEFAULT_MIDI_FILES.length);
-        const selectedFile = DEFAULT_MIDI_FILES[randomIndex];
-        // Vite의 public/ 자산은 dist/ 루트에 복사됨.
-        // Electron 패키징(file://)에서는 절대경로(/samples/...)가 파일시스템 루트로 해석되어 실패할 수 있으므로
-        // index.html 기준 상대경로로 로드한다.
-        const filePath = `./samples/midi-files/${selectedFile}`;
-
-        const response = await fetch(filePath);
-        if (!response.ok) {
-          console.warn(`Failed to load MIDI file: ${filePath}`, response.statusText);
-          return;
-        }
-
-        const arrayBuffer = await response.arrayBuffer();
-        const uint8Array = new Uint8Array(arrayBuffer);
-        const project = importMidiFileToProject(uint8Array);
+        const project = await loadDemoProject();
 
         // 로드 중에 사용자가 작업을 시작했거나 컴포넌트가 사라졌으면 데모를 버린다.
         if (cancelled || projectTouched || getProject() !== currentProject || isCollaborationSessionActive()) {
@@ -105,47 +77,8 @@ const DawPage: React.FC = () => {
         }
         stopWatching();
         
-        // MIDI 파일의 첫 템포를 정수 BPM으로 반올림해 가져온 프로젝트의 템포맵에 직접 기록한다.
-        // (발행 전에 기록하므로 setProject가 최종 BPM을 한 번만 알리고, 발행 뒤 BPM 편집을 덮어쓰는 지연 호출이 없다)
-        if (project.timing && project.timing.tempoMap.length > 0) {
-          const firstTempoEvent = project.timing.tempoMap[0];
-          // MPQN을 BPM으로 변환: BPM = 60,000,000 / MPQN
-          const midiBpm = Math.round(60000000 / firstTempoEvent.mpqn);
-          firstTempoEvent.mpqn = 60000000 / midiBpm;
-        }
-
         // 데모 곡을 채우는 일은 사용자의 편집이 아니다.
-        loadWithoutEdits(() => {
-          setProject(project);
-
-          // 첫 번째 트랙의 이름을 파일명에서 추출하여 설정 (확장자 제거)
-          if (project.tracks.length > 0) {
-            const fileNameWithoutExt = selectedFile.replace(/\.(mid|midi)$/i, '');
-            updateTrack(project.tracks[0].id, { name: fileNameWithoutExt });
-          }
-        
-          // 마스터 이펙트 추가 (MIDI 파일 로드 시 초기화되므로 다시 추가)
-          const delayEffect: Effect = {
-            type: 'delay',
-            enabled: true,
-            params: {
-              delayDivision: 0.25, // 1/4
-              feedback: 50, // 50%
-              mix: 15, // 15%
-            },
-          };
-          const reverbEffect: Effect = {
-            type: 'reverb',
-            enabled: true,
-            params: {
-              roomSize: 50, // 50%
-              dampening: 30, // 30%
-              wetLevel: 30, // 30%
-            },
-          };
-          addEffectToMaster(delayEffect);
-          addEffectToMaster(reverbEffect);
-        });
+        loadWithoutEdits(() => setProject(project));
       } catch (error) {
         console.warn('Failed to load random MIDI file:', error);
         // 실패해도 빈 프로젝트로 시작
@@ -279,6 +212,13 @@ const DawPage: React.FC = () => {
 
   usePruneStaleSelection();
 
+  const bottomBar = (
+    <div className={styles.bottomLeftBar} data-bottom-bar>
+      <span className={styles.versionLabel}>v{APP_VERSION}</span>
+      <FloatingButton />
+    </div>
+  );
+
   return (
     <div className={styles.dawContainer} style={{ '--tracklist-width': `${ui.trackListWidth}px` } as React.CSSProperties}>
       <Toolbar 
@@ -307,13 +247,17 @@ const DawPage: React.FC = () => {
                 sliderValue={ui.trackHeightSliderValue}
                 onSliderValueChange={ui.setTrackHeightSliderValue}
               />
-              <TrackList 
-                ref={trackListRef}
-                onTrackHeightsChange={ui.setTrackHeights}
-                selectedTrackId={ui.selectedTrackId}
-                onTrackSelect={ui.setSelectedTrackId}
-                defaultTrackHeight={ui.trackHeightSliderValue}
-              />
+              {/* 트랙 목록은 남는 높이 안에서만 그려, 아래의 버튼 줄과 겹치지 않는다. */}
+              <div className={styles.trackViewport}>
+                <TrackList 
+                  ref={trackListRef}
+                  onTrackHeightsChange={ui.setTrackHeights}
+                  selectedTrackId={ui.selectedTrackId}
+                  onTrackSelect={ui.setSelectedTrackId}
+                  defaultTrackHeight={ui.trackHeightSliderValue}
+                />
+              </div>
+              {bottomBar}
             </div>
             <div 
               className={styles.trackListResizeHandle}
@@ -379,10 +323,7 @@ const DawPage: React.FC = () => {
         </div>
         )}
       </div>
-      <div className={styles.bottomLeftBar}>
-        <span className={styles.versionLabel}>v{APP_VERSION}</span>
-        <FloatingButton />
-      </div>
+      {!ui.showTrackList && bottomBar}
       <RecoveryDialog />
       {isAudioLoading && (
         <div className={styles.audioLoadingOverlay}>

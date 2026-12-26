@@ -268,3 +268,55 @@ export function snapTimeToBeat(time: number, bpm: number, timeSignature: [number
   const secondsPerBeat = (60 / bpm) * noteValueRatio;
   return Math.round(time / secondsPerBeat) * secondsPerBeat;
 }
+
+/**
+ * 그리기 도구로 만드는 노트의 범위를 파트 상대 Tick으로 구합니다.
+ * dragTime이 null이면 클릭이므로 선택한 길이를 쓰고, 아니면 놓은 곳까지가 길이입니다.
+ */
+export function pencilNoteRange(
+  mapper: ReturnType<typeof createPartTimeMapper>,
+  startTime: number,
+  dragTime: number | null,
+  { lengthTicks, ppqn, quantize }: { lengthTicks: number; ppqn: number; quantize: boolean },
+): { startTick: number; durationTicks: number } {
+  // 퀀타이즈 격자는 선택한 길이이며 한 박(4분음표)보다 성기지 않게 둡니다.
+  const step = Math.min(lengthTicks, ppqn);
+  const raw = mapper.rangeToTicks(startTime, 0).startTick;
+  const startTick = Math.max(0, quantize ? mapper.gridTick(raw, step, Math.floor) : raw);
+  if (dragTime === null) return { startTick, durationTicks: lengthTicks };
+  const end = mapper.rangeToTicks(Math.max(0, dragTime), 0).startTick;
+  const endTick = quantize ? mapper.gridTick(end, step, Math.ceil) : end;
+  const minimum = quantize ? step : Math.max(1, Math.round(ppqn / 8));
+  return { startTick, durationTicks: Math.max(minimum, endTick - startTick) };
+}
+
+/**
+ * 에디터를 열 때의 세로 스크롤 위치입니다. 노트가 있으면 노트의 가운데,
+ * 빈 드럼 파트는 소리가 나는 범위, 그 밖의 빈 파트는 C4를 화면 가운데에 둡니다.
+ */
+export function initialScrollTop(
+  pitches: readonly number[],
+  drumRange: readonly [number, number] | null,
+  contentHeight: number,
+  viewHeight: number,
+): number {
+  const lanes = calculateLanePositions();
+  const edges = (pitch: number) => {
+    const lane = findLaneByPitch(lanes, clampPianoPitch(pitch))!;
+    return { top: lane.top / 100 * contentHeight, bottom: (lane.top + lane.height) / 100 * contentHeight };
+  };
+  const clamp = (value: number) => Math.max(0, Math.min(contentHeight - viewHeight, value));
+  let low = 60;
+  let high = 60;
+  if (pitches.length > 0) {
+    low = pitches.reduce((a, b) => Math.min(a, b));
+    high = pitches.reduce((a, b) => Math.max(a, b));
+  } else if (drumRange) {
+    [low, high] = drumRange;
+  }
+  const top = edges(high).top;
+  const bottom = edges(low).bottom;
+  // 빈 드럼 파트가 화면에 다 들어가지 않으면 킥과 스네어가 있는 아래쪽을 보여 줍니다.
+  if (pitches.length === 0 && drumRange && bottom - top > viewHeight) return clamp(bottom - viewHeight);
+  return clamp((top + bottom - viewHeight) / 2);
+}

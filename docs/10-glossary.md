@@ -87,7 +87,7 @@ An in app writing dialog that posts a public comment with the canonical product 
 ## Demo Project
 
 - Definition: The sample MIDI project loaded into an empty project when the web app starts. It is never applied after the user has changed the project.
-- Code: `DEFAULT_MIDI_FILES` and the startup effect in `src/pages/DawPage.tsx`.
+- Code: `loadDemoProject` in `src/core/demo/demoProject.ts`, used by the startup effect in `src/pages/DawPage.tsx` and by File, New.
 - Avoid: "default project" (the empty project with one track is the default).
 - Related documentation: [Demo Project Loading Scenarios](testing/test-cases/startup/10-demo-project-loading.md).
 ## Compiled Tempo Map
@@ -143,3 +143,16 @@ One ordered transport message carrying a byte slice of a logical collaboration m
 
 - Definition: One traversal of the song range during looping, counted from zero.
 - Code: `LoopPosition`, `locateInLoop`.
+
+## Draw Tool
+
+- Definition: The tool that creates a part by dragging in the arrangement and a note by clicking or dragging in the piano roll. It is separate from the split and merge cursor modes.
+- Code: `drawTool` in `src/store/noteToolStore.ts`.
+- Avoid: "pencil mode" in UI text (the button reads Draw).
+- Related documentation: [First Song](specs/app/90-first-song.md#draw-tool).
+
+## Note Length
+
+- Definition: The length given to a note created by a double-click or the draw tool: 1/4, 1/8, 1/16, 1/32 or the last used one.
+- Code: `noteLengthTicks` in `src/store/noteToolStore.ts`.
+- Related documentation: [First Song](specs/app/90-first-song.md#note-length).

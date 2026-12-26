@@ -2,8 +2,12 @@ import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useCallback, useEffect } from 'react';
 import { getProject } from '../store/projectStore';
 import { isSplitMode, useUIState } from '../store/uiStore';
+import { UI_CONSTANTS } from '../constants/ui';
 import type { MidiNote } from '../types/project';
-import { findLaneByPitch, findResizeHandle } from '../components/MidiEditor/MidiEditorCalculations';
+import { findLaneByPitch, findResizeHandle, pencilNoteRange } from '../components/MidiEditor/MidiEditorCalculations';
+import type { DrawingNote } from '../components/MidiEditor/MidiEditorTypes';
+import { getNoteTool, noteLengthTicks } from '../store/noteToolStore';
+import { getPpqn } from '../utils/midiTickUtils';
 
 type UIStateType = ReturnType<typeof useUIState>;
 
@@ -47,8 +51,8 @@ export interface UseMidiEditorMouseMoveProps {
   
   // States - Drawing
   isDrawing: boolean;
-  drawingNote: { note: number; startTime: number; endTime?: number } | null;
-  setDrawingNote: (value: { note: number; startTime: number; endTime?: number } | null) => void;
+  drawingNote: DrawingNote | null;
+  setDrawingNote: (value: DrawingNote | null) => void;
   setHoveredNote: (value: number | null) => void;
   
   // States - Selection
@@ -199,8 +203,18 @@ export const useMidiEditorMouseMove = ({
       setHoveredResizeHandle(null);
     }
     
-    // 노트 그리기 중
-    if (isDrawing && drawingNote) {
+    if (isDrawing && drawingNote?.pencil) {
+      const { pencil } = drawingNote;
+      // 클릭 중의 작은 흔들림은 끌기가 아니다.
+      const dragged = pencil.dragged || Math.abs(x - pencil.x) > UI_CONSTANTS.DRAG_MOVE_THRESHOLD;
+      const result = dragged ? getTimeAndPitchFromMouse(e) : null;
+      if (result) {
+        const ppqn = getPpqn(getProject());
+        const range = pencilNoteRange(mapper, drawingNote.startTime, result.time,
+          { lengthTicks: noteLengthTicks(getNoteTool(), ppqn), ppqn, quantize: ui.isQuantizeEnabled });
+        setDrawingNote({ ...drawingNote, pencil: { ...pencil, dragged, range } });
+      }
+    } else if (isDrawing && drawingNote) {
       const result = getTimeAndPitchFromMouse(e);
       if (!result) return;
       

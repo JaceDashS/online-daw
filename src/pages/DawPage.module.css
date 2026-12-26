@@ -131,16 +131,19 @@
   position: relative;
 }
 
+.trackViewport {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .bottomLeftBar {
-  position: absolute;
-  bottom: 8px;
-  left: 8px;
-  width: calc(var(--tracklist-width, 200px) - 16px);
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  z-index: 100;
+  padding: 6px 8px;
 }
 
 .versionLabel {

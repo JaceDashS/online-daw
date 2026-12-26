@@ -4,6 +4,7 @@ import type { MidiNote } from '../../types/project';
 import { selectProject } from '../../store/selectors';
 import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
 import { findLaneByPitch } from './MidiEditorCalculations';
+import type { DrawingNote } from './MidiEditorTypes';
 import styles from './MidiEditor.module.css';
 
 /**
@@ -65,7 +66,7 @@ export interface NoteLayerProps {
   /** 호버된 리사이즈 핸들 인덱스 */
   hoveredResizeHandle: number | null;
   /** 그리기 중인 노트 */
-  drawingNote: { note: number; startTime: number; endTime?: number } | null;
+  drawingNote: DrawingNote | null;
   /** 그리기 중인지 여부 */
   isDrawing: boolean;
   /** Split 미리보기 X 좌표 */
@@ -268,12 +269,13 @@ export const NoteLayer: React.FC<NoteLayerProps> = ({
       {drawingNote && isDrawing && (() => {
         const gridSize = mapper.beatDurationAt(drawingNote.startTime);
         
-        const noteX = drawingNote.startTime * pixelsPerSecond;
+        const pencil = drawingNote.pencil && mapper.rangeToLocal(drawingNote.pencil.range.startTick, drawingNote.pencil.range.durationTicks);
+        const noteX = (pencil?.startTime ?? drawingNote.startTime) * pixelsPerSecond;
         const endTime = drawingNote.endTime !== undefined 
           ? drawingNote.endTime 
           : drawingNote.startTime + gridSize;
         const duration = Math.max(gridSize, endTime - drawingNote.startTime);
-        const noteWidth = duration * pixelsPerSecond;
+        const noteWidth = (pencil?.duration ?? duration) * pixelsPerSecond;
         
         const lane = findLaneByPitch(lanes, drawingNote.note);
         

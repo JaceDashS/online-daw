@@ -23,6 +23,10 @@ export function createPartTimeMapper(tempoMap: TempoEvent[], meter: [number, num
   return {
     partStartSeconds, tickToLocal, localToTick,
     snapTick,
+    /** 곡의 처음부터 step 간격인 격자에 파트 상대 Tick을 맞춥니다. */
+    gridTick(tick: number, step: number, round: (value: number) => number) {
+      return round((origin + tick) / step) * step - origin;
+    },
     snapLocal(time: number) { return tickToLocal(snapTick(localToTick(time))); },
     beatDurationAt(time: number) {
       const tick = localToTick(time);

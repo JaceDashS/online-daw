@@ -572,3 +572,28 @@ export function calculateSplitMeasure(
   
   return null;
 }
+
+/**
+ * 두 지점을 덮는 마디 단위의 새 파트 범위를 구합니다.
+ * 기준 지점이 있는 빈 구간을 넘지 않으며, 기준 지점에 파트가 있으면 null입니다.
+ */
+export function calculateBarPart(
+  anchorTick: number,
+  otherTick: number,
+  barTicks: number,
+  parts: ReadonlyArray<{ startTick: number; durationTicks: number }>,
+): { startTick: number; durationTicks: number } | null {
+  let gapStart = 0;
+  let gapEnd = Infinity;
+  for (const part of parts) {
+    const end = part.startTick + part.durationTicks;
+    if (end <= anchorTick) gapStart = Math.max(gapStart, end);
+    else if (part.startTick > anchorTick) gapEnd = Math.min(gapEnd, part.startTick);
+    else return null;
+  }
+  const low = Math.max(0, Math.min(anchorTick, otherTick));
+  const high = Math.max(0, anchorTick, otherTick);
+  const startTick = Math.max(gapStart, Math.floor(low / barTicks) * barTicks);
+  const endTick = Math.min(gapEnd, (Math.floor(high / barTicks) + 1) * barTicks);
+  return endTick > startTick ? { startTick, durationTicks: endTick - startTick } : null;
+}

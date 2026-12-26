@@ -103,6 +103,9 @@ export interface TimelineViewProps {
   isDragging: boolean;
   dragStart: { x: number; y: number; trackId: string } | null;
   dragCurrent: { x: number; y: number } | null;
+  /** 그리기 도구를 고른 상태 */
+  drawTool: boolean;
+  onTrackDoubleClick: (e: React.MouseEvent, trackId: string) => void;
 }
 
 /**
@@ -159,6 +162,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   isDragging,
   dragStart,
   dragCurrent,
+  drawTool,
+  onTrackDoubleClick,
 }) => {
   const tempoMap = getProject().timing?.tempoMap ?? [];
   const dropPositions = isDraggingPart && partDragStart ? calculateDropPosition()?.partDropPositions ?? [] : [];
@@ -233,6 +238,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         return (
           <div 
             key={track.id} 
+            data-lane-track-id={track.id}
             className={`${styles.eventTrack} ${selectedTrackId === track.id ? styles.eventTrackFocused : ''}`}
             style={{ height: `${trackHeight}px`, minHeight: `${trackHeight}px` }}
             onMouseDown={(e) => {
@@ -242,7 +248,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               }
               // Alt 키를 누르고 있을 때만 트랙 레인에서 처리 (새 클립 생성)
               // 마키 선택은 이벤트 디스플레이 레벨에서 처리하므로 이벤트 전파 허용
-              if (e.altKey) {
+              // 그리기 도구를 고른 때에는 Alt 없이도 파트를 그린다.
+              if (e.altKey || (drawTool && e.button === 0)) {
                 e.stopPropagation(); // Alt 키가 있을 때만 이벤트 전파 차단
                 onTrackMouseDown(e, track.id);
               } else {
@@ -258,6 +265,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               }
               onTrackClick(e);
             }}
+            onDoubleClick={(e) => {
+              if (e.target instanceof HTMLElement && e.target.closest(`.${styles.clip}`)) return;
+              onTrackDoubleClick(e, track.id);
+            }}
           >
             {/* 마디 구분선 */}
             {measureMarkers.map((marker) => (
@@ -268,6 +279,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               />
             ))}
             
+            {findMidiPartsByTrackId(track.id).length === 0 && (
+              <span className={styles.emptyTrackHint} data-empty-track-hint>Double-click to add a part</span>
+            )}
+
             {/* Step 9.4.1: 기본 미디파트 클립 렌더링 */}
             {/* 인덱스를 사용하여 트랙별 파트 조회 */}
             {findMidiPartsByTrackId(track.id)
@@ -466,6 +481,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           </div>
         );
       })}
+      {/* 마지막 트랙을 하단 버튼 위까지 올려 볼 수 있게 남기는 여백 */}
+      <div className={styles.tailSpacer} />
     </>
   );
 };

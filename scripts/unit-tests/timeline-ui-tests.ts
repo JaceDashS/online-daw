@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  calculateBarPart,
   calculateMeasureMarkersInRange,
   calculatePartDropPosition,
   calculateSplitMeasure,
@@ -9,8 +10,11 @@ import {
 import { summarizeClipNotes, visibleClipTicks } from '../../src/components/EventDisplay/clipThumbnail';
 import { createPartTimeMapper } from '../../src/domain/timing/partTimeMapper';
 import { createArrangementGrid } from '../../src/components/EventDisplay/arrangementGrid';
-import { calculateLanePositions, findLaneByPitch, findResizeHandle } from '../../src/components/MidiEditor/MidiEditorCalculations';
+import { calculateLanePositions, findLaneByPitch, findResizeHandle, initialScrollTop, pencilNoteRange } from '../../src/components/MidiEditor/MidiEditorCalculations';
 import { faderPositionToVolume, formatVolumeDb, volumeToFaderPosition } from '../../src/utils/volumeFader';
+import { DRUM_NOTES, getDrumKeyName } from '../../src/components/MidiEditor/drumKeyNames';
+import { noteLengthTicks } from '../../src/store/noteToolStore';
+import { MAX_TRACKS, selectImportTracks } from '../../src/core/midi/importPlan';
 
 function test(name: string, fn: () => void) {
   fn();
@@ -145,4 +149,60 @@ test('the volume fader maps positions linearly and ends at the loudest playable 
   assert.equal(formatVolumeDb(101 / 120), '+0.1 dB');
   assert.equal(formatVolumeDb(99 / 120), '-0.1 dB');
   assert.equal(formatVolumeDb(1), '+1.6 dB');
+});
+
+test('a new part fills whole bars and never overlaps another part', () => {
+  const bar = 1920;
+  const parts = [{ startTick: 2880, durationTicks: 1920 }];
+  assert.deepEqual(calculateBarPart(100, 100, bar, []), { startTick: 0, durationTicks: bar });
+  assert.deepEqual(calculateBarPart(2000, 2000, bar, parts), { startTick: 1920, durationTicks: 960 });
+  assert.deepEqual(calculateBarPart(5000, 5000, bar, parts), { startTick: 4800, durationTicks: 960 });
+  assert.deepEqual(calculateBarPart(100, 7000, bar, parts), { startTick: 0, durationTicks: 2880 });
+  assert.equal(calculateBarPart(3000, 3000, bar, parts), null);
+  assert.deepEqual(calculateBarPart(8000, 100, bar, []), { startTick: 0, durationTicks: 5 * bar });
+});
+
+test('the pencil snaps to the chosen length and a drag sets the length', () => {
+  const mapper = createPartTimeMapper([{ tick: 0, mpqn: 500000 }], meter, 480, 0);
+  const options = { lengthTicks: 120, ppqn: 480, quantize: true };
+  // 120 BPM에서 0.3초는 288 tick이다.
+  assert.deepEqual(pencilNoteRange(mapper, 0.3, null, options), { startTick: 240, durationTicks: 120 });
+  assert.deepEqual(pencilNoteRange(mapper, 0.3, 0.8, options), { startTick: 240, durationTicks: 600 });
+  assert.deepEqual(pencilNoteRange(mapper, 0.3, 0, options), { startTick: 240, durationTicks: 120 });
+  assert.deepEqual(pencilNoteRange(mapper, 0.3, null, { ...options, quantize: false }), { startTick: 288, durationTicks: 120 });
+});
+
+test('the last used note length follows the notes the user touched', () => {
+  assert.equal(noteLengthTicks({ noteLength: '1/16', lastQuarters: 2 }, 960), 240);
+  assert.equal(noteLengthTicks({ noteLength: 'last', lastQuarters: 2 }, 960), 1920);
+});
+
+test('the piano roll opens at the notes, the drum range or C4', () => {
+  const content = 1280;
+  const view = 300;
+  const centerOf = (pitch: number) => (127 - pitch + 0.5) * content / 128;
+  const near = (top: number, pitch: number) => assert.ok(Math.abs(top + view / 2 - centerOf(pitch)) < 8, `${top}`);
+  near(initialScrollTop([], null, content, view), 60);
+  near(initialScrollTop([40, 44], null, content, view), 42);
+  // 드럼 범위가 화면보다 크면 킥이 보이도록 아래쪽에 맞춘다.
+  const drums = initialScrollTop([], [35, 81], content, view);
+  assert.ok(drums + view >= centerOf(35) && drums < centerOf(36));
+  assert.equal(initialScrollTop([127], null, content, view), 0);
+});
+
+test('drum keys are named after the sample they really play', () => {
+  for (const note of DRUM_NOTES) assert.ok(getDrumKeyName(note), `${note}`);
+  assert.deepEqual([36, 38, 42].map(getDrumKeyName), ['Kick', 'Snare', 'Closed Hat']);
+  assert.equal(getDrumKeyName(20), null);
+});
+
+test('only the chosen tracks of a large file are imported', () => {
+  const tracks = Array.from({ length: MAX_TRACKS + 2 }, (_, index) => ({ id: `t${index}` }));
+  const source = {
+    tracks,
+    midiParts: tracks.map(track => ({ id: `p-${track.id}`, trackId: track.id })),
+  } as unknown as Parameters<typeof selectImportTracks>[0];
+  const picked = selectImportTracks(source, new Set(['t1', 't11']));
+  assert.deepEqual(picked.tracks.map(track => track.id), ['t1', 't11']);
+  assert.deepEqual(picked.midiParts.map(part => part.id), ['p-t1', 'p-t11']);
 });

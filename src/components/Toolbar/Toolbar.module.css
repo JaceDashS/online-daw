@@ -42,7 +42,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: 8px;
 }
 
 .toolbarRight {
@@ -51,7 +51,7 @@
   justify-content: flex-end;
   flex: 1 1 0;
   min-width: max-content;
-  gap: 12px;
+  gap: 8px;
 }
 
 .toolbarBottomRight {

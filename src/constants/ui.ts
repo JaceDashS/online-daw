@@ -2,7 +2,7 @@
 export const UI_CONSTANTS = {
   // 트랙 높이
   TRACK_MIN_HEIGHT: 35, // px
-  TRACK_DEFAULT_HEIGHT: 70, // px
+  TRACK_DEFAULT_HEIGHT: 100, // px (이름, 볼륨, 팬, 악기 네 줄이 모두 보이는 높이)
   
   // 패널 크기
   PANEL_MIN_WIDTH: 150, // px

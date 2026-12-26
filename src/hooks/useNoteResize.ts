@@ -1,3 +1,5 @@
+import { rememberNoteLength } from '../store/noteToolStore';
+import { getPpqn } from '../utils/midiTickUtils';
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useState, useEffect, useCallback } from 'react';
 import { getProject, getMidiPartNotes, updateNoteInMidiPart } from '../store/projectStore';
@@ -146,6 +148,7 @@ export const useNoteResize = ({
           durationTicks: resizePreview.durationTicks,
         });
         setPartNotes(getMidiPartNotes(partId));
+        rememberNoteLength(resizePreview.durationTicks, getPpqn(getProject()));
       }
       setIsResizingNote(false);
       setResizingNoteIndex(-1);

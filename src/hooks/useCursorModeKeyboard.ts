@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { useUIState, isSplitByKey3Mode } from '../store/uiStore';
+import { setDrawTool } from '../store/noteToolStore';
 
 /**
  * 커서 모드 키보드 이벤트 핸들러 옵션
@@ -37,6 +38,7 @@ export const useCursorModeKeyboard = (options: CursorModeKeyboardOptions = {}) =
         e.stopPropagation();
       }
 
+      setDrawTool(false);
       if (isSplitByKey3Mode(ui.cursorMode)) {
         // 이미 splitByKey3 모드면 비활성화
         ui.setCursorMode(null);
@@ -55,6 +57,7 @@ export const useCursorModeKeyboard = (options: CursorModeKeyboardOptions = {}) =
         e.stopPropagation();
       }
 
+      setDrawTool(false);
       // splitByKey3 모드가 활성화되어 있으면 먼저 비활성화
       const wasSplitMode = isSplitByKey3Mode(ui.cursorMode);
       if (wasSplitMode) {
@@ -78,6 +81,7 @@ export const useCursorModeKeyboard = (options: CursorModeKeyboardOptions = {}) =
 
   const handleKey1 = useCallback((e: KeyboardEvent) => {
     if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '1' || e.key === 'Digit1')) {
+      setDrawTool(false);
       if (isSplitByKey3Mode(ui.cursorMode)) {
         ui.setCursorMode(null);
         onSplitModeDeactivate?.();

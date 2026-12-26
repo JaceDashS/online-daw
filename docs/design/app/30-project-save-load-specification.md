@@ -131,3 +131,7 @@ flowchart LR
 - Result: 창에 `Writes bars 2 to 3`과 음표 수가 보이고 그 수의 음표가 저장된다.
 
 [Specification](../../specs/app/30-project-save-load-specification.md#midi-export-range) · [Architecture](../../architecture/20-data-flow.md) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#song-range-and-midi-export)
+
+## New Project And Track Selection
+
+File, New and the track selection for large MIDI files use the same replacement path. See [First Song Design](90-first-song.md).

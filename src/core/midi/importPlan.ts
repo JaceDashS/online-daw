@@ -1,6 +1,17 @@
 import { getPpqn } from '../../domain/timing/timingUtils';
 import type { Project, Track } from '../../types/project';
 
+export const MAX_TRACKS = 10;
+
+/** Keep only the chosen tracks and their parts. The tempo map and everything else stay. */
+export function selectImportTracks(source: Project, trackIds: ReadonlySet<string>): Project {
+  return {
+    ...source,
+    tracks: source.tracks.filter(track => trackIds.has(track.id)),
+    midiParts: source.midiParts.filter(part => trackIds.has(part.trackId)),
+  };
+}
+
 /** Resolve every destination before the UI applies any store actions. Track numbers are one-based. */
 export function planMidiMerge(source: Project, destination: Project, firstTrack: number, flatten: boolean, importId: string) {
   const start = firstTrack - 1;
@@ -8,7 +19,7 @@ export function planMidiMerge(source: Project, destination: Project, firstTrack:
   if (!Number.isInteger(start) || start < 0 || start > existing.length || (flatten && !existing[start])) {
     throw new Error('Choose an existing destination or the next available track.');
   }
-  if (!flatten && start + source.tracks.length > 10) throw new Error('The import would exceed the 10-track limit.');
+  if (!flatten && start + source.tracks.length > MAX_TRACKS) throw new Error('The import would exceed the 10-track limit.');
   const srcPpqn = getPpqn(source);
   const dstPpqn = getPpqn(destination);
   if (![srcPpqn, dstPpqn].every(value => Number.isInteger(value) && value > 0)) throw new Error('Invalid MIDI resolution.');

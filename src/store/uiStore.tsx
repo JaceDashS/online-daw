@@ -2,7 +2,7 @@ import { createContext, useContext, useCallback, useReducer, useEffect, useState
 import type { ReactNode } from 'react';
 import { setDebugLogBufferSize as setDebugLogBufferSizeInLogger } from '../utils/debugLogger';
 import { audioLevelStore } from '../utils/audioLevelStore';
-import { AUDIO_BUFFER_CONSTANTS } from '../constants/ui';
+import { AUDIO_BUFFER_CONSTANTS, UI_CONSTANTS } from '../constants/ui';
 import { setPlaybackDriftLoggingEnabled, setPlaybackDriftThresholdMs, setPlaybackTime } from '../utils/playbackTimeStore';
 import { setLongTaskLogEnabled, setScheduleLogEnabled } from '../utils/debugLogToggles';
 
@@ -313,7 +313,7 @@ const initialState: UIState = {
   mixerHeight: 400,
   pixelsPerSecond: 50,
   trackHeights: new Map(),
-  trackHeightSliderValue: 70,
+  trackHeightSliderValue: UI_CONSTANTS.TRACK_DEFAULT_HEIGHT,
   selectedTrackId: 'master', // 초기 상태에서 마스터 채널에 포커스
   selectedClipIds: new Set<string>(),
   isRecording: false,

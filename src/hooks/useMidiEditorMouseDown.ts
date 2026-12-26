@@ -5,7 +5,9 @@ import { isSplitMode, useUIState } from '../store/uiStore';
 import { ticksToMeasurePure, getPpqn, getTimeSignature } from '../utils/midiTickUtils';
 import type { MidiNote } from '../types/project';
 import type { AudioEngine } from '../core/audio/AudioEngine';
-import { findLaneByPitch, findResizeHandle } from '../components/MidiEditor/MidiEditorCalculations';
+import { findLaneByPitch, findResizeHandle, pencilNoteRange } from '../components/MidiEditor/MidiEditorCalculations';
+import type { DrawingNote } from '../components/MidiEditor/MidiEditorTypes';
+import { getNoteTool, noteLengthTicks, rememberNoteLength } from '../store/noteToolStore';
 
 type UIStateType = ReturnType<typeof useUIState>;
 
@@ -23,8 +25,8 @@ export interface UseMidiEditorMouseDownProps {
   // States - Drawing
   isDrawing: boolean;
   setIsDrawing: (value: boolean) => void;
-  drawingNote: { note: number; startTime: number; endTime?: number } | null;
-  setDrawingNote: (value: { note: number; startTime: number; endTime?: number } | null) => void;
+  drawingNote: DrawingNote | null;
+  setDrawingNote: (value: DrawingNote | null) => void;
   
   // States - Selection
   isSelecting: boolean;
@@ -304,7 +306,8 @@ export const useMidiEditorMouseDown = ({
     }
     
     if (foundClickedNoteIndex >= 0) {
-      
+      rememberNoteLength(partNotes[foundClickedNoteIndex].durationTicks, getPpqn(getProject()));
+
       // 노트 선택 (useNoteSelection 훅 사용, merge 모드 등 기존 로직 유지)
       const isMergeMode = ui.cursorMode === 'mergeByKey4';
       
@@ -426,6 +429,21 @@ export const useMidiEditorMouseDown = ({
       return;
     }
     
+    // 그리기 도구: 빈 곳을 누르면 선택 영역 대신 노트를 그린다.
+    if (getNoteTool().drawTool && e.button === 0 && !(e.ctrlKey || e.metaKey || e.shiftKey)) {
+      const result = getTimeAndPitchFromMouse(e);
+      if (!result) return;
+      const ppqn = getPpqn(getProject());
+      const range = pencilNoteRange(mapper, result.time, null,
+        { lengthTicks: noteLengthTicks(getNoteTool(), ppqn), ppqn, quantize: ui.isQuantizeEnabled });
+      e.preventDefault();
+      clearSelection();
+      cancelDrag();
+      setIsDrawing(true);
+      setDrawingNote({ note: result.pitch, startTime: result.time, pencil: { x, dragged: false, range } });
+      return;
+    }
+
     // 일반 드래그: Marquee Selection
     
     // Ctrl 키 상태 저장 (마우스업 시 기존 선택에 추가하기 위해)

@@ -1,6 +1,6 @@
 # Demo Project Loading Scenarios
 
-- Code: `src/pages/DawPage.tsx` (startup demo MIDI effect).
+- Code: `src/pages/DawPage.tsx` (startup demo MIDI effect), `src/core/demo/demoProject.ts`.
 
 ## Slow Demo Response After User Edits
 

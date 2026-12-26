@@ -6,6 +6,9 @@ import type { MidiNote } from '../types/project';
 import type { AudioEngine } from '../core/audio/AudioEngine';
 import type { SustainRange } from './useSustainPedal';
 import { findLaneByPitch } from '../components/MidiEditor/MidiEditorCalculations';
+import type { DrawingNote } from '../components/MidiEditor/MidiEditorTypes';
+import { rememberNoteLength } from '../store/noteToolStore';
+import { getPpqn } from '../utils/midiTickUtils';
 
 type UIStateType = ReturnType<typeof useUIState>;
 
@@ -43,9 +46,9 @@ export interface UseMidiEditorMouseUpProps {
   
   // States - Drawing
   isDrawing: boolean;
-  drawingNote: { note: number; startTime: number; endTime?: number } | null;
+  drawingNote: DrawingNote | null;
   setIsDrawing: (value: boolean) => void;
-  setDrawingNote: (value: { note: number; startTime: number; endTime?: number } | null) => void;
+  setDrawingNote: (value: DrawingNote | null) => void;
   
   // States - Selection (Marquee)
   isSelecting: boolean;
@@ -329,7 +332,10 @@ export const useMidiEditorMouseUp = ({
       }
       
       const duration = Math.max(gridSize, endTime - drawingNote.startTime);
-      const { startTick: relativeStartTick, durationTicks: noteDurationTicks } = mapper.rangeToTicks(drawingNote.startTime, duration);
+      const { startTick: relativeStartTick, durationTicks: noteDurationTicks } =
+        drawingNote.pencil?.range ?? mapper.rangeToTicks(drawingNote.startTime, duration);
+      // 끌어서 정한 길이만 '마지막 길이'가 된다. 클릭은 고른 길이를 그대로 쓴다.
+      if (drawingNote.pencil?.dragged) rememberNoteLength(noteDurationTicks, getPpqn(project));
       
       const newNote: MidiNote = {
         note: clampPianoPitch(drawingNote.note),

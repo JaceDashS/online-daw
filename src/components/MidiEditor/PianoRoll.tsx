@@ -78,6 +78,10 @@ export interface PianoRollProps {
   minZoom?: number;
   /** 최대 줌 */
   maxZoom?: number;
+  /** 그리기 도구를 고른 상태 */
+  drawing?: boolean;
+  /** 소리가 없는 레인인지 알려 줍니다(드럼 파트). */
+  isSilentNote?: (note: number) => boolean;
 }
 
 /**
@@ -118,6 +122,8 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
   onPixelsPerSecondChange,
   minZoom,
   maxZoom,
+  drawing = false,
+  isSilentNote,
 }) => {
   // 내부 ref 사용 (외부 ref가 제공되지 않은 경우)
   const internalPianoRollRef = useRef<HTMLDivElement>(null);
@@ -379,7 +385,7 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
       {/* 피아노 롤 div */}
       <div
         ref={pianoRollRef}
-        className={styles.pianoRoll}
+        className={`${styles.pianoRoll} ${drawing ? styles.pianoRollDrawing : ''}`}
         style={{
           width: `${contentWidth + 1}px`,
           height: `${pianoKeyHeightScale * 100}%`,
@@ -399,8 +405,9 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
           return (
             <div
               key={`semitone-${lane.index}`}
-              className={styles.noteLane}
+              className={`${styles.noteLane} ${isSilentNote?.(midiNote) ? styles.silentLane : ''}`}
               data-black-key={lane.isBlackKey}
+              data-silent={isSilentNote?.(midiNote) || undefined}
               style={{
                 top: `${lane.top}%`,
                 height: `${lane.height}%`,

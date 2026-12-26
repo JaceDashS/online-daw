@@ -630,3 +630,75 @@
   z-index: 2;
   transform: translateX(-1px);
 }
+
+/* ドラムの鍵盤 */
+.drumKey {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: 9px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.drumKeySilent {
+  background: repeating-linear-gradient(135deg, var(--bg-secondary) 0 3px, var(--border-color) 3px 4px);
+  cursor: default;
+}
+
+.drumKeyHovered {
+  background-color: var(--bg-hover);
+}
+
+.drumKeyPressed {
+  background-color: var(--accent-action);
+  color: var(--bg-primary);
+}
+
+.silentLane {
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--border-color) 6px 7px);
+}
+
+.pianoRollDrawing,
+.pianoRollDrawing :global(*) {
+  cursor: crosshair;
+}
+
+.drawButton,
+.noteLengthSelect {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background-color: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.noteLengthSelect {
+  padding: 0 4px;
+}
+
+.drawButtonActive {
+  border-color: var(--accent-action);
+  color: var(--accent-action);
+}
+
+.noteTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 16px;
+  flex-shrink: 0;
+}

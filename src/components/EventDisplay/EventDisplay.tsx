@@ -6,12 +6,14 @@ import { selectProject } from '../../store/selectors';
 import { useEventDisplayData } from '../../hooks/useEventDisplayData';
 import { useUIState, isSplitMode, isSplitByKey3Mode, isSplitByAltMode } from '../../store/uiStore';
 import { useCursorModeKeyboard } from '../../hooks/useCursorModeKeyboard';
-import { TIMELINE_CONSTANTS } from '../../constants/ui';
+import { TIMELINE_CONSTANTS, UI_CONSTANTS } from '../../constants/ui';
 import type { MidiPart } from '../../types/project';
 import styles from './EventDisplay.module.css';
 import { ticksToSecondsPure, secondsToTicksPure, ticksToMeasurePure, getPpqn, getBpm, getTimeSignature } from '../../utils/midiTickUtils';
 import { getProject } from '../../store/projectStore';
-import { findMidiPartById } from '../../store/projectState';
+import { findMidiPartById, findMidiPartsByTrackId } from '../../store/projectState';
+import { isModalOpen, ownsKeyboard } from '../../utils/keyboardScope';
+import { getNoteTool, setDrawTool, useNoteTool } from '../../store/noteToolStore';
 import { MIDI_CONSTANTS } from '../../constants/midi';
 import { TimelineView } from './TimelineView';
 import type { EventDisplayProps, MeasureMarker } from './EventDisplayTypes';
@@ -26,7 +28,8 @@ import {
   calculateMarqueeSelectedPartIds,
   calculateSelectionRectangle,
   calculateSplitPreviewX,
-  calculateSplitMeasure
+  calculateSplitMeasure,
+  calculateBarPart
 } from './EventDisplayCalculations';
 import { useArrangementTiming } from '../../hooks/useArrangementTiming';
 import { useSongRange } from '../../hooks/useSongRange';
@@ -58,6 +61,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
   // Step 10: EventDisplay? ??? ???(useEventDisplayData)? ? ???(TimelineView)? ???? ??? ?????
   const ui = useUIState();
   const songRange = useSongRange();
+  const { drawTool } = useNoteTool();
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   
@@ -153,6 +157,8 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
       // ?? ??, ??, select ?? ???? ??? ??? ??? ??
       if (!(e.target instanceof HTMLElement)) return;
       const target = e.target;
+      // 키를 직접 쓰는 영역과 열려 있는 대화상자 앞에서는 도구 키가 듣지 않는다.
+      if (ownsKeyboard(target) || isModalOpen()) return;
       if (
         target.tagName === 'INPUT' ||
         target.tagName === 'TEXTAREA' ||
@@ -160,6 +166,13 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
         target.tagName === 'BUTTON' ||
         target.isContentEditable
       ) {
+        return;
+      }
+
+      // 2 키로 그리기 도구를 켜고 끈다.
+      if (e.key === '2' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+        if (!getNoteTool().drawTool) ui.setCursorMode(null);
+        setDrawTool(!getNoteTool().drawTool);
         return;
       }
 
@@ -637,7 +650,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
   // ????? ?? ?? (??????)
 
   // Ctrl+???? ?? ??
-  const [dragStart, setDragStart] = useState<{ x: number; y: number; trackId: string } | null>(null);
+  const [dragStart, setDragStart] = useState<{ x: number; y: number; trackId: string; draw: boolean } | null>(null);
   const [dragCurrent, setDragCurrent] = useState<{ x: number; y: number } | null>(null);
   const [editingPartId, setEditingPartId] = useState<string | null>(null);
   
@@ -746,19 +759,51 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
     }
   }, [ui.cursorMode]);
 
+  // 두 지점이 걸친 마디를 채우는 파트의 범위. 첫 지점이 파트 위라면 null이다.
+  const barPartRange = useCallback((trackId: string, anchorX: number, otherX: number) => {
+    const project = getProject();
+    const signature = timeSignature || getTimeSignature(project);
+    const resolution = ppqn || getPpqn(project);
+    const tickAt = (x: number) => secondsToTicksPure(
+      Math.max(0, x / pixelsPerSecond), 0, project.timing?.tempoMap ?? [], signature, resolution).startTick;
+    const barTicks = resolution * 4 * signature[0] / signature[1];
+    return calculateBarPart(tickAt(anchorX), tickAt(otherX), barTicks, findMidiPartsByTrackId(trackId));
+  }, [pixelsPerSecond, timeSignature, ppqn]);
+
+  const createBarPart = useCallback((trackId: string, anchorX: number, otherX: number) => {
+    const range = barPartRange(trackId, anchorX, otherX);
+    if (!range) return;
+    const id = `part-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+    addMidiPart({ id, trackId, ...range, notes: [] });
+    ui.setSelectedClipIds(new Set([id]));
+    onTrackSelect?.(trackId);
+  }, [barPartRange, ui, onTrackSelect]);
+
+  const handleLaneDoubleClick = (e: React.MouseEvent, trackId: string) => {
+    if (ui.cursorMode !== null || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const rect = contentRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const x = e.clientX - rect.left;
+    createBarPart(trackId, x, x);
+  };
+
   const handleMouseDown = (e: React.MouseEvent, trackId: string) => {
     // Alt ?? ??? ?? ?? ??? ?? (? ?? ??)
-    if (e.altKey) {
+    if (e.altKey || (drawTool && e.button === 0)) {
       e.preventDefault();
       e.stopPropagation(); // split ?? ??? ??
       const rect = contentRef.current?.getBoundingClientRect();
       if (!rect) return;
+      if (!e.altKey) {
+        ui.clearSelectedClipIds();
+        onTrackSelect?.(trackId);
+      }
       
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       
       setIsDragging(true);
-      setDragStart({ x, y, trackId });
+      setDragStart({ x, y, trackId, draw: !e.altKey });
       setDragCurrent({ x, y });
     } else {
       // ?? ????? ?? ??? ???? ?? (??? ????? ????? ??)
@@ -947,6 +992,15 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
 
   const handleMouseUp = useCallback(() => {
     if (isDragging && dragStart && dragCurrent) {
+      if (dragStart.draw) {
+        if (Math.abs(dragCurrent.x - dragStart.x) > UI_CONSTANTS.DRAG_MOVE_THRESHOLD) {
+          createBarPart(dragStart.trackId, dragStart.x, dragCurrent.x);
+        }
+        setIsDragging(false);
+        setDragStart(null);
+        setDragCurrent(null);
+        return;
+      }
       // ?? ??
       const startTime = Math.min(dragStart.x, dragCurrent.x) / pixelsPerSecond;
       const endTime = Math.max(dragStart.x, dragCurrent.x) / pixelsPerSecond;
@@ -985,7 +1039,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
       setDragStart(null);
       setDragCurrent(null);
     }
-  }, [isDragging, dragStart, dragCurrent, pixelsPerSecond, timeSignature, ppqn]);
+  }, [isDragging, dragStart, dragCurrent, pixelsPerSecond, timeSignature, ppqn, createBarPart]);
 
   // ?? ?? ?? ?? (????? ?? ?? ??? ?? ??)
   const calculateDropPosition = useCallback(() => {
@@ -1622,6 +1676,22 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
     };
   }, [pixelsPerSecond, ui]);
 
+  // 그리기 도구의 미리보기는 실제로 만들어질 마디 범위를 보여 준다.
+  let previewStart: { x: number; y: number; trackId: string } | null = dragStart;
+  let previewEnd = dragCurrent;
+  if (isDragging && dragStart?.draw && dragCurrent) {
+    const range = Math.abs(dragCurrent.x - dragStart.x) > UI_CONSTANTS.DRAG_MOVE_THRESHOLD
+      ? barPartRange(dragStart.trackId, dragStart.x, dragCurrent.x) : null;
+    if (range) {
+      const { startTime: rangeStart, duration } = ticksToSecondsPure(range.startTick, range.durationTicks,
+        getProject().timing?.tempoMap ?? [], timeSignature, ppqn);
+      previewStart = { ...dragStart, x: rangeStart * pixelsPerSecond };
+      previewEnd = { x: (rangeStart + duration) * pixelsPerSecond, y: dragStart.y };
+    } else {
+      previewStart = null;
+    }
+  }
+
   return (
     <>
       {editingPartId && (() => {
@@ -1658,7 +1728,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
     >
       <div 
         ref={contentRef} 
-        className={styles.eventContent} 
+        className={`${styles.eventContent} ${drawTool ? styles.eventContentDrawing : ''}`}
         style={{ width: `${totalWidth}px`, minWidth: '100%' }}
         onMouseMove={handleMouseMove}
         onMouseDown={handleContentMouseDown}
@@ -1727,8 +1797,10 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
           splitPreviewPartId={splitPreviewPartId}
           calculateDropPosition={calculateDropPosition}
           isDragging={isDragging}
-          dragStart={dragStart}
-          dragCurrent={dragCurrent}
+          dragStart={previewStart}
+          dragCurrent={previewEnd}
+          drawTool={drawTool}
+          onTrackDoubleClick={handleLaneDoubleClick}
         />
 
         {/* Step 9.5: ???? ?? - eventContent ???? ????? ?? ??? ?? ??? ?? ?? */}

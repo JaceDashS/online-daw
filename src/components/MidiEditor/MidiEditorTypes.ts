@@ -24,3 +24,11 @@ export interface MidiEditorProps {
  */
 export const VIEWPORT_OVERSCAN_SECONDS = 1;
 
+/** 끌어서 그리는 중인 노트입니다. 시간은 파트 안의 상대 초입니다. */
+export interface DrawingNote {
+  note: number;
+  startTime: number;
+  endTime?: number;
+  /** 그리기 도구로 그리는 노트입니다. range는 놓으면 만들어질 범위(파트 상대 Tick)입니다. */
+  pencil?: { x: number; dragged: boolean; range: { startTick: number; durationTicks: number } };
+}

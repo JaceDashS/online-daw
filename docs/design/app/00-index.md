@@ -7,4 +7,5 @@
 - [Color Theme](60-color-theme.md) — Color tokens for the dark and light themes
 - [Project Recovery](70-project-recovery.md) — Change detection, storage layout, save timing and page presence.
 - [Project Todo](80-project-todo.md) — Data flow, load repair, room sessions and panel focus.
+- [First Song](90-first-song.md) — Part and note creation, new projects, import selection and shortcut list.
 - [Feedback Dialogs](98-feedback-dialogs.md) — In app feedback writing and motion preferences

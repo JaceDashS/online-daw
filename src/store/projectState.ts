@@ -16,9 +16,9 @@ import { normalizeLoadedRange } from '../domain/songRange';
 // import { preloadPlaybackSamples } from '../utils/audioPreload';
 
 /**
- * 초기 프로젝트 상태
+ * 새 프로젝트의 초기 상태를 만듭니다. 호출할 때마다 새 객체를 돌려줍니다.
  */
-const initialProject: Project = {
+export const createInitialProject = (): Project => ({
   version: 2, // Tick 기반 프로젝트 포맷
   // SSOT: Timing Map
   timing: createSimpleTimingFromTiming(120, [4, 4]),
@@ -58,7 +58,7 @@ const initialProject: Project = {
       },
     },
   ],
-};
+});
 
 /**
  * 현재 프로젝트 상태
@@ -70,7 +70,7 @@ let replacing = false;
 /** setProject가 로드 이벤트를 발행하는 동안 true입니다. 이때의 이벤트는 편집이 아닙니다. */
 export const isReplacingProject = () => replacing;
 
-let currentProject: Project = { ...initialProject };
+let currentProject: Project = createInitialProject();
 
 // 초기 프로젝트 상태에 대해 인덱스 초기화
 // rebuildIndexes 함수가 정의되기 전에 호출되므로, 함수 정의 후 호출하도록 수정

@@ -1,3 +1,4 @@
+import { useHoverMenu } from '../../hooks/useHoverMenu';
 import React, { useState, useRef, useEffect } from 'react';
 import styles from './CollaborationButtons.module.css';
 import { CollaborationManager } from '../../core/sync/CollaborationManager';
@@ -482,25 +483,7 @@ const CollaborationButtons: React.FC = () => {
     };
   }, []);
 
-  const [showCollaborationDropdown, setShowCollaborationDropdown] = useState(false);
-  const collaborationButtonRef = useRef<HTMLDivElement>(null);
-
-  // 드롭다운 외부 클릭 시 닫기
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (collaborationButtonRef.current && event.target instanceof Node && !collaborationButtonRef.current.contains(event.target)) {
-        setShowCollaborationDropdown(false);
-      }
-    };
-
-    if (showCollaborationDropdown) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [showCollaborationDropdown]);
+  const collaborationMenu = useHoverMenu();
 
   // 어드민 미리보기: 실제로 호스팅하지 않을 때만 가상 방을 보여준다 (서버 요청 없음)
   const previewHosting = mode === 'idle' ? uiPreview.hosting : null;
@@ -541,15 +524,11 @@ const CollaborationButtons: React.FC = () => {
 
       {/* Idle 상태: Collaboration 드롭다운 버튼 */}
       {viewMode === 'idle' && (
-        <div 
-          ref={collaborationButtonRef}
-          className={styles.collaborationButtonContainer}
-          onMouseEnter={() => setShowCollaborationDropdown(true)}
-          onMouseLeave={() => setShowCollaborationDropdown(false)}
-        >
+        <div className={styles.collaborationButtonContainer} {...collaborationMenu.containerProps}>
           <button
             className={styles.collaborationButton}
             title="Collaboration"
+            {...collaborationMenu.buttonProps}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
@@ -570,12 +549,8 @@ const CollaborationButtons: React.FC = () => {
               </svg>
             )}
           </button>
-          {showCollaborationDropdown && (
-            <div 
-              className={styles.collaborationDropdown}
-              onMouseEnter={() => setShowCollaborationDropdown(true)}
-              onMouseLeave={() => setShowCollaborationDropdown(false)}
-            >
+          {collaborationMenu.open && (
+            <div className={styles.collaborationDropdown}>
               <button
                 className={styles.dropdownItem}
                 onClick={handleStartHost}

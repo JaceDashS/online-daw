@@ -1,0 +1,89 @@
+.helpButton {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: var(--text-secondary);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.helpButton:hover {
+  background: var(--control-bg-hover);
+  color: var(--text-primary);
+}
+
+.panel {
+  width: min(960px, 100% - 48px);
+  max-height: calc(100% - 48px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px var(--toast-shadow-color);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+}
+
+.close {
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.groups {
+  overflow-y: auto;
+  padding: 16px 24px 24px;
+  columns: 2 380px;
+  column-gap: 32px;
+}
+
+.groups section {
+  break-inside: avoid;
+  margin-bottom: 16px;
+}
+
+.groupTitle {
+  margin: 0 0 6px;
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.list {
+  margin: 0;
+  font-size: 12px;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  padding: 3px 0;
+}
+
+.keys {
+  flex: 0 0 45%;
+  font-weight: 600;
+}
+
+.row dd {
+  margin: 0;
+  color: var(--text-secondary);
+}

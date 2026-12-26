@@ -1,6 +1,9 @@
 import { getDocumentGeneration } from '../../store/projectState';
 import { boundFile, quickSaveNativeProject, saveNativeProjectAs, type ProjectFile } from './projectFiles';
-import { planMidiMerge } from '../../core/midi/importPlan';
+import { MAX_TRACKS, planMidiMerge, selectImportTracks } from '../../core/midi/importPlan';
+import ImportTracksDialog from './ImportTracksDialog';
+import { createBandProject, createEmptyProject } from '../../store/newProject';
+import { loadDemoProject } from '../../core/demo/demoProject';
 import { generateUUID } from '../../core/sync/utils/uuid';
 import { isCollaborationSessionActive } from '../../core/sync/collaborationSession';
 import { showWarning } from '../../utils/toastStore';
@@ -12,6 +15,7 @@ import type { Project } from '../../types/project';
 import { exportProjectToMidiFile } from '../../core/midi/MidiExporter';
 import { importMidiFileToProject } from '../../core/midi/MidiParser';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
+import { useHoverMenu } from '../../hooks/useHoverMenu';
 import { BREAKPOINTS } from '../../constants/ui';
 import { useSongRange } from '../../hooks/useSongRange';
 import { summarizeMidiExport } from './midiExportSummary';
@@ -40,6 +44,13 @@ const detectPlatform = (): Platform => {
   return 'web';
 };
 
+const NEW_PROJECT_ENTRIES = [
+  { kind: 'empty', label: 'Empty', title: 'One empty piano track' },
+  { kind: 'band', label: 'Drums + Bass + Lead', title: 'Three tracks with an empty 8 bar part each' },
+  { kind: 'demo', label: 'Demo song', title: 'Open the demo song' },
+] as const;
+type NewProjectKind = typeof NEW_PROJECT_ENTRIES[number]['kind'];
+
 /**
  * 저장/불러오기 버튼 컴포넌트 Props
  */
@@ -62,9 +73,8 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   const isWeb = currentPlatform === 'web';
   const fileInputRef = useRef<HTMLInputElement>(null);
   const midiFileInputRef = useRef<HTMLInputElement>(null);
-  const [showSaveDropdown, setShowSaveDropdown] = useState(false);
-  const [showLoadDropdown, setShowLoadDropdown] = useState(false);
-  const [showFileDropdown, setShowFileDropdown] = useState(false);
+  const fileMenu = useHoverMenu();
+  const closeFileMenu = fileMenu.close;
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showSaveNameModal, setShowSaveNameModal] = useState(false);
   const [saveMode, setSaveMode] = useState<'project' | 'midi'>('project');
@@ -83,8 +93,9 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   const [startAsNewProject, setStartAsNewProject] = useState(true);
   const [importToSingleTrack, setImportToSingleTrack] = useState(false);
   const [startFromTrack, setStartFromTrack] = useState(1);
+  const [pendingNew, setPendingNew] = useState<NewProjectKind | null>(null);
+  const [trackChoice, setTrackChoice] = useState<{ project: Project; input: HTMLInputElement | null } | null>(null);
   const windowWidth = useWindowWidth();
-  const fileButtonRef = useRef<HTMLDivElement>(null);
   const projectNameInputRef = useRef<HTMLInputElement>(null);
   
   const isNarrowScreen = windowWidth <= BREAKPOINTS.ICON_ONLY;
@@ -175,7 +186,6 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       projectNameInputRef.current?.focus();
       projectNameInputRef.current?.select();
     }, 0);
-    setShowSaveDropdown(false);
   }, [currentFile]);
 
   const handleSaveProject = useCallback(() => {
@@ -189,18 +199,18 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         projectNameInputRef.current?.focus();
         projectNameInputRef.current?.select();
       }, 0);
-      setShowFileDropdown(false);
+      closeFileMenu();
     } else {
       // React Native 환경: 로드된 파일이 있으면 바로 저장, 없으면 Save As
       // TODO: React Native에서 File System Access API 사용하여 덮어쓰기 구현
       if (currentFile()) {
         void handleQuickSave();
-        setShowFileDropdown(false);
+        closeFileMenu();
       } else {
         handleSaveProjectAs();
       }
     }
-  }, [isWeb, currentFile, handleQuickSave, handleSaveProjectAs]);
+  }, [isWeb, currentFile, handleQuickSave, handleSaveProjectAs, closeFileMenu]);
 
   const handleConfirmSave = async () => {
     const project = getProject();
@@ -313,12 +323,11 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       projectNameInputRef.current?.focus();
       projectNameInputRef.current?.select();
     }, 0);
-    setShowSaveDropdown(false);
   };
 
   const handleLoadProject = async () => {
     if (preventCollaborativeReplacement()) {
-      setShowFileDropdown(false);
+      closeFileMenu();
       return;
     }
     // Electron 환경: 파일 열기 다이얼로그 사용
@@ -332,7 +341,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         });
         
         if (result.canceled) {
-          setShowFileDropdown(false);
+          closeFileMenu();
           return;
         }
         if (result.kind !== 'text') throw new Error('Expected a JSON project');
@@ -363,13 +372,67 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         console.error('Failed to load project:', error);
         alert('Failed to load project file');
       }
-      setShowFileDropdown(false);
+      closeFileMenu();
       return;
     }
     
     // 웹 환경: 파일 입력 사용
     fileInputRef.current?.click();
-    setShowFileDropdown(false);
+    closeFileMenu();
+  };
+
+  // 읽은 MIDI를 여는 공통 경로. 트랙이 상한을 넘으면 먼저 가져올 트랙을 고르게 한다.
+  const receiveMidi = (project: Project, input: HTMLInputElement | null) => {
+    if (project.tracks.length > MAX_TRACKS) {
+      setTrackChoice({ project, input });
+      closeFileMenu();
+      return;
+    }
+
+    // 기존 프로젝트에 MIDI 파트가 있으면 확인 모달 표시
+    const currentProject = getProject();
+    if (isCollaborationSessionActive() || currentProject.midiParts.length > 0 || currentProject.tracks.length > 1) {
+      setPendingProject(project);
+      setPendingFileInput(input);
+      setStartAsNewProject(!isCollaborationSessionActive());
+      setImportToSingleTrack(false);
+      setStartFromTrack(currentProject.tracks.length);
+      setShowConfirmModal(true);
+      closeFileMenu();
+      return;
+    }
+
+    // 프로젝트 로드 (마이그레이션은 setProject 내부에서 자동 처리)
+    (onLoad ?? setProject)(project);
+  };
+
+  const createNewProject = async (kind: NewProjectKind) => {
+    setPendingNew(null);
+    const attempt = ++loadAttempt.current;
+    try {
+      const project = kind === 'demo' ? await loadDemoProject()
+        : kind === 'band' ? createBandProject() : createEmptyProject();
+      // 데모를 받는 사이에 다른 것을 열었거나 방에 들어갔으면 버린다.
+      if (attempt !== loadAttempt.current || preventCollaborativeReplacement()) return;
+      // 파일 열기와 같은 경로라서 실행 취소 이력, 템포, 박자, 복구본이 함께 새로 시작한다.
+      (onLoad ?? setProject)(project);
+      setLoadedProjectFile(null);
+    } catch (error) {
+      console.error('Failed to create a project:', error);
+      alert('Failed to create a new project');
+    }
+  };
+
+  const handleNewProject = (kind: NewProjectKind) => {
+    closeFileMenu();
+    if (preventCollaborativeReplacement()) return;
+    // MIDI를 열 때와 같은 기준으로, 잃을 작업이 있으면 먼저 묻는다.
+    const currentProject = getProject();
+    if (currentProject.midiParts.length > 0 || currentProject.tracks.length > 1) {
+      setPendingNew(kind);
+      return;
+    }
+    void createNewProject(kind);
   };
 
   const handleLoadMidi = async () => {
@@ -384,43 +447,25 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         });
         
         if (result.canceled) {
-          setShowFileDropdown(false);
+          closeFileMenu();
           return;
         }
         if (result.kind !== 'binary') throw new Error('Expected a MIDI file');
         const uint8Array = Uint8Array.from(atob(result.content), byte => byte.charCodeAt(0));
         const project = importMidiFileToProject(uint8Array);
         
-        // 기존 프로젝트에 MIDI 파트가 있으면 확인 모달 표시
-        const currentProject = getProject();
-        if (isCollaborationSessionActive() || currentProject.midiParts.length > 0 || currentProject.tracks.length > 1) {
-          setPendingProject(project);
-          setPendingFileInput(null);
-          setStartAsNewProject(!isCollaborationSessionActive());
-          setImportToSingleTrack(false);
-          setStartFromTrack(currentProject.tracks.length);
-          setShowConfirmModal(true);
-          setShowFileDropdown(false);
-          return;
-        }
-        
-        // 프로젝트 로드
-        if (onLoad) {
-          onLoad(project);
-        } else {
-          setProject(project);
-        }
+        receiveMidi(project, null);
       } catch (error) {
         console.error('Failed to load MIDI file:', error);
         alert('Failed to load MIDI file');
       }
-      setShowFileDropdown(false);
+      closeFileMenu();
       return;
     }
     
     // 웹 환경: 파일 입력 사용
     midiFileInputRef.current?.click();
-    setShowFileDropdown(false);
+    closeFileMenu();
   };
 
   const handleExportMidiWithName = (baseFileName: string) => {
@@ -461,25 +506,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         const uint8Array = new Uint8Array(arrayBuffer);
         const project = importMidiFileToProject(uint8Array);
         
-        // 기존 프로젝트에 MIDI 파트가 있으면 확인 모달 표시
-        const currentProject = getProject();
-        if (isCollaborationSessionActive() || currentProject.midiParts.length > 0 || currentProject.tracks.length > 1) {
-          setPendingProject(project);
-          setPendingFileInput(e.target);
-          setStartAsNewProject(!isCollaborationSessionActive());
-          setImportToSingleTrack(false);
-          setStartFromTrack(currentProject.tracks.length);
-          setShowConfirmModal(true);
-          return;
-        }
-        
-        // 프로젝트 로드 (마이그레이션은 setProject 내부에서 자동 처리)
-        if (onLoad) {
-          onLoad(project);
-        } else {
-          // 기본 동작: 프로젝트를 스토어에 로드
-          setProject(project);
-        }
+        receiveMidi(project, e.target);
       } catch (error) {
         console.error('Failed to load MIDI file:', error);
         alert('Failed to load MIDI file');
@@ -691,25 +718,6 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     ? summarizeMidiExport(getProject(), songRange).bars
     : null;
 
-  // 드롭다운 외부 클릭 시 닫기
-  React.useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (fileButtonRef.current && !fileButtonRef.current.contains(event.target as Node)) {
-        setShowFileDropdown(false);
-        setShowSaveDropdown(false);
-        setShowLoadDropdown(false);
-      }
-    };
-
-    if (showFileDropdown || showSaveDropdown || showLoadDropdown) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [showFileDropdown, showSaveDropdown, showLoadDropdown]);
-
   return (
     <div className={styles.saveLoadButtons}>
       <input
@@ -726,18 +734,11 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         style={{ display: 'none' }}
         onChange={handleMidiFileChange}
       />
-      <div 
-        ref={fileButtonRef}
-        className={styles.fileButtonContainer}
-        onMouseEnter={() => setShowFileDropdown(true)}
-        onMouseLeave={() => setShowFileDropdown(false)}
-      >
+      <div className={styles.fileButtonContainer} {...fileMenu.containerProps}>
         <button
           className={styles.fileButton}
           title="File operations"
-          aria-haspopup="menu"
-          aria-expanded={showFileDropdown}
-          onClick={() => setShowFileDropdown(isOpen => !isOpen)}
+          {...fileMenu.buttonProps}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V5C3 4.46957 3.21071 3.96086 3.58579 3.58579C3.96086 3.21071 4.46957 3 5 3H16L21 8V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
@@ -758,12 +759,23 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
             </svg>
           )}
         </button>
-        {showFileDropdown && (
-          <div 
-            className={styles.fileDropdown}
-            onMouseEnter={() => setShowFileDropdown(true)}
-            onMouseLeave={() => setShowFileDropdown(false)}
-          >
+        {fileMenu.open && (
+          <div className={styles.fileDropdown}>
+            <div className={styles.dropdownSection}>
+              <div className={styles.dropdownSectionTitle}>New</div>
+              {NEW_PROJECT_ENTRIES.map(entry => (
+                <button
+                  key={entry.kind}
+                  className={styles.dropdownItem}
+                  data-new-project={entry.kind}
+                  onClick={() => handleNewProject(entry.kind)}
+                  title={entry.title}
+                >
+                  <span>{entry.label}</span>
+                </button>
+              ))}
+            </div>
+            <div className={styles.dropdownDivider}></div>
             <div className={styles.dropdownSection}>
               <div className={styles.dropdownSectionTitle}>Save</div>
               <button
@@ -837,10 +849,47 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         )}
       </div>
       
+      {pendingNew && (
+        <div className={styles.modalOverlay} onClick={() => setPendingNew(null)}>
+          <div
+            className={styles.modalContent}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Start a new project"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => { if (e.key === 'Escape') setPendingNew(null); }}
+          >
+            <div className={styles.modalHeader}><h3>Start a new project?</h3></div>
+            <div className={styles.modalBody}>
+              <p>This replaces the current project. Changes you have not saved to a file will be lost.</p>
+            </div>
+            <div className={styles.modalFooter}>
+              <button type="button" className={styles.modalButtonCancel} onClick={() => setPendingNew(null)} autoFocus>
+                Cancel
+              </button>
+              <button type="button" className={styles.modalButtonConfirm} onClick={() => void createNewProject(pendingNew)}>
+                Start new
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {trackChoice && (
+        <ImportTracksDialog
+          source={trackChoice.project}
+          onCancel={() => setTrackChoice(null)}
+          onImport={(trackIds) => {
+            setTrackChoice(null);
+            receiveMidi(selectImportTracks(trackChoice.project, trackIds), trackChoice.input);
+          }}
+        />
+      )}
+
       {/* Save Name Modal */}
       {showSaveNameModal && (
         <div className={styles.modalOverlay} onClick={handleCancelSave}>
-          <div className={styles.modalContent} onClick={(e) => e.stopPropagation()}>
+          <div className={styles.modalContent} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className={styles.modalHeader}>
               <h3>{saveMode === 'project' ? 'Save Project' : 'Save as MIDI'}</h3>
             </div>
@@ -932,7 +981,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       {/* Confirm Modal */}
       {showConfirmModal && (
         <div className={styles.modalOverlay} onClick={handleCancelLoad}>
-          <div className={styles.modalContent} onClick={(e) => e.stopPropagation()}>
+          <div className={styles.modalContent} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className={styles.modalHeader}>
               <h3>Load MIDI File</h3>
             </div>

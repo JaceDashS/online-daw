@@ -1,6 +1,8 @@
 import React from 'react';
 import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
 import styles from './MidiEditor.module.css';
+import { useUIState } from '../../store/uiStore';
+import { NOTE_LENGTHS, setDrawTool, setNoteLength, useNoteTool, type NoteLength } from '../../store/noteToolStore';
 
 /**
  * EditorHeader 컴포넌트 Props
@@ -44,6 +46,8 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
   minZoom = MIDI_EDITOR_CONSTANTS.MIN_ZOOM,
   maxZoom = MIDI_EDITOR_CONSTANTS.MAX_ZOOM,
 }) => {
+  const ui = useUIState();
+  const { drawTool, noteLength } = useNoteTool();
   const handleZoomChange = (value: number) => {
     onPixelsPerSecondChange(value);
     if (setHasUserAdjustedZoom) {
@@ -54,6 +58,39 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
   return (
     <div className={styles.editorHeader}>
       <h3 className={styles.editorTitle}>{title}</h3>
+
+      <div className={styles.noteTools}>
+        <button
+          type="button"
+          className={`${styles.drawButton} ${drawTool ? styles.drawButtonActive : ''}`}
+          aria-pressed={drawTool}
+          title="Draw tool (2): click to add a note, drag to set its length"
+          // 버튼에 포커스가 남으면 편집 단축키가 듣지 않는다.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            if (!drawTool) ui.setCursorMode(null);
+            setDrawTool(!drawTool);
+          }}
+        >
+          Draw
+        </button>
+        <label className={styles.zoomLabel}>
+          Note:{' '}
+          <select
+            className={styles.noteLengthSelect}
+            aria-label="Note length"
+            value={noteLength}
+            onChange={(e) => {
+              setNoteLength(e.target.value as NoteLength);
+              e.target.blur();
+            }}
+          >
+            {NOTE_LENGTHS.map(length => (
+              <option key={length} value={length}>{length === 'last' ? 'Last used' : length}</option>
+            ))}
+          </select>
+        </label>
+      </div>
       
       {/* 줌 컨트롤 */}
       <div className={styles.zoomControl}>

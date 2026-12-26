@@ -11,6 +11,8 @@ interface CursorModeButtonProps {
   hasSelectedParts?: boolean;
   isHoveringPart?: boolean;
   isDraggingPart?: boolean;
+  drawActive: boolean;
+  onDrawToggle: () => void;
   onSplitToggle: () => void;
   onMergeToggle: () => void;
   onDuplicate?: () => void;
@@ -24,6 +26,8 @@ const CursorModeButton: React.FC<CursorModeButtonProps> = ({
   hasSelectedParts = false,
   isHoveringPart = false,
   isDraggingPart = false,
+  drawActive,
+  onDrawToggle,
   onSplitToggle,
   onMergeToggle,
   onDuplicate
@@ -34,6 +38,17 @@ const CursorModeButton: React.FC<CursorModeButtonProps> = ({
   
   return (
     <div className={styles.splitMergeButton}>
+      <button
+        type="button"
+        className={`${styles.buttonWrapper} ${styles.drawButton}`}
+        aria-pressed={drawActive}
+        title="Draw tool (2): drag to add a part, click in the piano roll to add a note"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onDrawToggle}
+      >
+        <span className={`${styles.buttonText} ${drawActive ? `${styles.active} ${styles.mergeActive}` : ''}`}>Draw</span>
+      </button>
+      <div className={styles.separator}>|</div>
       <div 
         className={styles.buttonWrapper}
         onClick={onSplitToggle}

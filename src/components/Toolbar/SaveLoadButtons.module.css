@@ -393,3 +393,12 @@
   background-color: var(--accent-file-hover);
   border-color: var(--accent-file-hover);
 }
+
+.modalTrackList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 40vh;
+  overflow-y: auto;
+  margin-top: 12px;
+}

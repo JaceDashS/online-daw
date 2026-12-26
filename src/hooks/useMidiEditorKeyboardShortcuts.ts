@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { getProject, getMidiPartNotes, removeMultipleNotesFromMidiPart, updateMultipleNotesInMidiPart, clampNoteGroupOffset, undoMidiPart, redoMidiPart, mergeNotes, addMultipleNotesToMidiPart } from '../store/projectStore';
 import { isSplitByKey3Mode, useUIState } from '../store/uiStore';
 import { getPpqn } from '../utils/midiTickUtils';
+import { setDrawTool } from '../store/noteToolStore';
 import type { AudioEngine } from '../core/audio/AudioEngine';
 import type { MidiNote } from '../types/project';
 
@@ -268,6 +269,7 @@ export const useMidiEditorKeyboardShortcuts = ({
       if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '4' || e.key === 'Digit4')) {
         e.preventDefault();
         e.stopPropagation();
+        setDrawTool(false);
         ui.toggleMerge();
         return;
       }
@@ -276,6 +278,7 @@ export const useMidiEditorKeyboardShortcuts = ({
       if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '1' || e.key === 'Digit1')) {
         e.preventDefault();
         e.stopPropagation();
+        setDrawTool(false);
         if (isSplitByKey3Mode(ui.cursorMode)) {
           ui.setCursorMode(null);
           setSplitPreviewX(null);

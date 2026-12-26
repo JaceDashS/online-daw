@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useSyncExternalStore } from 'react';
 import styles from './MidiEditor.module.css';
 import { subscribeToProjectChanges, getMidiPartNotes } from '../../store/projectStore';
 import { getProject, findMidiPartById } from '../../store/projectState';
@@ -27,19 +27,31 @@ import { PianoRoll } from './PianoRoll';
 import { EditorFooter } from './EditorFooter';
 import { PlaybackPlayhead } from './PlaybackPlayhead';
 import { AudioEngine } from '../../core/audio/AudioEngine';
-import type { MidiEditorProps } from './MidiEditorTypes';
+import type { DrawingNote, MidiEditorProps } from './MidiEditorTypes';
+import { DrumKeys } from './DrumKeys';
+import { DRUM_NOTES, getDrumKeyName } from './drumKeyNames';
+import { useNoteTool } from '../../store/noteToolStore';
+import { subscribeToTrackChanges } from '../../store/projectStore';
 import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 import {
   clampPianoPitch,
   noteNameToMidiNote,
   getVelocityColor,
   getVelocityBorderColor,
-  calculateLanePositions as calculateLanePositionsPure
+  calculateLanePositions as calculateLanePositionsPure,
+  initialScrollTop
 } from './MidiEditorCalculations';
+
+const isSilentDrumNote = (note: number) => getDrumKeyName(note) === null;
 
 const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSignature, pixelsPerSecond: initialPixelsPerSecond }) => {
   
   const ui = useUIState();
+  const { drawTool } = useNoteTool();
+  const isDrumPart = useSyncExternalStore(subscribeToTrackChanges, () => {
+    const trackId = findMidiPartById(partId)?.trackId;
+    return getProject().tracks.find(track => track.id === trackId)?.instrument === 'drum';
+  });
 
   // AudioEngine for preview playback
   const audioEngineRef = useRef<AudioEngine | null>(null);
@@ -101,7 +113,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
   const velocityGraphAreaRef = useRef<HTMLDivElement>(null);
   // partNotes는 useMidiEditorData에서 관리하되, 기존 setPartNotes 호출을 위해 별도 상태로 유지
   const [isDrawing, setIsDrawing] = useState(false);
-  const [drawingNote, setDrawingNote] = useState<{ note: number; startTime: number; endTime?: number } | null>(null);
+  const [drawingNote, setDrawingNote] = useState<DrawingNote | null>(null);
   
   // 선택 관련 상태 (useNoteSelection 훅 사용)
   const {
@@ -941,6 +953,56 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
 
   // 프로젝트에서 타이밍 정보 가져오기
 
+  // 건반 열의 높이를 피아노 롤의 실제 높이에 맞춘다. 가로 스크롤바가 있으면 비율만으로는 레인과 어긋난다.
+  const [rollHeight, setRollHeight] = useState(0);
+  useLayoutEffect(() => {
+    const roll = pianoRollRef.current;
+    if (!roll) return;
+    const measure = () => setRollHeight(roll.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(roll);
+    return () => observer.disconnect();
+  }, []);
+
+  // 처음 보일 때 한 번만 세로 위치를 잡는다. 이후에는 사용자의 화면을 옮기지 않는다.
+  const positionedPartRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!isReadyToRender || rollHeight === 0 || positionedPartRef.current === partId) return;
+    const container = pianoRollContainerRef.current;
+    if (!container) return;
+    positionedPartRef.current = partId;
+    const drumRange: [number, number] | null = isDrumPart
+      ? [Math.min(...DRUM_NOTES), Math.max(...DRUM_NOTES)] : null;
+    container.scrollTop = initialScrollTop(
+      getMidiPartNotes(partId).map(note => note.note), drumRange, rollHeight, container.clientHeight);
+    if (pianoKeysRef.current) pianoKeysRef.current.scrollTop = container.scrollTop;
+  }, [isReadyToRender, rollHeight, partId, isDrumPart]);
+
+  const pressedKeyNotes = () => {
+    const pressedNotes = new Set<number>();
+    // 드래그 중인 노트들의 경우 오프셋을 적용한 피치를, 아니면 선택된 노트의 피치를 표시한다.
+    if (isDragging && dragStartNotes.length > 0) {
+      dragStartNotes.forEach(({ note: originalNote }) => {
+        pressedNotes.add(Math.max(0, Math.min(127, originalNote.note + dragOffset.pitch)));
+      });
+    } else {
+      selectedNotes.forEach(index => {
+        if (index < partNotes.length) pressedNotes.add(partNotes[index].note);
+      });
+    }
+    // 노트를 그릴 때 해당 노트 추가
+    if (isDrawing && drawingNote) pressedNotes.add(drawingNote.note);
+    return pressedNotes;
+  };
+
+  const previewKey = (note: number) => {
+    const trackId = findMidiPartById(partId)?.trackId;
+    const instrument = getProject().tracks.find(track => track.id === trackId)?.instrument || 'piano';
+    void audioEngineRef.current?.previewNote(note, 100, instrument);
+  };
+  const releaseKey = (note: number) => audioEngineRef.current?.stopPreview(note);
+
   // Step 7.2: NoteLayer에 전달할 props 준비
   const noteLayerProps = useMemo(() => ({
     mapper,
@@ -1161,12 +1223,15 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
             <div ref={pianoKeysRef} className={styles.pianoKeysScroll}>
               <div
                 style={{
-                  height: `${pianoKeyHeightScale * 100}%`,
+                  height: rollHeight ? `${rollHeight}px` : `${pianoKeyHeightScale * 100}%`,
                   position: 'relative',
                   width: '100%',
                 }}
               >
-                {Array.from({ length: 11 }, (_, i) => {
+                {isDrumPart ? (
+                  <DrumKeys onKeyDown={previewKey} onKeyUp={releaseKey}
+                    hoveredMidiNote={hoveredNote} pressedMidiNotes={pressedKeyNotes()} />
+                ) : Array.from({ length: 11 }, (_, i) => {
                   const octave = 9 - i; // 9, 8, 7, ..., -1
                   // 옥타브 9는 8/12 = 2/3 높이, 나머지는 동일한 높이
                   const fullOctaveHeight = 100 / (10 + (8/12)); // 10개 완전 옥타브 + 1개 부분 옥타브(8/12)
@@ -1203,28 +1268,7 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
                         onKeyRelease={handlePianoKeyRelease}
                         hoveredMidiNote={hoveredNote}
                         pressedMidiNotes={(() => {
-                          const pressedNotes = new Set<number>();
-
-                          // 드래그 중인 노트들의 경우 오프셋을 적용한 피치 추가
-                          if (isDragging && dragStartNotes.length > 0) {
-                            dragStartNotes.forEach(({ note: originalNote }) => {
-                              const newPitch = Math.max(0, Math.min(127, originalNote.note + dragOffset.pitch));
-                              pressedNotes.add(newPitch);
-                            });
-                          } else {
-                            // 드래그 중이 아닐 때는 선택된 노트들의 원래 MIDI 노트 번호 추가
-                            selectedNotes.forEach(index => {
-                              if (index < partNotes.length) {
-                                pressedNotes.add(partNotes[index].note);
-                              }
-                            });
-                          }
-
-                          // 노트를 그릴 때 해당 노트 추가
-                          if (isDrawing && drawingNote) {
-                            pressedNotes.add(drawingNote.note);
-                          }
-
+                          const pressedNotes = pressedKeyNotes();
                           return pressedNotes.size > 0 ? pressedNotes : null;
                         })()}
                       />
@@ -1278,6 +1322,8 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
             })()}
             {/* Step 7.4: 피아노 롤 컨테이너를 PianoRoll 컴포넌트로 교체 */}
             <PianoRoll
+              drawing={drawTool}
+              isSilentNote={isDrumPart ? isSilentDrumNote : undefined}
               editorBeats={editorBeats}
               mapper={mapper}
               pianoKeyHeightScale={pianoKeyHeightScale}

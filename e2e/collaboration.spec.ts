@@ -285,3 +285,39 @@ test('keeps connected guests when the lost room cannot be recreated', async ({ b
     await Promise.all([guestContext.close(), hostContext.close()]);
   }
 });
+
+test('refuses every File, New entry for the host and the guest of a room', async ({ browser }) => {
+  const options = { baseURL: appOrigin, viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' } as const;
+  const hostContext = await browser.newContext(options);
+  const guestContext = await browser.newContext(options);
+  const signaling = createSignalingFixture();
+  try {
+    await signaling.install(hostContext);
+    await signaling.install(guestContext);
+    const host = await hostContext.newPage();
+    const guest = await guestContext.newPage();
+    await importQaProject(host);
+    await hostAndJoin(host, guest, signaling.roomCode);
+    await expect(trackHeader(guest, 'QA Piano')).toBeVisible({ timeout: joinTimeout });
+
+    const song = (page: Page) => page.locator('[data-track-id], [data-part-id]')
+      .evaluateAll(nodes => nodes.map(node => node.getAttribute('data-track-id') ?? node.getAttribute('data-part-id')));
+    for (const page of [host, guest]) {
+      const before = await song(page);
+      for (const entry of ['Empty', 'Drums + Bass + Lead', 'Demo song']) {
+        await page.getByRole('button', { name: 'File', exact: true }).click();
+        await page.getByRole('button', { name: entry, exact: true }).click();
+        const warning = page.getByText(/leave the collaboration session before/i);
+        await expect(warning).toBeVisible();
+        await expect(page.getByRole('dialog', { name: 'Start a new project' })).toHaveCount(0);
+        expect(await song(page)).toEqual(before);
+        // 다음 항목의 경고를 따로 확인하도록 닫는다.
+        await warning.click();
+        await expect(warning).toHaveCount(0);
+      }
+    }
+    signaling.assertExpectedMessages();
+  } finally {
+    await Promise.all([guestContext.close(), hostContext.close()]);
+  }
+});
