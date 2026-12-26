@@ -3,7 +3,8 @@ import styles from './LevelMeter.module.css';
 import { audioLevelStore } from '../../utils/audioLevelStore';
 import { getPartyTimeFakeLevel, subscribePartyTime, isPartyTimeEnabled } from '../../utils/partyTime';
 import { useUIStateOnly } from '../../store/uiStore';
-import { BAR_COLORS, TOTAL_BARS, countActiveBars } from './levelMeterBars';
+import { countActiveBars } from './levelMeterBars';
+import { createMeterPainter, type MeterPainter } from './levelMeterCanvas';
 
 interface LevelMeterProps {
   trackId: string;
@@ -12,12 +13,23 @@ interface LevelMeterProps {
 
 const LevelMeter: React.FC<LevelMeterProps> = ({ trackId, channel = 'left' }) => {
   const ui = useUIStateOnly();
-  // 렌더링에는 켜진 바 개수만 필요하므로, 레벨이 바뀌어도 개수가 같으면 다시 렌더링하지 않는다.
-  const [activeBarCount, setActiveBarCount] = useState<number>(0);
+  // 레벨은 초당 30번 바뀌므로 React 상태를 거치지 않고 캔버스에 바로 그린다.
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const painterRef = useRef<MeterPainter | null>(null);
   const activeBarCountRef = useRef<number>(0);
   const smoothedLevelRef = useRef<number>(-Infinity);
   const lastLevelUpdateRef = useRef<number>(0);
   const [isPartyTimeMode, setIsPartyTimeMode] = useState(() => isPartyTimeEnabled());
+
+  useEffect(() => {
+    if (!canvasRef.current) return;
+    const painter = createMeterPainter(canvasRef.current, activeBarCountRef.current);
+    painterRef.current = painter;
+    return () => {
+      painter.dispose();
+      painterRef.current = null;
+    };
+  }, [ui.levelMeterEnabled]);
 
   useEffect(() => {
     if (!ui.levelMeterEnabled) {
@@ -54,7 +66,7 @@ const LevelMeter: React.FC<LevelMeterProps> = ({ trackId, channel = 'left' }) =>
       const nextCount = countActiveBars(nextLevel);
       if (nextCount !== activeBarCountRef.current) {
         activeBarCountRef.current = nextCount;
-        setActiveBarCount(nextCount);
+        painterRef.current?.setCount(nextCount);
       }
     };
 
@@ -85,22 +97,7 @@ const LevelMeter: React.FC<LevelMeterProps> = ({ trackId, channel = 'left' }) =>
   return (
     <div className={styles.levelMeter}>
       <div className={styles.meterBars}>
-        {Array.from({ length: TOTAL_BARS }, (_, i) => {
-          const barIndex = TOTAL_BARS - 1 - i; // 아래에서 위로 (0 = 맨 아래, 19 = 맨 위)
-          const isActive = barIndex < activeBarCount;
-          const barColor = isActive ? BAR_COLORS[barIndex] : 'var(--meter-off)';
-          
-          return (
-            <div
-              key={i}
-              className={`${styles.meterBar} ${isActive ? styles.meterBarActive : ''}`}
-              style={{
-                height: `${100 / TOTAL_BARS}%`,
-                backgroundColor: barColor,
-              }}
-            />
-          );
-        })}
+        <canvas ref={canvasRef} className={styles.meterCanvas} data-level-meter={channel} />
       </div>
     </div>
   );

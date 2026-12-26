@@ -12,7 +12,7 @@ import { moveSustainRange, resolveSustainDrawEndTime } from '../../src/hooks/use
 import { bpmToMpqn, measureToTicks, ticksToMeasure, ticksToSeconds } from '../../src/utils/midiTickUtils';
 import { canOpenPartEditor, createPartDragResetState, getPartClickSelectionMode } from '../../src/components/EventDisplay/EventDisplayLogic';
 import { calculateMarqueeSelectedPartIds, calculatePartDropPosition, calculatePartResizePreview, calculateSelectionRectangle, calculateSplitPreviewX, rebasePartNotesToStartTick } from '../../src/components/EventDisplay/EventDisplayCalculations';
-import { countActiveBars, TOTAL_BARS } from '../../src/components/Mixer/levelMeterBars';
+import { countActiveBars, layoutMeter, TOTAL_BARS } from '../../src/components/Mixer/levelMeterBars';
 import { getHoveredPartId, setHoveredPartId, subscribeHoveredPartId } from '../../src/store/partHoverStore';
 import { findComponentColorViolations, findRawColors } from './color-token-tests';
 import { clearTimingCache, getCachedTicksToSeconds } from '../../src/domain/timing/timingCache';
@@ -574,6 +574,32 @@ test('countActiveBars lights bars from the bottom and only changes at thresholds
   }
   // Nearby levels inside one segment map to the same count, so the meter does not rerender.
   assert.equal(countActiveBars(-0.2), countActiveBars(-0.1));
+});
+
+test('layoutMeter places bars on the pixels of the former flex column', () => {
+  // Chromium이 높이 301px, 배율 1에서 그린 DOM 상자의 값이다.
+  const layout = layoutMeter({ left: 272.5, top: 657, width: 14.5, height: 301 }, 1);
+  assert.deepEqual(
+    [layout.barWidth, layout.width, layout.height, layout.originX, layout.originY, layout.offsetX],
+    [14, 14, 301, 0, 0, 0.5]
+  );
+  assert.equal(layout.segments.length, TOTAL_BARS);
+  for (const [index, { y, height }] of layout.segments.entries()) {
+    assert.ok(height >= 14 && height <= 15, `bar ${index} height ${height}`);
+    if (index > 0) assert.equal(layout.segments[index - 1].y - (y + height), 1, `gap below bar ${index - 1}`);
+  }
+});
+
+test('layoutMeter keeps the canvas on whole CSS and device pixels at fractional scales', () => {
+  for (const ratio of [1.25, 1.5, 1.75, 2]) {
+    const rect = { left: 273.5, top: 657, width: 14.5, height: 301 };
+    const layout = layoutMeter(rect, ratio);
+    for (const value of [rect.left + layout.offsetX, rect.top + layout.offsetY, layout.cssWidth, layout.cssHeight]) {
+      assert.ok(Math.abs(value - Math.round(value)) < 1e-6, `CSS ${value} at ${ratio}`);
+      assert.ok(Math.abs(value * ratio - Math.round(value * ratio)) < 1e-6, `device ${value} at ${ratio}`);
+    }
+    assert.equal(layout.width, Math.round(layout.cssWidth * ratio));
+  }
 });
 
 test('partHoverStore notifies subscribers only when the hovered part changes', () => {

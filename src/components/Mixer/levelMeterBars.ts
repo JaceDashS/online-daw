@@ -44,3 +44,76 @@ export const countActiveBars = (levelDb: number): number => {
   }
   return count;
 };
+
+export interface MeterLayout {
+  /** 위치를 계산할 때의 화면 배율. 그릴 때도 이 값을 쓴다 */
+  pixelRatio: number;
+  /** 상자에서 캔버스까지의 거리(CSS px) */
+  offsetX: number;
+  offsetY: number;
+  /** 캔버스의 CSS px 크기. 상자보다 조금 클 수 있다 */
+  cssWidth: number;
+  cssHeight: number;
+  /** 캔버스의 장치 픽셀 크기 */
+  width: number;
+  height: number;
+  /** 캔버스 안에서 바를 그리기 시작하는 위치(장치 px) */
+  originX: number;
+  originY: number;
+  /** 바의 너비와 위치(CSS px). index 0 = 맨 아래 바 */
+  barWidth: number;
+  segments: { y: number; height: number }[];
+}
+
+// Chromium은 레이아웃 길이를 1/64px 단위로 맞춘다.
+const LAYOUT_UNIT = 1 / 64;
+
+/** CSS px 정수와 장치 px 정수가 함께 되는 가장 짧은 간격. 없으면 1. */
+const pixelStep = (pixelRatio: number): number => {
+  for (let step = 1; step <= 20; step += 1) {
+    if (Math.abs(step * pixelRatio - Math.round(step * pixelRatio)) < 1e-6) return step;
+  }
+  return 1;
+};
+
+/**
+ * 높이를 20개 바와 1px 간격으로 나눈 위치를 구합니다.
+ * 브라우저가 flex 상자를 배치하는 것처럼 화면 기준의 가장자리를 CSS px 정수로 맞춘 뒤 화면 배율을 곱해야
+ * DOM 상자와 같은 픽셀에 그려집니다.
+ */
+export const layoutMeter = (
+  rect: { left: number; top: number; width: number; height: number },
+  pixelRatio: number
+): MeterLayout => {
+  const left = Math.round(rect.left);
+  const top = Math.round(rect.top);
+  const right = Math.round(rect.left + rect.width);
+  const bottom = Math.round(rect.top + rect.height);
+  // 브라우저는 캔버스 상자도 CSS px 정수로 맞추므로, 장치 픽셀로도 정수인 경계까지 넓혀야 흐려지지 않는다.
+  const step = pixelStep(pixelRatio);
+  const boxLeft = Math.floor(left / step) * step;
+  const boxTop = Math.floor(top / step) * step;
+  const cssWidth = Math.ceil(right / step) * step - boxLeft;
+  const cssHeight = Math.ceil(bottom / step) * step - boxTop;
+  const gap = 1;
+  const free = Math.max(0, rect.height - (TOTAL_BARS - 1) * gap);
+  const barHeight = Math.round(free / TOTAL_BARS / LAYOUT_UNIT) * LAYOUT_UNIT;
+  return {
+    pixelRatio,
+    offsetX: boxLeft - rect.left,
+    offsetY: boxTop - rect.top,
+    cssWidth,
+    cssHeight,
+    width: Math.round(cssWidth * pixelRatio),
+    height: Math.round(cssHeight * pixelRatio),
+    originX: (left - boxLeft) * pixelRatio,
+    originY: (top - boxTop) * pixelRatio,
+    barWidth: right - left,
+    segments: Array.from({ length: TOTAL_BARS }, (_, index) => {
+      // 단위를 맞추고 남거나 넘치는 길이는 `justify-content: flex-end`처럼 맨 위로 보낸다.
+      const barTop = rect.top + rect.height - (index + 1) * barHeight - index * gap;
+      const snapped = Math.round(barTop);
+      return { y: snapped - top, height: Math.round(barTop + barHeight) - snapped };
+    }),
+  };
+};

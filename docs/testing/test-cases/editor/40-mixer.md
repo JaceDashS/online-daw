@@ -171,3 +171,75 @@
 - Result: 두 경우 모두 자동 음소거가 해제된다. 게스트의 음소거 설정은 상대에게 전송되지 않는다.
 - Test: [scripts/sync-tests/index.ts](../../../../scripts/sync-tests/index.ts) — remote track removal clears last solo mutes without echoing local flags · snapshot removal of last local solo clears automatic mutes and preserves manual mute
 - Design: [Mixer](../../../design/editor/40-mixer.md)
+
+## Level Meter Fixed Levels
+
+- Input: 진폭 0, 0.06, 0.2, 0.45, 0.65, 0.85, 1과 좌우가 다른 진폭, 두 테마
+- Steps: 재생 중 분석기 값을 정하고 테마를 바꾼 뒤 정지한다.
+- Result: 바 0, 2, 4, 9, 13, 17, 20개가 켜지고 좌우가 따로 표시된다. 테마의 색이 적용되고 정지 뒤 무음이면 모두 꺼진다.
+- Test: [e2e/mixer-meters.spec.ts](../../../../e2e/mixer-meters.spec.ts) — meters show fixed levels per side in both themes
+- Design: [Mixer](../../../design/editor/40-mixer.md#level-meters)
+
+## Level Meter Renders
+
+- Input: 정지 상태에서 바뀌는 분석기 값
+- Steps: React commit 수를 세며 레벨을 바꾼다.
+- Result: 바는 바뀌고 commit은 늘지 않는다.
+- Test: [e2e/mixer-meters.spec.ts](../../../../e2e/mixer-meters.spec.ts) — level changes alone commit nothing in React
+- Design: [Mixer](../../../design/editor/40-mixer.md#level-meters)
+
+## Level Meter Out Of View
+
+- Input: 40트랙 프로젝트
+- Steps: 화면 밖 채널의 레벨과 테마를 바꾼 뒤 스크롤한다.
+- Result: 화면 밖에서는 그리지 않고, 돌아오면 현재 레벨과 색이 보인다.
+- Test: [e2e/mixer-meters.spec.ts](../../../../e2e/mixer-meters.spec.ts) — a meter scrolled out of view shows the current level when it returns
+- Design: [Mixer](../../../design/editor/40-mixer.md#level-meters)
+
+## Level Meter Unmount
+
+- Input: 레벨이 보이는 믹서
+- Steps: 믹서를 숨기고 테마를 바꾼 뒤 다시 표시한다.
+- Result: 숨긴 동안 분석기를 읽지 않고 오류가 없으며, 다시 표시하면 레벨이 보인다.
+- Test: [e2e/mixer-meters.spec.ts](../../../../e2e/mixer-meters.spec.ts) — hiding the mixer stops the analyser reads and showing it draws again
+- Design: [Mixer](../../../design/editor/40-mixer.md#level-meters)
+
+## Level Meter Switch
+
+- Input: 관리자 세션과 재생 중인 프로젝트
+- Steps: 개발자 패널의 METER를 끄고 레벨을 바꾼 뒤 켠다.
+- Result: 끄면 미터가 사라지고 분석기를 읽지 않는다. 켜면 현재 레벨이 보인다.
+- Test: [e2e/mixer-meters.spec.ts](../../../../e2e/mixer-meters.spec.ts) — the meter switch removes and restores the meters during playback
+- Design: [Mixer](../../../design/editor/40-mixer.md#level-meters)
+
+## Level Meter Party Time
+
+- Input: 신호가 없는 프로젝트
+- Steps: 첫 트랙 이름을 `Jace is cool.`로 바꾼다.
+- Result: 가짜 레벨로 바가 켜진다.
+- Test: [e2e/mixer-meters.spec.ts](../../../../e2e/mixer-meters.spec.ts) — party time moves the meters without any signal
+- Design: [Mixer](../../../design/editor/40-mixer.md#level-meters)
+
+## Level Meter Pixel Positions
+
+- Input: 높이 301px의 미터 상자와 배율 1, 1.25, 1.5, 1.75, 2
+- Steps: 바 위치를 계산한다.
+- Result: 바 사이 간격은 1px이고 캔버스 경계는 CSS px와 장치 px 모두 정수다.
+- Test: [scripts/unit-tests/index.ts](../../../../scripts/unit-tests/index.ts) — layoutMeter places bars on the pixels of the former flex column · layoutMeter keeps the canvas on whole CSS and device pixels at fractional scales
+- Design: [Mixer](../../../design/editor/40-mixer.md#level-meters)
+
+## Level Meter Pixel Ratio Change
+
+- Input: 재생 중인 믹서
+- Steps: 창 크기는 그대로 두고 화면 배율만 1.25, 1.5로 바꾼다.
+- Result: 캔버스의 크기, 위치, 그림이 그 배율에서 새로 만든 미터와 같다.
+- Test: [e2e/mixer-meters.spec.ts](../../../../e2e/mixer-meters.spec.ts) — a change of the pixel ratio alone measures and draws the meters again
+- Design: [Mixer](../../../design/editor/40-mixer.md#level-meters)
+
+## Level Meter Fractional Scroll
+
+- Input: 배율 1.25의 좁은 믹서
+- Steps: 가로로 스크롤하고 멈춘다.
+- Result: 캔버스의 왼쪽 가장자리가 장치 픽셀에 놓인다.
+- Test: [e2e/mixer-meters.spec.ts](../../../../e2e/mixer-meters.spec.ts) — a fractional scale keeps the canvas on device pixels after horizontal scrolling
+- Design: [Mixer](../../../design/editor/40-mixer.md#level-meters)

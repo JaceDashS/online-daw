@@ -9,21 +9,17 @@
 }
 
 .meterBars {
+  position: relative;
   width: 100%;
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  justify-content: flex-end;
 }
 
-.meterBar {
-  width: 100%;
-  background-color: var(--meter-off);
-  transition: background-color 0.05s ease-out;
-  border-radius: 1px;
-}
-
-.meterBarActive {
-  background-color: var(--meter-safe);
+/* 크기와 위치는 levelMeterCanvas가 장치 픽셀에 맞춰 정한다. */
+.meterCanvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  /* 상자보다 조금 넓을 수 있어 옆의 페이더를 가리지 않게 한다. */
+  pointer-events: none;
 }

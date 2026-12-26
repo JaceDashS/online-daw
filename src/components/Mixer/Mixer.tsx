@@ -24,7 +24,7 @@ const Mixer: React.FC<MixerProps> = ({ selectedTrackId, onTrackSelect }) => {
   };
 
   return (
-    <div className={styles.mixer}>
+    <div className={styles.mixer} data-meter-viewport>
       <div className={styles.mixerChannels}>
         {tracks.map((track) => (
           <MixerChannel
