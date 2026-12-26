@@ -83,13 +83,12 @@ const DEFAULT_SCHEDULE_LOOKAHEAD_SECONDS = 0.75; // 개발자 패널에서 0~5�
 const SCHEDULE_INTERVAL_MS = 50;
 
 private scheduleLookahead(): void {
-  const playbackTime = this.getCurrentTimelineTime(); // 고정 오디오 앵커 기준
-  const windowEnd = playbackTime + this.scheduleLookaheadSeconds;
-  if (windowEnd <= this.scheduledUntil) {
-    return;
-  }
-  this.scheduleWindow(playbackTime, this.scheduledUntil, windowEnd);
-  this.scheduledUntil = windowEnd;
+  const playbackTime = getTimelineTimeAtAudioTime(this.playbackAnchor, now); // 접지 않은 시간
+  const windowEnd = playbackTime + effectiveLookahead;
+  if (windowEnd <= getUnrolledTime(this.loop, this.cursor)) return;
+  const target = locateInLoop(this.loop, windowEnd); // { pass, time }
+  this.scheduleWindow(playbackTime, this.cursor, target); // 회차별 구간으로 나눠 예약
+  this.cursor = target;
 }
 ```
 
@@ -118,7 +117,7 @@ sequenceDiagram
         Search-->>Controller: 이벤트 목록 반환
         Controller->>Scheduler: 이벤트 스케줄링
         Scheduler-->>Controller: 완료
-        Controller->>Controller: scheduledUntil 업데이트
+        Controller->>Controller: cursor 업데이트
     end
     
     Note over Timer,Scheduler: 50ms마다 반복
@@ -190,7 +189,11 @@ sequenceDiagram
 ---
 
 **Last Updated**: 2026-11-03
+## Loop
+
+반복 중의 윈도우는 회차별로 나눠 예약한다. 자세한 내용은 [Loop Playback](../audio/60-loop-playback.md)에 있다.
+
 ## Live edits
 
-MIDI and timing changes coalesce in a microtask. Playback rebuilds its event list and seeks the event cursor to the previous window's exclusive end without moving the transport anchor. Replacing the entire project invalidates the previous voices and applies the replacement mixer and timing.
+MIDI and timing changes coalesce in a microtask. Playback rebuilds its event list and keeps the cursor at the previous window's exclusive end. The transport anchor moves only when looping, the loop range or the timing of a loop changes. Replacing the entire project invalidates the previous voices and applies the replacement mixer and timing.
 Within the submitted window, a multiset matches immutable pitch, velocity, instrument, track, onset and duration. Cancellation applies only to future sources (including pending decodes), so edits never restart an already sounding onset.

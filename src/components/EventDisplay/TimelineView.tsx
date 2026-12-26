@@ -224,34 +224,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         return null;
       })()}
       
-      {/* Left Locator만 있는 경우 */}
-      {exportRangeStart !== null && exportRangeEnd === null && (() => {
-        const rangeStartX = (exportRangeStart - startTime) * pixelsPerSecond;
-        if (rangeStartX >= -totalWidth && rangeStartX <= totalWidth) {
-          return (
-            <div
-              className={styles.leftLocatorLine}
-              style={{ left: `${rangeStartX}px` }}
-            />
-          );
-        }
-        return null;
-      })()}
-      
-      {/* Right Locator만 있는 경우 */}
-      {exportRangeStart === null && exportRangeEnd !== null && (() => {
-        const rangeEndX = (exportRangeEnd - startTime) * pixelsPerSecond;
-        if (rangeEndX >= -totalWidth && rangeEndX <= totalWidth) {
-          return (
-            <div
-              className={styles.rightLocatorLine}
-              style={{ left: `${rangeEndX}px` }}
-            />
-          );
-        }
-        return null;
-      })()}
-      
       {/* Step 9.2: 플레이헤드 렌더링 */}
       {/* Step 9.3: 트랙 및 마디 구분선 렌더링 */}
       {/* Step 9.4.1: 기본 미디파트 클립 렌더링 */}

@@ -144,3 +144,28 @@ export function nextAutoLookahead(
     lastIncreaseAtMs: nowMs,
   };
 }
+
+/** 반복 구간 (초). `end`는 포함하지 않는다 */
+export type LoopSpan = { start: number; end: number };
+
+/** 스케줄러와 조밀한 반복이 감당할 수 있는 가장 짧은 구간 (초) */
+export const MIN_LOOP_SECONDS = 0.05;
+
+/** 반복 위에서의 위치. `pass`는 구간 끝을 넘어 되돌아온 횟수다 */
+export type LoopPosition = { pass: number; time: number };
+
+/**
+ * 되돌아감 없이 이어 센 시간을 (회차, 곡 위치)로 나눈다. 회차 k의 곡 위치 t는 이어 센 시간 t + k·길이다.
+ * 회차 시작을 곱셈으로 구하므로 반복이 쌓여도 오차가 늘지 않는다.
+ */
+export function locateInLoop(loop: LoopSpan | null, unrolled: number): LoopPosition {
+  if (!loop || unrolled < loop.end) return { pass: 0, time: unrolled };
+  const length = loop.end - loop.start;
+  const pass = Math.floor((unrolled - loop.start) / length);
+  // 경계의 반올림 오차가 구간 밖의 음을 고르지 않게 한다.
+  return { pass, time: Math.min(loop.end, Math.max(loop.start, unrolled - pass * length)) };
+}
+
+export function getUnrolledTime(loop: LoopSpan | null, position: LoopPosition): number {
+  return position.time + (loop ? position.pass * (loop.end - loop.start) : 0);
+}

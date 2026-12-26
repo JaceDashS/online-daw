@@ -1,4 +1,5 @@
 import { subscribePlaybackClock } from './playbackClock';
+import { locateInLoop, type LoopSpan } from '../core/audio/playbackTimeline';
 
 type PlaybackListener = (time: number) => void;
 
@@ -18,6 +19,17 @@ let lastDriftLogAt = 0;
 const DRIFT_LOG_THROTTLE_MS = 1000;
 
 const MIN_SOURCE_UPDATE_INTERVAL_MS = 1;
+
+let loop: LoopSpan | null = null;
+
+/** Worker 틱 사이의 예측 위치가 반복 끝을 넘지 않도록 같은 구간을 알려 준다. */
+export function setPlaybackLoop(value: LoopSpan | null): void {
+  loop = value;
+}
+
+export function getPlaybackLoop(): LoopSpan | null {
+  return loop;
+}
 
 /**
  * 고해상도 타임스탬프를 가져옵니다
@@ -102,7 +114,13 @@ function computeDisplayTime(nowPerf: number): number {
     return displayTime;
   }
 
-  const predicted = sourceTime + (nowPerf - sourcePerf) / 1000;
+  let predicted = sourceTime + (nowPerf - sourcePerf) / 1000;
+  const activeLoop = loop && sourceTime < loop.end ? loop : null;
+  if (activeLoop) {
+    predicted = locateInLoop(activeLoop, predicted).time;
+    // 반복 끝에서 되돌아간 것은 드리프트가 아니므로 서서히 따라가지 않는다.
+    if (displayTime - predicted > (activeLoop.end - activeLoop.start) / 2) displayTime = predicted;
+  }
   const driftMs = (predicted - displayTime) * 1000;
   const absDrift = Math.abs(driftMs);
   const hardResetMs = Math.max(200, driftThresholdMs * 8);
@@ -186,7 +204,7 @@ function updateSource(time: number, isSeek = false): void {
   const timeSinceLastUpdate = nowPerf - lastSourceUpdatePerf;
 
   if (!isSeek && timeSinceLastUpdate < MIN_SOURCE_UPDATE_INTERVAL_MS && hasSource) {
-    if (time > sourceTime) {
+    if (time > sourceTime || (loop && sourceTime - time > (loop.end - loop.start) / 2)) {
       sourceTime = time;
       sourcePerf = nowPerf;
     }

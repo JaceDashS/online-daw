@@ -41,6 +41,7 @@
 .playButton,
 .pauseButton,
 .stopButton,
+.loopButton,
 .recordButton {
   width: auto;
   height: auto;
@@ -57,7 +58,8 @@
 
 .playButton:hover,
 .pauseButton:hover,
-.stopButton:hover {
+.stopButton:hover,
+.loopButton:hover {
   color: var(--text-control-hover);
 }
 
@@ -65,6 +67,11 @@
 .pauseButton:active,
 .stopButton:active {
   color: var(--text-control-active);
+}
+
+.loopActive,
+.loopActive:hover {
+  color: var(--accent-action);
 }
 
 .recordButton:disabled {

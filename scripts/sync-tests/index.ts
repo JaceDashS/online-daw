@@ -19,7 +19,7 @@ import { encodeTransfer, FrameReceiver } from '../../src/core/sync/messageFrames
 import { WebRTCManager } from '../../src/core/sync/WebRTCManager';
 import type { ChangeMessage, P2PMessage, RemoteChange } from '../../src/core/sync/types/p2p';
 import { getProject, setProject } from '../../src/store/projectState';
-import { updateMasterVolume } from '../../src/store/projectActions';
+import { setSongRange, updateMasterVolume } from '../../src/store/projectActions';
 import { addTodo, setTodoCompleted } from '../../src/store/actions/todoActions';
 import { toastStore } from '../../src/utils/toastStore';
 import { addTrack, removeTrack, updateTrack } from '../../src/store/actions/trackActions';
@@ -294,6 +294,33 @@ test('SyncManager: onGuestConnected sends JSON-safe initial project state', () =
   assert.equal('mute' in shared || 'solo' in shared || 'mutedBySolo' in shared, false);
 
   manager.disconnect();
+});
+
+test('SyncManager: the song range stays local to each participant', () => {
+  setProject(createTestProject(), true);
+  const host = createMockCollaborationManager({ clientId: 'host', isHost: true });
+  const sender = new SyncManager(host.manager);
+  setSongRange({ startTick: 0, endTick: 1920 });
+  setSongRange(null);
+  setSongRange({ startTick: 1920, endTick: 3840 });
+  assert.equal(host.broadcasts.length, 0, 'range changes send nothing');
+  sender.onGuestConnected('guest');
+  const data = host.sentToGuest[0].message.data as { projectState: Record<string, unknown> };
+  assert.equal('exportRangeMeasureStart' in data.projectState || 'exportRangeMeasureEnd' in data.projectState, false);
+  sender.disconnect();
+
+  setProject(createTestProject(), true);
+  setSongRange({ startTick: 0, endTick: 1920 });
+  const guest = createMockCollaborationManager({ clientId: 'guest', isHost: false });
+  const receiver = new SyncManager(guest.manager);
+  const snapshot = { ...createTestProject(), exportRangeMeasureStart: 4, exportRangeMeasureEnd: 8 };
+  receiver.applyProjectState(structuredClone(snapshot));
+  assert.equal(getProject().exportRangeMeasureStart, null, 'the first baseline brings no range');
+  setSongRange({ startTick: 1920, endTick: 3840 });
+  receiver.applyProjectState(structuredClone(snapshot));
+  assert.deepEqual([getProject().exportRangeMeasureStart, getProject().exportRangeMeasureEnd], [1, 2]);
+  assert.equal(guest.sentToHost.length, 0);
+  receiver.disconnect();
 });
 
 test('SyncManager: distinct message IDs survive timestamp collisions', () => {

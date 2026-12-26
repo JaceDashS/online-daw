@@ -5,16 +5,16 @@ import { generateUUID } from '../../core/sync/utils/uuid';
 import { isCollaborationSessionActive } from '../../core/sync/collaborationSession';
 import { showWarning } from '../../utils/toastStore';
 import { beginRecoverySave, nameRecoveryDocument } from '../../core/recovery/projectRecovery';
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import styles from './SaveLoadButtons.module.css';
-import { getProject, setProject } from '../../store/projectStore';
+import { getProject, setProject, subscribeToProjectChanges } from '../../store/projectStore';
 import type { Project } from '../../types/project';
 import { exportProjectToMidiFile } from '../../core/midi/MidiExporter';
 import { importMidiFileToProject } from '../../core/midi/MidiParser';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import { BREAKPOINTS } from '../../constants/ui';
-import { useUIState } from '../../store/uiStore';
-import { secondsToTicksPure, getTimeSignature, getPpqn } from '../../utils/midiTickUtils';
+import { useSongRange } from '../../hooks/useSongRange';
+import { summarizeMidiExport } from './midiExportSummary';
 import { addMidiParts } from '../../store/midiPartActions';
 import { addTrack } from '../../store/actions/trackActions';
 
@@ -57,9 +57,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   onLoad,
   platform,
 }) => {
-  const ui = useUIState();
-  const exportRangeStart = ui.exportRangeStart;
-  const exportRangeEnd = ui.exportRangeEnd;
+  const songRange = useSongRange();
   const currentPlatform = platform || detectPlatform();
   const isWeb = currentPlatform === 'web';
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -71,6 +69,8 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   const [showSaveNameModal, setShowSaveNameModal] = useState(false);
   const [saveMode, setSaveMode] = useState<'project' | 'midi'>('project');
   const [projectName, setProjectName] = useState('project');
+  const [exportRangeOnly, setExportRangeOnly] = useState(false);
+  const [projectRevision, setProjectRevision] = useState(0);
   const [loadedProjectFile, setLoadedProjectFile] = useState<ProjectFile | null>(null);
   const saveAttempt = useRef(0);
   // 뒤에 시작한 불러오기가 있으면 늦게 끝난 파일 읽기는 버린다.
@@ -106,45 +106,10 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     const baseFileName = destination.name;
     const midiFileName = destination.midiFileName;
     
-    // 로케이터 범위가 설정되어 있으면 해당 범위 내의 MIDI만 저장
-    let rangeStartTick: number | undefined;
-    let rangeEndTick: number | undefined;
-    
-    if (exportRangeStart !== null && exportRangeEnd !== null) {
-      const timing = project.timing || {
-        ppqn: 480,
-        tempoMap: [{ tick: 0, mpqn: 500000 }],
-        timeSigMap: [{ tick: 0, num: 4, den: 4 }],
-      };
-      const timeSignature = getTimeSignature(project);
-      const ppqn = getPpqn(project);
-      
-      // 초를 tick으로 변환
-      const startResult = secondsToTicksPure(
-        exportRangeStart,
-        0,
-        timing.tempoMap,
-        timeSignature,
-        ppqn
-      );
-      const endResult = secondsToTicksPure(
-        exportRangeEnd,
-        0,
-        timing.tempoMap,
-        timeSignature,
-        ppqn
-      );
-      
-      rangeStartTick = startResult.startTick;
-      rangeEndTick = endResult.startTick;
-    }
-    
     // 저장할 프로젝트 데이터 생성 (JSON용)
     const savedProject = {
       ...project,
       midiFileName: midiFileName,
-      locatorStart: exportRangeStart,
-      locatorEnd: exportRangeEnd,
     };
     
     const json = JSON.stringify(savedProject, null, 2);
@@ -156,7 +121,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         const attempt = ++saveAttempt.current;
         const isCurrent = () => attempt === saveAttempt.current && generation === getDocumentGeneration();
         const midi = destination.midiHandle || destination.requestMidiDestination
-          ? exportProjectToMidiFile(project, rangeStartTick, rangeEndTick) : new Uint8Array();
+          ? exportProjectToMidiFile(project) : new Uint8Array();
         await quickSaveNativeProject(window.electronAPI, destination, json, midi, file => {
           if (isCurrent()) setLoadedProjectFile(file);
         }, isCurrent, () => recoverySave.done(baseFileName));
@@ -181,7 +146,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     
     // MIDI 파일 다운로드
     try {
-      const midiData = exportProjectToMidiFile(project, rangeStartTick, rangeEndTick);
+      const midiData = exportProjectToMidiFile(project);
       const midiBlob = new Blob([midiData.buffer as ArrayBuffer], { type: 'audio/midi' });
       const midiUrl = URL.createObjectURL(midiBlob);
       const midiLink = document.createElement('a');
@@ -197,7 +162,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       console.error('Failed to export MIDI file:', error);
       alert('Failed to export MIDI file');
     }
-  }, [currentFile, exportRangeStart, exportRangeEnd, isWeb]);
+  }, [currentFile, isWeb]);
 
   const handleSaveProjectAs = useCallback(() => {
     // Save As: 항상 프로젝트명 입력 모달 표시
@@ -264,46 +229,11 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       return;
     }
     
-    // 로케이터 범위가 설정되어 있으면 해당 범위 내의 MIDI만 저장
-    let rangeStartTick: number | undefined;
-    let rangeEndTick: number | undefined;
-    
-    if (ui.exportRangeStart !== null && ui.exportRangeEnd !== null) {
-      const timing = project.timing || {
-        ppqn: 480,
-        tempoMap: [{ tick: 0, mpqn: 500000 }],
-        timeSigMap: [{ tick: 0, num: 4, den: 4 }],
-      };
-      const timeSignature = getTimeSignature(project);
-      const ppqn = getPpqn(project);
-      
-      // 초를 tick으로 변환
-      const startResult = secondsToTicksPure(
-        ui.exportRangeStart,
-        0,
-        timing.tempoMap,
-        timeSignature,
-        ppqn
-      );
-      const endResult = secondsToTicksPure(
-        ui.exportRangeEnd,
-        0,
-        timing.tempoMap,
-        timeSignature,
-        ppqn
-      );
-      
-      rangeStartTick = startResult.startTick;
-      rangeEndTick = endResult.startTick;
-    }
-    
     const recoverySave = beginRecoverySave();
     // 저장할 프로젝트 데이터 생성 (JSON용)
     const savedProject = {
       ...project,
       midiFileName: midiFileName,
-      locatorStart: ui.exportRangeStart,
-      locatorEnd: ui.exportRangeEnd,
     };
     
     const json = JSON.stringify(savedProject, null, 2);
@@ -313,7 +243,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       try {
         const generation = getDocumentGeneration();
         const attempt = ++saveAttempt.current;
-        const midi = exportProjectToMidiFile(project, rangeStartTick, rangeEndTick);
+        const midi = exportProjectToMidiFile(project);
         const isCurrent = () => attempt === saveAttempt.current && generation === getDocumentGeneration();
         await saveNativeProjectAs(window.electronAPI, baseFileName, json, midi, generation, file => {
           if (isCurrent()) setLoadedProjectFile(file);
@@ -340,7 +270,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     
     // MIDI 파일 다운로드
     try {
-      const midiData = exportProjectToMidiFile(project, rangeStartTick, rangeEndTick);
+      const midiData = exportProjectToMidiFile(project);
       const midiBlob = new Blob([midiData.buffer as ArrayBuffer], { type: 'audio/midi' });
       const midiUrl = URL.createObjectURL(midiBlob);
       const midiLink = document.createElement('a');
@@ -375,6 +305,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   const handleSaveMidiOnly = () => {
     // MIDI만 저장: 프로젝트명 입력 모달 표시
     setSaveMode('midi');
+    setExportRangeOnly(false);
     setShowSaveNameModal(true);
     setProjectName('project');
     // 모달이 열릴 때 입력 필드에 포커스
@@ -495,41 +426,9 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   const handleExportMidiWithName = (baseFileName: string) => {
     const project = getProject();
     try {
-      // 로케이터 범위가 설정되어 있으면 해당 범위 내의 MIDI만 저장
-      let rangeStartTick: number | undefined;
-      let rangeEndTick: number | undefined;
-      
-      if (ui.exportRangeStart !== null && ui.exportRangeEnd !== null) {
-        const timing = project.timing || {
-          ppqn: 480,
-          tempoMap: [{ tick: 0, mpqn: 500000 }],
-          timeSigMap: [{ tick: 0, num: 4, den: 4 }],
-        };
-        const timeSignature = getTimeSignature(project);
-        const ppqn = getPpqn(project);
-        
-        // 초를 tick으로 변환
-        const startResult = secondsToTicksPure(
-          ui.exportRangeStart,
-          0,
-          timing.tempoMap,
-          timeSignature,
-          ppqn
-        );
-        const endResult = secondsToTicksPure(
-          ui.exportRangeEnd,
-          0,
-          timing.tempoMap,
-          timeSignature,
-          ppqn
-        );
-        
-        rangeStartTick = startResult.startTick;
-        rangeEndTick = endResult.startTick;
-      }
-      
+      const range = exportRangeOnly ? songRange : null;
       const midiFileName = `${baseFileName}.mid`;
-      const midiData = exportProjectToMidiFile(project, rangeStartTick, rangeEndTick);
+      const midiData = exportProjectToMidiFile(project, range?.startTick, range?.endTick);
       const blob = new Blob([midiData.buffer as ArrayBuffer], { type: 'audio/midi' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -772,7 +671,25 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [loadedProjectFile, ui, isWeb, handleSaveProject, handleSaveProjectAs]);
+  }, [loadedProjectFile, isWeb, handleSaveProject, handleSaveProjectAs]);
+
+  // 저장 창이 열린 동안 바뀐 음표와 범위를 다시 셉니다.
+  const midiModalOpen = showSaveNameModal && saveMode === 'midi';
+  useEffect(() => {
+    if (!midiModalOpen) return;
+    return subscribeToProjectChanges(() => setProjectRevision(revision => revision + 1));
+  }, [midiModalOpen]);
+
+  const rangeChosen = exportRangeOnly && songRange !== null;
+  const exportSummary = useMemo(
+    () => midiModalOpen ? summarizeMidiExport(getProject(), rangeChosen ? songRange : null) : null,
+    // getProject()는 제자리에서 바뀌므로 revision을 의존성으로 둡니다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [midiModalOpen, rangeChosen, songRange, projectRevision],
+  );
+  const rangeBars = midiModalOpen && songRange
+    ? summarizeMidiExport(getProject(), songRange).bars
+    : null;
 
   // 드롭다운 외부 클릭 시 닫기
   React.useEffect(() => {
@@ -961,6 +878,37 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
                     </>
                   )}
                 </p>
+                {rangeBars && (
+                  <fieldset className={styles.modalRadioGroup}>
+                    <legend>Export</legend>
+                    <label className={styles.modalCheckboxLabel}>
+                      <input
+                        type="radio"
+                        name="midi-export-range"
+                        checked={!rangeChosen}
+                        onChange={() => setExportRangeOnly(false)}
+                      />
+                      <span>Whole song</span>
+                    </label>
+                    <label className={styles.modalCheckboxLabel}>
+                      <input
+                        type="radio"
+                        name="midi-export-range"
+                        checked={rangeChosen}
+                        onChange={() => setExportRangeOnly(true)}
+                      />
+                      <span>Range, bars {rangeBars.first} to {rangeBars.last}</span>
+                    </label>
+                  </fieldset>
+                )}
+                {exportSummary && (
+                  <p className={styles.modalHint} data-export-summary>
+                    {exportSummary.bars
+                      ? <>Writes bars <strong>{exportSummary.bars.first}</strong> to <strong>{exportSummary.bars.last}</strong>, </>
+                      : 'Writes '}
+                    <strong>{exportSummary.notes}</strong> {exportSummary.notes === 1 ? 'note' : 'notes'}
+                  </p>
+                )}
               </div>
             </div>
             <div className={styles.modalFooter}>

@@ -109,3 +109,25 @@ flowchart LR
 ## Recovery Copy
 
 Both web and desktop saves report success to the [recovery copy](70-project-recovery.md) after the JSON file is written. A cancelled or failed save reports nothing.
+
+## Song Range And Midi Export
+
+- Input: `Project.exportRangeMeasureStart`/`End`, 저장 창의 선택
+- Output: JSON의 마디 값과 SMF 바이트
+- Code: [songRange.ts](../../../src/domain/songRange.ts)의 `readSongRange`와 `normalizeLoadedRange`, [projectActions.ts](../../../src/store/projectActions.ts)의 `setSongRange`, [midiExportSummary.ts](../../../src/components/Toolbar/midiExportSummary.ts)의 `summarizeMidiExport`, [SaveLoadButtons.tsx](../../../src/components/Toolbar/SaveLoadButtons.tsx)
+
+`setSongRange`는 tick을 마디 값으로 바꿔 프로젝트에 쓰고 `locator` 이벤트를 알린다. 불러올 때는 [projectState.ts](../../../src/store/projectState.ts)가 `normalizeLoadedRange`로 옛 초 단위 키와 잘못된 값을 정리한다. Save와 Ctrl+S는 범위를 넘기지 않고 `exportProjectToMidiFile`을 호출한다. 저장 창의 음표 수는 실제 내보내기 결과인 `exportProjectToSmf`의 NoteOn을 세므로 기록되는 파일과 같다. 창이 열린 동안 프로젝트가 바뀌면 다시 센다.
+
+```mermaid
+flowchart LR
+    A[Save as MIDI] --> B{Range chosen}
+    B -->|No| C[Export whole song]
+    B -->|Yes| D[Export range ticks]
+    E[Save or Ctrl S] --> C
+```
+
+- Input: 2마디부터 3마디까지의 범위
+- Steps: 창에서 Range를 고른다.
+- Result: 창에 `Writes bars 2 to 3`과 음표 수가 보이고 그 수의 음표가 저장된다.
+
+[Specification](../../specs/app/30-project-save-load-specification.md#midi-export-range) · [Architecture](../../architecture/20-data-flow.md) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#song-range-and-midi-export)

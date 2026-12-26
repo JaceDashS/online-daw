@@ -29,6 +29,7 @@ import {
   calculateSplitMeasure
 } from './EventDisplayCalculations';
 import { useArrangementTiming } from '../../hooks/useArrangementTiming';
+import { useSongRange } from '../../hooks/useSongRange';
 import { canOpenPartEditor, createPartDragResetState, getPartClickSelectionMode } from './EventDisplayLogic';
 
 const MidiEditor = React.lazy(() => import('../MidiEditor/MidiEditor'));
@@ -56,6 +57,7 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
 }) => {
   // Step 10: EventDisplay? ??? ???(useEventDisplayData)? ? ???(TimelineView)? ???? ??? ?????
   const ui = useUIState();
+  const songRange = useSongRange();
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   
@@ -1664,8 +1666,8 @@ const EventDisplay: React.FC<EventDisplayProps> = ({
       >
         {/* Step 10: ? ??? - TimelineView ?????? ?? ??? ?? */}
         <TimelineView
-          exportRangeStart={ui.exportRangeStart}
-          exportRangeEnd={ui.exportRangeEnd}
+          exportRangeStart={songRange?.start ?? null}
+          exportRangeEnd={songRange?.end ?? null}
           startTime={startTime}
           visibleStartTime={visibleWindow.startTime}
           visibleEndTime={visibleWindow.endTime}

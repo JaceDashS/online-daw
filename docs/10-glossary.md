@@ -131,3 +131,15 @@ One ordered transport message carrying a byte slice of a logical collaboration m
 - Definition: The zone at each end of a note in the MIDI editor where a press changes the note length instead of selecting or moving it.
 - Code: `findResizeHandle` in `src/components/MidiEditor/MidiEditorCalculations.ts`.
 - Related documentation: [Note Press Zones](specs/editor/30-midieditor.md#note-press-zones).
+
+## Song Range
+
+- Definition: The optional start and exclusive end in song position, stored in bars, shared by looping and partial MIDI export.
+- Code: `SongRange`, `readSongRange`, `setSongRange`, `Project.exportRangeMeasureStart`.
+- Avoid: "locator range", "export range".
+- Related documentation: [Loop Playback](specs/audio/60-loop-playback.md).
+
+## Loop Pass
+
+- Definition: One traversal of the song range during looping, counted from zero.
+- Code: `LoopPosition`, `locateInLoop`.

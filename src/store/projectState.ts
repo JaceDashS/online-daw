@@ -12,6 +12,7 @@ import { clearProjectPartHistory } from './history/partHistory';
 import { repairTodos } from '../domain/todos';
 import { generateUUID } from '../core/sync/utils/uuid';
 import { showWarning } from '../utils/toastStore';
+import { normalizeLoadedRange } from '../domain/songRange';
 // import { preloadPlaybackSamples } from '../utils/audioPreload';
 
 /**
@@ -191,6 +192,7 @@ function prepareProjectForLoad(project: Project, skipMigration: boolean): Projec
   }
 
   validateProjectForLoad(projectToLoad);
+  normalizeLoadedRange(projectToLoad);
   return projectToLoad;
 }
 

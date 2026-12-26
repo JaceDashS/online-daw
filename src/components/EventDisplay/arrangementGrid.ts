@@ -9,6 +9,9 @@ export function createArrangementGrid(tempoMap: TempoEvent[], meter: [number, nu
   return {
     beatsPerMeasure: meter[0],
     tickTime: mapper.tickToLocal,
+    timeTick: (seconds: number) => mapper.localToTick(Math.max(0, seconds)),
+    measureTicks,
+    beatTicks,
     beatTime: (index: number) => mapper.tickToLocal(index * beatTicks),
     measureTime: (index: number) => mapper.tickToLocal(index * measureTicks),
     measureAt: (seconds: number) => Math.max(0, Math.floor(mapper.localToTick(Math.max(0, seconds)) / measureTicks)),

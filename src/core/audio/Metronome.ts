@@ -116,14 +116,14 @@ export class Metronome {
     const audioTime = playbackTime + audioOffset;
     if (audioTime < this.context.currentTime) return;
 
-    // 이미 스케줄된 틱인지 확인 (중복 방지)
-    const timeKey = Math.round(playbackTime * 1000); // 밀리초 단위로 반올림
+    // 이미 스케줄된 틱인지 확인 (중복 방지). 반복 재생은 같은 곡 위치를 다시 지나므로 오디오 시각으로 구분합니다.
+    const timeKey = Math.round(audioTime * 1000); // 밀리초 단위로 반올림
     if (this.scheduledTicks.has(timeKey)) {
       return;
     }
     this.scheduledTicks.add(timeKey);
 
-    // 오래된 틱 제거 (메모리 관리). 키는 재생 시간이므로 AudioContext 시간과 비교하지 않는다.
+    // 오래된 틱 제거 (메모리 관리)
     if (this.scheduledTicks.size > 1000) {
       for (const key of this.scheduledTicks) {
         if (key < timeKey - 5000) {

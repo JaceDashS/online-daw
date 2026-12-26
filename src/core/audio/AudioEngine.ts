@@ -108,7 +108,7 @@ import { showWarning } from '../../utils/toastStore';
 import { buildPlaybackEvents, type NoteEvent } from './buildPlaybackEvents';
 import { getInstrument } from './instruments';
 import { startSynthVoice } from './synthVoice';
-import { interruptVoice, trackVoice, type AudioVoice } from './voiceInterruption';
+import { interruptVoice, releaseVoiceAt, trackVoice, type AudioVoice } from './voiceInterruption';
 import {
   getBoundedPitchOffsetSeconds,
   resolveScheduledPlaybackWindow,
@@ -271,6 +271,20 @@ export class AudioEngine {
    */
   setPitchOffsetMaxMs(maxMs: number): void {
     this.pitchOffsetMaxMs = Math.max(0, Math.min(20, Math.floor(maxMs)));
+  }
+
+  /**
+   * 이미 울리는 트랙 음 가운데 `audioTime` 뒤까지 누르고 있는 것을 그 시각에 끊습니다 (반복 구간 끝).
+   * 신디사이저의 릴리스와 이펙트 꼬리는 남깁니다.
+   */
+  releaseAt(audioTime: number): void {
+    const now = this.getCurrentTime();
+    for (const voice of this.activeVoices) {
+      const release = (voice as AudioVoice & { releaseSeconds?: number }).releaseSeconds ?? 0;
+      if (voice.trackId !== undefined && voice.start <= now && voice.end - release > audioTime) {
+        releaseVoiceAt(voice, audioTime);
+      }
+    }
   }
 
   hasActiveVoices(): boolean {

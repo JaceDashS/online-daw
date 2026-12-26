@@ -1,8 +1,10 @@
+import type { LoopSpan } from '../core/audio/playbackTimeline';
+
 /**
  * 재생 클럭 명령 타입
  */
 type PlaybackCommand =
-  | { type: 'start'; time: number; delayMs?: number }
+  | { type: 'start'; time: number; delayMs?: number; loop?: LoopSpan | null }
   | { type: 'pause'; time: number }
   | { type: 'stop'; time?: number }
   | { type: 'seek'; time: number; delayMs?: number }
@@ -97,10 +99,11 @@ export function subscribePlaybackClock(listener: PlaybackListener): () => void {
  * 
  * @param time - 시작할 재생 시간 (초)
  * @param delaySeconds - 클록 진행을 늦출 시간 (초)
+ * @param loop - 반복 구간. 시작 위치가 구간 끝보다 앞이면 끝에서 되돌아갑니다
  */
-export function startPlaybackClock(time: number, delaySeconds = 0): void {
+export function startPlaybackClock(time: number, delaySeconds = 0, loop: LoopSpan | null = null): void {
   const delayMs = Number.isFinite(delaySeconds) ? Math.max(0, delaySeconds * 1000) : 0;
-  postCommand({ type: 'start', time, delayMs });
+  postCommand({ type: 'start', time, delayMs, loop });
 }
 
 /**

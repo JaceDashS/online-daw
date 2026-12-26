@@ -4,7 +4,10 @@ import { handleTransportKey } from './transportKey';
 import { useUIState } from '../../store/uiStore';
 import { pausePlaybackClock, setPlaybackClockInterval, startPlaybackClock, stopPlaybackClock } from '../../utils/playbackClock';
 import { AUDIO_BUFFER_CONSTANTS } from '../../constants/ui';
-import { getPlaybackTime, setPlaybackRunning, setPlaybackTime, subscribePlaybackTime } from '../../utils/playbackTimeStore';
+import { getPlaybackTime, setPlaybackLoop, setPlaybackRunning, setPlaybackTime, subscribePlaybackTime } from '../../utils/playbackTimeStore';
+import { getProject, subscribeToProjectChanges } from '../../store/projectStore';
+import { readSongRange } from '../../domain/songRange';
+import { toggleLoop } from '../../store/loopActions';
 import { playbackController } from '../../core/audio/PlaybackController';
 import { selectProject } from '../../store/selectors';
 import type { CollaborationManager } from '../../core/sync/CollaborationManager';
@@ -20,7 +23,9 @@ import { getAnchorStartDelaySeconds, type PlaybackAnchor } from '../../core/audi
  */
 function runClockFrom(time: number, anchor: PlaybackAnchor): void {
   const delaySeconds = getAnchorStartDelaySeconds(anchor, playbackController.getEngine().getCurrentTime());
-  startPlaybackClock(time, delaySeconds);
+  const loop = playbackController.getActiveLoop();
+  setPlaybackLoop(loop);
+  startPlaybackClock(time, delaySeconds, loop);
   setPlaybackRunning(true);
 }
 
@@ -119,6 +124,28 @@ const TransportControls: React.FC = () => {
     playbackController.setMetronomeEnabled(ui.isMetronomeOn);
   }, [ui.isMetronomeOn]);
 
+  // 반복 켜짐을 PlaybackController에 전달
+  useEffect(() => {
+    playbackController.setLoopEnabled(ui.isLoopOn);
+  }, [ui.isLoopOn]);
+
+  // 범위가 없는 곡을 열면 반복을 끈다.
+  const { isLoopOn, setLoopOn } = ui;
+  useEffect(() => {
+    if (!isLoopOn) return;
+    return subscribeToProjectChanges((event) => {
+      if ((event.type === 'replace' || event.type === 'locator') && !readSongRange(getProject())) setLoopOn(false);
+    });
+  }, [isLoopOn, setLoopOn]);
+
+  // 반복 구간이나 템포가 재생 중에 바뀌면 화면 클럭을 새 기준점에 맞춘다.
+  useEffect(() => playbackController.subscribeTransport((time, anchor) => {
+    if (!isPlayingRef.current) return;
+    setPlaybackLoop(playbackController.getActiveLoop());
+    setPlaybackTime(time);
+    runClockFrom(time, anchor);
+  }), []);
+
   // 뒤로/앞으로 캐시에 들어가면 오디오 자원은 남고 화면이 그대로 복원되므로, pagehide에서 일시정지해
   // Play로 다시 시작할 수 있게 한다. beforeunload는 취소될 수 있어 재생을 멈추지 않는다.
   useEffect(() => {
@@ -144,13 +171,17 @@ const TransportControls: React.FC = () => {
     if (pauseTimerRef.current !== null) {
       clearTimeout(pauseTimerRef.current);
     }
+    let previousTime = getPlaybackTime();
     const tick = () => {
       if (!isPlayingRef.current) {
         pauseTimerRef.current = null;
         return;
       }
       const currentTime = getPlaybackTime();
-      if (currentTime + 0.002 >= targetTime) {
+      // 반복 중에는 목표가 구간 뒤에 있으면 닿지 않으므로, 되돌아간 순간에도 멈춘다.
+      const wrapped = playbackController.getActiveLoop() !== null && currentTime < previousTime;
+      previousTime = currentTime;
+      if (wrapped || currentTime + 0.002 >= targetTime) {
         skipLocalPauseRef.current = true;
         setIsPlaying(false);
         pauseTimerRef.current = null;
@@ -446,6 +477,17 @@ const TransportControls: React.FC = () => {
           <button className={styles.stopButton} aria-label="Stop" onClick={handleStop}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
               <rect x="6" y="6" width="12" height="12" fill="currentColor"/>
+            </svg>
+          </button>
+          <button
+            className={`${styles.loopButton} ${ui.isLoopOn ? styles.loopActive : ''}`}
+            aria-label="Loop"
+            aria-pressed={ui.isLoopOn}
+            title="Loop (L)"
+            onClick={() => toggleLoop(ui)}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M17 2l4 4-4 4M3 11V10a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/>
             </svg>
           </button>
           <button 

@@ -1,5 +1,7 @@
+import { locateInLoop, type LoopSpan } from '../core/audio/playbackTimeline';
+
 type PlaybackCommand =
-  | { type: 'start'; time: number; delayMs?: number }
+  | { type: 'start'; time: number; delayMs?: number; loop?: LoopSpan | null }
   | { type: 'pause'; time: number }
   | { type: 'stop'; time?: number }
   | { type: 'seek'; time: number; delayMs?: number }
@@ -12,6 +14,8 @@ const DEFAULT_INTERVAL_MS = 33;
 let isPlaying = false;
 let baseTime = 0;
 let startPerf = 0;
+// 시작 위치가 구간 끝보다 앞일 때만 되돌아간다.
+let loop: LoopSpan | null = null;
 let intervalMs = DEFAULT_INTERVAL_MS;
 let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -23,6 +27,7 @@ self.onmessage = (event: MessageEvent<PlaybackCommand>) => {
     case 'start':
       baseTime = Number.isFinite(message.time) ? message.time : baseTime;
       startPerf = performance.now() + getDelayMs(message.delayMs);
+      loop = message.loop && baseTime < message.loop.end ? message.loop : null;
       isPlaying = true;
       startTimer();
       postTick();
@@ -59,7 +64,7 @@ self.onmessage = (event: MessageEvent<PlaybackCommand>) => {
 
 function getCurrentTime(): number {
   if (!isPlaying) return baseTime;
-  return baseTime + Math.max(0, performance.now() - startPerf) / 1000;
+  return locateInLoop(loop, baseTime + Math.max(0, performance.now() - startPerf) / 1000).time;
 }
 
 function getDelayMs(delayMs: number | undefined): number {

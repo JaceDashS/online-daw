@@ -1,9 +1,12 @@
 import React, { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import styles from './MeasureRuler.module.css';
 import { useUIState } from '../../store/uiStore';
-import { subscribeToProjectChanges, getProject, setExportRangeMeasure, getExportRangeMeasure, timeToMeasure, measureToTime } from '../../store/projectStore';
-import { secondsToTicksPure, ticksToSecondsPure, getPpqn, getBpm, getTimeSignature } from '../../utils/midiTickUtils';
-import { subscribePlaybackTime } from '../../utils/playbackTimeStore';
+import { getProject } from '../../store/projectStore';
+import { setSongRange } from '../../store/projectActions';
+import { removeSongRange } from '../../store/loopActions';
+import { moveRangeEdge, readSongRange, type SongRange } from '../../domain/songRange';
+import { useSongRange } from '../../hooks/useSongRange';
+import { getPlaybackLoop, subscribePlaybackTime } from '../../utils/playbackTimeStore';
 import { calculateTotalWidth } from './EventDisplayCalculations';
 import { useArrangementTiming } from '../../hooks/useArrangementTiming';
 import type { EditorBeat } from '../../domain/timing/partTimeMapper';
@@ -29,10 +32,17 @@ interface MeasureRulerProps {
 /** 룰러를 다시 그리는 스크롤 단위(px) */
 const SCROLL_CHUNK_PX = 1000;
 
+/** 끝 하나를 옮기거나, 누른 위치에서 범위를 새로 긋는 드래그 */
+type RangeDrag = { edge: 'start' | 'end' } | { anchorTick: number };
+
+function commitRange(next: SongRange): void {
+  const current = readSongRange(getProject());
+  if (current?.startTick !== next.startTick || current.endTick !== next.endTick) setSongRange(next);
+}
+
 const MeasureRuler: React.FC<MeasureRulerProps> = ({
   editorBeats,
   bpm = 120,
-  timeSignature = [4, 4],
   pixelsPerSecond = 50,
   startTime = 0,
   isRecording = false,
@@ -53,10 +63,10 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
   }, [ui.isQuantizeEnabled]);
   
   const [isDraggingPlayhead, setIsDraggingPlayhead] = useState(false);
-  const [isDraggingRange, setIsDraggingRange] = useState(false);
-  const [rangeDragStart, setRangeDragStart] = useState<number | null>(null);
-  const [isDraggingLeftLocator, setIsDraggingLeftLocator] = useState(false);
-  const [isDraggingRightLocator, setIsDraggingRightLocator] = useState(false);
+  const [rangeDrag, setRangeDrag] = useState<RangeDrag | null>(null);
+  const songRange = useSongRange();
+  // 어레인지 룰러는 에디터에 가려지면 조작을 막는다. 에디터 룰러에서는 범위 끝만 끌 수 있다.
+  const rangeLocked = disableInteraction ? ownsTimelineScrollbar : ui.editingPartId !== null;
 
   // 격자는 템포맵을 따르고, 폭은 마지막 클립까지 늘어난다.
   const { grid, contentEndSeconds } = useArrangementTiming();
@@ -78,51 +88,19 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
   const drawFromPx = ownsTimelineScrollbar ? (scrollChunk - 1) * SCROLL_CHUNK_PX : -Infinity;
   const drawToPx = ownsTimelineScrollbar ? (scrollChunk + 2) * SCROLL_CHUNK_PX + window.innerWidth : totalWidth;
 
-  // 로케이터를 마디 기반으로 저장하는 헬퍼 함수
-  const saveExportRangeToMeasure = useCallback((startTime: number | null, endTime: number | null) => {
-    if (startTime !== null && endTime !== null) {
-      const { measureStart: measureStart } = timeToMeasure(startTime, 0, bpm, timeSignature);
-      const { measureStart: measureEnd } = timeToMeasure(endTime, 0, bpm, timeSignature);
-      setExportRangeMeasure(measureStart, measureEnd);
-    } else if (startTime !== null) {
-      const { measureStart: measureStart } = timeToMeasure(startTime, 0, bpm, timeSignature);
-      setExportRangeMeasure(measureStart, null);
-    } else if (endTime !== null) {
-      const { measureStart: measureEnd } = timeToMeasure(endTime, 0, bpm, timeSignature);
-      setExportRangeMeasure(null, measureEnd);
-    } else {
-      setExportRangeMeasure(null, null);
-    }
-  }, [bpm, timeSignature]);
+  /** 화면 위치를 tick으로 바꿉니다. 퀀타이즈가 켜져 있으면 박에 맞춥니다. */
+  const tickAt = useCallback((x: number) => {
+    const time = Math.max(0, x / pixelsPerSecond + startTime);
+    return grid.timeTick(isQuantizeEnabledRef.current ? grid.snapTime(time) : time);
+  }, [grid, pixelsPerSecond, startTime]);
 
-  // 기본 Export 범위 설정 (measure 2에서 10)
-  useEffect(() => {
-    if (ui.exportRangeStart === null && ui.exportRangeEnd === null) {
-      const measure2Time = grid.measureTime(1); // measure 2 (1-based to 0-based)
-      const measure10Time = grid.measureTime(9); // measure 10 (1-based to 0-based)
-      ui.setExportRange(measure2Time, measure10Time);
-      saveExportRangeToMeasure(measure2Time, measure10Time);
-    }
-  }, [grid, ui, saveExportRangeToMeasure]);
-
-  // 박자 변경 시 로케이터 재계산
-  useEffect(() => {
-    const unsubscribe = subscribeToProjectChanges((event) => {
-      if (event.type === 'timeSignature') {
-        const { measureStart, measureEnd } = getExportRangeMeasure();
-        const project = getProject();
-        if (measureStart !== null) {
-          const { startTime } = measureToTime(measureStart, 0, getBpm(project), getTimeSignature(project));
-          ui.setExportRangeStart(startTime);
-        }
-        if (measureEnd !== null) {
-          const { startTime } = measureToTime(measureEnd, 0, getBpm(project), getTimeSignature(project));
-          ui.setExportRangeEnd(startTime);
-        }
-      }
-    });
-    return unsubscribe;
-  }, [ui, bpm, timeSignature]);
+  const moveEdge = useCallback((edge: 'start' | 'end', tick: number, keepOtherEnd: boolean) => {
+    commitRange(moveRangeEdge(readSongRange(getProject()), edge, tick, {
+      measureTicks: grid.measureTicks,
+      minTicks: isQuantizeEnabledRef.current ? grid.beatTicks : Math.ceil(grid.beatTicks / 4),
+      keepOtherEnd,
+    }));
+  }, [grid]);
 
   // 하단 스크롤바와 동기화
   useEffect(() => {
@@ -265,80 +243,28 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
     };
   }, [isDraggingPlayhead, pixelsPerSecond, startTime, ui, disableInteraction]);
 
-  // 범위 드래그 처리 (Ctrl+드래그)
+  // 범위 드래그 처리 (Ctrl 계열 드래그와 양 끝 핸들)
   useEffect(() => {
-    if (!isDraggingRange || rangeDragStart === null) return;
-    // 에디터가 열려있거나 상호작용이 비활성화된 경우 드래그 중단
-    if (disableInteraction || ui.editingPartId !== null) {
-      const timer = window.setTimeout(() => {
-        setIsDraggingRange(false);
-        setRangeDragStart(null);
-      }, 0);
+    if (!rangeDrag) return;
+    // 에디터가 열려 가려진 경우 드래그 중단
+    if (rangeLocked) {
+      const timer = window.setTimeout(() => setRangeDrag(null), 0);
       return () => window.clearTimeout(timer);
     }
 
     // rect를 드래그 시작 시 한 번만 계산하여 캐시
-    let cachedRectLeft: number | null = null;
-    if (rulerContentRef.current) {
-      const rect = rulerContentRef.current.getBoundingClientRect();
-      cachedRectLeft = rect.left;
-    }
+    const rectLeft = rulerContentRef.current?.getBoundingClientRect().left ?? 0;
 
     const handleGlobalMouseMove = (e: MouseEvent) => {
-      if (!rulerContentRef.current || disableInteraction || ui.editingPartId !== null) {
-        setIsDraggingRange(false);
-        setRangeDragStart(null);
-        return;
-      }
-      
-      // 캐시된 rect.left 사용 (드래그 중에는 위치가 변하지 않으므로)
-      const x = cachedRectLeft !== null ? e.clientX - cachedRectLeft : 0;
-      let newTime = Math.max(0, (x / pixelsPerSecond) + startTime);
-      
-      // Tick 기반 퀀타이즈 적용 (SMF 표준 정합)
-      if (isQuantizeEnabledRef.current) {
-        const project = getProject();
-        const projectTimeSignature = getTimeSignature(project);
-        const ppqn = getPpqn(project);
-        const tempoMap = project.timing?.tempoMap ?? [];
-        // 시간을 Tick으로 변환
-        const { startTick: newTimeTick } = secondsToTicksPure(
-          newTime,
-          0,
-          tempoMap,
-          projectTimeSignature,
-          ppqn
-        );
-        
-        // Tick 기반 퀀타이즈 (1 beat = PPQN ticks) - 프로젝트의 실제 PPQN 사용
-        const ticksPerBeat = ppqn;
-        const snappedTimeTick = Math.round(newTimeTick / ticksPerBeat) * ticksPerBeat;
-        
-        // Tick을 다시 초로 변환
-        const { startTime: snappedTime } = ticksToSecondsPure(
-          snappedTimeTick,
-          0,
-          tempoMap,
-          projectTimeSignature,
-          ppqn
-        );
-        newTime = Math.max(0, snappedTime);
-      }
-      
-      // 드래그 방향에 따라 시작점/끝점 설정
-      if (newTime >= rangeDragStart) {
-        ui.setExportRange(rangeDragStart, newTime);
-        saveExportRangeToMeasure(rangeDragStart, newTime);
-      } else {
-        ui.setExportRange(newTime, rangeDragStart);
-        saveExportRangeToMeasure(newTime, rangeDragStart);
+      const tick = tickAt(e.clientX - rectLeft);
+      if ('edge' in rangeDrag) {
+        moveEdge(rangeDrag.edge, tick, true);
+      } else if (tick !== rangeDrag.anchorTick) {
+        commitRange({ startTick: Math.min(tick, rangeDrag.anchorTick), endTick: Math.max(tick, rangeDrag.anchorTick) });
       }
     };
 
-    const handleGlobalMouseUp = () => {
-      setIsDraggingRange(false);
-      setRangeDragStart(null);
-    };
+    const handleGlobalMouseUp = () => setRangeDrag(null);
 
     document.addEventListener('mousemove', handleGlobalMouseMove);
     document.addEventListener('mouseup', handleGlobalMouseUp);
@@ -349,157 +275,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
       document.removeEventListener('mouseup', handleGlobalMouseUp);
       window.removeEventListener('blur', handleGlobalMouseUp);
     };
-  }, [isDraggingRange, rangeDragStart, pixelsPerSecond, startTime, ui, bpm, timeSignature, saveExportRangeToMeasure, disableInteraction]);
-
-  // Left Locator 드래그 처리
-  useEffect(() => {
-    if (!isDraggingLeftLocator) return;
-    // 에디터가 열려있거나 상호작용이 비활성화된 경우 드래그 중단
-    if (disableInteraction || ui.editingPartId !== null) {
-      const timer = window.setTimeout(() => setIsDraggingLeftLocator(false), 0);
-      return () => window.clearTimeout(timer);
-    }
-
-    // rect를 드래그 시작 시 한 번만 계산하여 캐시
-    let cachedRectLeft: number | null = null;
-    if (rulerContentRef.current) {
-      const rect = rulerContentRef.current.getBoundingClientRect();
-      cachedRectLeft = rect.left;
-    }
-
-    const handleGlobalMouseMove = (e: MouseEvent) => {
-      if (!rulerContentRef.current || disableInteraction || ui.editingPartId !== null) {
-        setIsDraggingLeftLocator(false);
-        return;
-      }
-      
-      // 캐시된 rect.left 사용 (드래그 중에는 위치가 변하지 않으므로)
-      const x = cachedRectLeft !== null ? e.clientX - cachedRectLeft : 0;
-      let newTime = Math.max(0, (x / pixelsPerSecond) + startTime);
-      
-      // Tick 기반 퀀타이즈 적용 (SMF 표준 정합)
-      if (isQuantizeEnabledRef.current) {
-        const project = getProject();
-        const projectTimeSignature = getTimeSignature(project);
-        const ppqn = getPpqn(project);
-        const tempoMap = project.timing?.tempoMap ?? [];
-        // 시간을 Tick으로 변환
-        const { startTick: newTimeTick } = secondsToTicksPure(
-          newTime,
-          0,
-          tempoMap,
-          projectTimeSignature,
-          ppqn
-        );
-        
-        // Tick 기반 퀀타이즈 (1 beat = PPQN ticks) - 프로젝트의 실제 PPQN 사용
-        const ticksPerBeat = ppqn;
-        const snappedTimeTick = Math.round(newTimeTick / ticksPerBeat) * ticksPerBeat;
-        
-        // Tick을 다시 초로 변환
-        const { startTime: snappedTime } = ticksToSecondsPure(
-          snappedTimeTick,
-          0,
-          tempoMap,
-          projectTimeSignature,
-          ppqn
-        );
-        newTime = Math.max(0, snappedTime);
-      }
-      
-      ui.setExportRangeStart(newTime);
-      saveExportRangeToMeasure(newTime, ui.exportRangeEnd);
-    };
-
-    const handleGlobalMouseUp = () => {
-      setIsDraggingLeftLocator(false);
-    };
-
-    document.addEventListener('mousemove', handleGlobalMouseMove);
-    document.addEventListener('mouseup', handleGlobalMouseUp);
-    window.addEventListener('blur', handleGlobalMouseUp);
-
-    return () => {
-      document.removeEventListener('mousemove', handleGlobalMouseMove);
-      document.removeEventListener('mouseup', handleGlobalMouseUp);
-      window.removeEventListener('blur', handleGlobalMouseUp);
-    };
-  }, [isDraggingLeftLocator, pixelsPerSecond, startTime, ui, bpm, timeSignature, saveExportRangeToMeasure, disableInteraction]);
-
-  // Right Locator 드래그 처리
-  useEffect(() => {
-    if (!isDraggingRightLocator) return;
-    // 에디터가 열려있거나 상호작용이 비활성화된 경우 드래그 중단
-    if (disableInteraction || ui.editingPartId !== null) {
-      const timer = window.setTimeout(() => setIsDraggingRightLocator(false), 0);
-      return () => window.clearTimeout(timer);
-    }
-
-    // rect를 드래그 시작 시 한 번만 계산하여 캐시
-    let cachedRectLeft: number | null = null;
-    if (rulerContentRef.current) {
-      const rect = rulerContentRef.current.getBoundingClientRect();
-      cachedRectLeft = rect.left;
-    }
-
-    const handleGlobalMouseMove = (e: MouseEvent) => {
-      if (!rulerContentRef.current || disableInteraction || ui.editingPartId !== null) {
-        setIsDraggingRightLocator(false);
-        return;
-      }
-      
-      // 캐시된 rect.left 사용 (드래그 중에는 위치가 변하지 않으므로)
-      const x = cachedRectLeft !== null ? e.clientX - cachedRectLeft : 0;
-      let newTime = Math.max(0, (x / pixelsPerSecond) + startTime);
-      
-      // Tick 기반 퀀타이즈 적용 (SMF 표준 정합)
-      if (isQuantizeEnabledRef.current) {
-        const project = getProject();
-        const projectTimeSignature = getTimeSignature(project);
-        const ppqn = getPpqn(project);
-        const tempoMap = project.timing?.tempoMap ?? [];
-        // 시간을 Tick으로 변환
-        const { startTick: newTimeTick } = secondsToTicksPure(
-          newTime,
-          0,
-          tempoMap,
-          projectTimeSignature,
-          ppqn
-        );
-        
-        // Tick 기반 퀀타이즈 (1 beat = PPQN ticks) - 프로젝트의 실제 PPQN 사용
-        const ticksPerBeat = ppqn;
-        const snappedTimeTick = Math.round(newTimeTick / ticksPerBeat) * ticksPerBeat;
-        
-        // Tick을 다시 초로 변환
-        const { startTime: snappedTime } = ticksToSecondsPure(
-          snappedTimeTick,
-          0,
-          tempoMap,
-          projectTimeSignature,
-          ppqn
-        );
-        newTime = Math.max(0, snappedTime);
-      }
-      
-      ui.setExportRangeEnd(newTime);
-      saveExportRangeToMeasure(ui.exportRangeStart, newTime);
-    };
-
-    const handleGlobalMouseUp = () => {
-      setIsDraggingRightLocator(false);
-    };
-
-    document.addEventListener('mousemove', handleGlobalMouseMove);
-    document.addEventListener('mouseup', handleGlobalMouseUp);
-    window.addEventListener('blur', handleGlobalMouseUp);
-
-    return () => {
-      document.removeEventListener('mousemove', handleGlobalMouseMove);
-      document.removeEventListener('mouseup', handleGlobalMouseUp);
-      window.removeEventListener('blur', handleGlobalMouseUp);
-    };
-  }, [isDraggingRightLocator, pixelsPerSecond, startTime, ui, bpm, timeSignature, saveExportRangeToMeasure, disableInteraction]);
+  }, [rangeDrag, rangeLocked, tickAt, moveEdge]);
 
   // 통합 마커 생성 (마디 마커와 박자 마커를 하나의 배열로)
   // 마커 타입: 'strong' (마디 시작), 'medium' (중간 강도), 'weak' (약한 박자)
@@ -672,7 +448,8 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
       const absDelta = Math.abs(delta);
       const maxStep = Math.max(0.01, elapsed * 2);
 
-      if (absDelta > 1.5) {
+      // 반복 끝에서 되돌아갈 때 구간을 거꾸로 훑지 않고 바로 옮긴다.
+      if (absDelta > 1.5 || (delta < 0 && getPlaybackLoop())) {
         renderTime = targetTime;
       } else if (absDelta > maxStep) {
         renderTime += Math.sign(delta) * maxStep;
@@ -725,108 +502,15 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
     const x = e.clientX - rect.left;
     const newTime = Math.max(0, (x / pixelsPerSecond) + startTime);
     
-    // Ctrl+Alt+클릭: 범위 드래그 (시작점 설정 후 범위 드래그)
-    if ((e.ctrlKey || e.metaKey) && e.altKey) {
+    // Ctrl+Alt: 범위 긋기, Ctrl: 시작 끝, Alt: 마지막 끝
+    const withCtrl = e.ctrlKey || e.metaKey;
+    if (withCtrl || e.altKey) {
       e.preventDefault();
       e.stopPropagation();
-      
-      // 퀀타이즈 적용
-      let quantizedTime = newTime;
-      if (isQuantizeEnabledRef.current) {
-        quantizedTime = grid.snapTime(newTime);
-      }
-      
-      ui.setExportRangeStart(quantizedTime);
-      saveExportRangeToMeasure(quantizedTime, ui.exportRangeEnd);
-      // 범위 드래그 시작
-      setIsDraggingRange(true);
-      setRangeDragStart(quantizedTime);
-      return;
-    }
-    
-    // Ctrl+클릭: Left Locator (왼쪽 로케이터만 드래그)
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      e.stopPropagation();
-      
-      // Tick 기반 퀀타이즈 적용 (SMF 표준 정합)
-      let quantizedTime = newTime;
-      if (isQuantizeEnabledRef.current) {
-        const project = getProject();
-        const projectTimeSignature = getTimeSignature(project);
-        const ppqn = getPpqn(project);
-        const tempoMap = project.timing?.tempoMap ?? [];
-        // 시간을 Tick으로 변환
-        const { startTick: newTimeTick } = secondsToTicksPure(
-          newTime,
-          0,
-          tempoMap,
-          projectTimeSignature,
-          ppqn
-        );
-        
-        // Tick 기반 퀀타이즈 (1 beat = PPQN ticks) - 프로젝트의 실제 PPQN 사용
-        const ticksPerBeat = ppqn;
-        const snappedTimeTick = Math.round(newTimeTick / ticksPerBeat) * ticksPerBeat;
-        
-        // Tick을 다시 초로 변환
-        const { startTime: snappedTime } = ticksToSecondsPure(
-          snappedTimeTick,
-          0,
-          tempoMap,
-          projectTimeSignature,
-          ppqn
-        );
-        quantizedTime = Math.max(0, snappedTime);
-      }
-      
-      ui.setExportRangeStart(quantizedTime);
-      saveExportRangeToMeasure(quantizedTime, ui.exportRangeEnd);
-      // 왼쪽 로케이터 드래그 시작
-      setIsDraggingLeftLocator(true);
-      return;
-    }
-    
-    // Alt+클릭: Right Locator (오른쪽 로케이터만 드래그)
-    if (e.altKey) {
-      e.preventDefault();
-      e.stopPropagation();
-      
-      // Tick 기반 퀀타이즈 적용 (SMF 표준 정합)
-      let quantizedTime = newTime;
-      if (isQuantizeEnabledRef.current) {
-        const project = getProject();
-        const projectTimeSignature = getTimeSignature(project);
-        const ppqn = getPpqn(project);
-        const tempoMap = project.timing?.tempoMap ?? [];
-        // 시간을 Tick으로 변환
-        const { startTick: newTimeTick } = secondsToTicksPure(
-          newTime,
-          0,
-          tempoMap,
-          projectTimeSignature,
-          ppqn
-        );
-        
-        // Tick 기반 퀀타이즈 (1 beat = PPQN ticks) - 프로젝트의 실제 PPQN 사용
-        const ticksPerBeat = ppqn;
-        const snappedTimeTick = Math.round(newTimeTick / ticksPerBeat) * ticksPerBeat;
-        
-        // Tick을 다시 초로 변환
-        const { startTime: snappedTime } = ticksToSecondsPure(
-          snappedTimeTick,
-          0,
-          tempoMap,
-          projectTimeSignature,
-          ppqn
-        );
-        quantizedTime = Math.max(0, snappedTime);
-      }
-      
-      ui.setExportRangeEnd(quantizedTime);
-      saveExportRangeToMeasure(ui.exportRangeStart, quantizedTime);
-      // 오른쪽 로케이터 드래그 시작
-      setIsDraggingRightLocator(true);
+      const tick = tickAt(x);
+      const edge = withCtrl ? 'start' : 'end';
+      moveEdge(edge, tick, false);
+      setRangeDrag(withCtrl && e.altKey ? { anchorTick: tick } : { edge });
       return;
     }
     
@@ -838,7 +522,7 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
     
     e.preventDefault();
     e.stopPropagation();
-  }, [grid, pixelsPerSecond, startTime, ui, saveExportRangeToMeasure, disableInteraction]);
+  }, [pixelsPerSecond, startTime, ui, tickAt, moveEdge, disableInteraction]);
 
   const attachWheel = useNonPassiveWheel<HTMLDivElement>((e) => {
     // disableInteraction이 true이면 모든 휠 상호작용 차단
@@ -893,141 +577,49 @@ const MeasureRuler: React.FC<MeasureRulerProps> = ({
         onMouseDown={handleRulerMouseDown}
       >
         {markerElements}
-        {/* Export 범위 오버레이 */}
-        {ui.exportRangeStart !== null && ui.exportRangeEnd !== null && (
-          (() => {
-            const rangeStartX = (ui.exportRangeStart - startTime) * pixelsPerSecond;
-            const rangeEndX = (ui.exportRangeEnd - startTime) * pixelsPerSecond;
-            const rangeLeft = Math.min(rangeStartX, rangeEndX);
-            const rangeWidth = Math.abs(rangeEndX - rangeStartX);
-            
-            if (rangeLeft >= -totalWidth && rangeLeft <= totalWidth) {
-              return (
-                <>
-                  <div
-                    className={styles.exportRangeOverlay}
-                    style={{
-                      left: `${rangeLeft}px`,
-                      width: `${rangeWidth}px`,
-                    }}
-                  />
-                  {/* Left Locator Handle */}
-                  <div
-                    className={styles.leftLocatorHandle}
-                    style={{ 
-                      left: `${rangeStartX}px`,
-                      pointerEvents: disableInteraction || ui.editingPartId !== null ? 'none' : 'auto',
-                      cursor: disableInteraction || ui.editingPartId !== null ? 'default' : 'ew-resize'
-                    }}
-                    onMouseDown={(e) => {
-                      if (disableInteraction || ui.editingPartId !== null) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        return;
-                      }
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setIsDraggingLeftLocator(true);
-                    }}
-                  />
-                  {/* Left Locator Line */}
-                  <div
-                    className={styles.leftLocatorLine}
-                    style={{ left: `${rangeStartX}px` }}
-                  />
-                  {/* Right Locator Handle */}
-                  <div
-                    className={styles.rightLocatorHandle}
-                    style={{ 
-                      left: `${rangeEndX}px`,
-                      pointerEvents: disableInteraction || ui.editingPartId !== null ? 'none' : 'auto',
-                      cursor: disableInteraction || ui.editingPartId !== null ? 'default' : 'ew-resize'
-                    }}
-                    onMouseDown={(e) => {
-                      if (disableInteraction || ui.editingPartId !== null) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        return;
-                      }
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setIsDraggingRightLocator(true);
-                    }}
-                  />
-                  {/* Right Locator Line */}
-                  <div
-                    className={styles.rightLocatorLine}
-                    style={{ left: `${rangeEndX}px` }}
-                  />
-                </>
-              );
-            }
-            return null;
-          })()
-        )}
-        
-        {/* Left Locator Handle만 있는 경우 */}
-        {ui.exportRangeStart !== null && ui.exportRangeEnd === null && (
-          (() => {
-            const rangeStartX = (ui.exportRangeStart - startTime) * pixelsPerSecond;
-            if (rangeStartX >= -totalWidth && rangeStartX <= totalWidth) {
-              return (
-                <>
-                  <div
-                    className={styles.leftLocatorHandle}
-                    style={{ left: `${rangeStartX}px` }}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setIsDraggingLeftLocator(true);
-                    }}
-                  />
-                  <div
-                    className={styles.leftLocatorLine}
-                    style={{ left: `${rangeStartX}px` }}
-                  />
-                </>
-              );
-            }
-            return null;
-          })()
-        )}
-        
-        {/* Right Locator Handle만 있는 경우 */}
-        {ui.exportRangeStart === null && ui.exportRangeEnd !== null && (
-          (() => {
-            const rangeEndX = (ui.exportRangeEnd - startTime) * pixelsPerSecond;
-            if (rangeEndX >= -totalWidth && rangeEndX <= totalWidth) {
-              return (
-                <>
-                  <div
-                    className={styles.rightLocatorHandle}
-                    style={{ 
-                      left: `${rangeEndX}px`,
-                      pointerEvents: disableInteraction || ui.editingPartId !== null ? 'none' : 'auto',
-                      cursor: disableInteraction || ui.editingPartId !== null ? 'default' : 'ew-resize'
-                    }}
-                    onMouseDown={(e) => {
-                      if (disableInteraction || ui.editingPartId !== null) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        return;
-                      }
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setIsDraggingRightLocator(true);
-                    }}
-                  />
-                  <div
-                    className={styles.rightLocatorLine}
-                    style={{ left: `${rangeEndX}px` }}
-                  />
-                </>
-              );
-            }
-            return null;
-          })()
-        )}
+        {/* 반복·내보내기 범위 */}
+        {songRange && (() => {
+          const rangeStartX = (songRange.start - startTime) * pixelsPerSecond;
+          const rangeEndX = (songRange.end - startTime) * pixelsPerSecond;
+          const handleStyle = (left: number): React.CSSProperties => ({
+            left: `${left}px`,
+            pointerEvents: rangeLocked ? 'none' : 'auto',
+            cursor: rangeLocked ? 'default' : 'ew-resize',
+          });
+          const startDrag = (edge: 'start' | 'end') => (e: React.MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!rangeLocked && e.button === 0) setRangeDrag({ edge });
+          };
+          return (
+            <>
+              <div
+                className={styles.exportRangeOverlay}
+                data-song-range={`${songRange.startTick}-${songRange.endTick}`}
+                style={{ left: `${rangeStartX}px`, width: `${rangeEndX - rangeStartX}px` }}
+              />
+              <div className={styles.leftLocatorHandle} data-range-handle="start"
+                style={handleStyle(rangeStartX)} onMouseDown={startDrag('start')} />
+              <div className={styles.leftLocatorLine} style={{ left: `${rangeStartX}px` }} />
+              <div className={styles.rightLocatorHandle} data-range-handle="end"
+                style={handleStyle(rangeEndX)} onMouseDown={startDrag('end')} />
+              <div className={styles.rightLocatorLine} style={{ left: `${rangeEndX}px` }} />
+              {!rangeLocked && (
+                <button
+                  type="button"
+                  className={styles.removeRange}
+                  style={{ left: `${rangeEndX + 4}px` }}
+                  aria-label="Remove range"
+                  title="Remove range"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={() => removeSongRange(ui)}
+                >
+                  ×
+                </button>
+              )}
+            </>
+          );
+        })()}
 
         {/* 플레이 헤드 */}
         <div

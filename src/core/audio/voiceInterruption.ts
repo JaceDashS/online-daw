@@ -27,6 +27,24 @@ export function trackVoice(voices: Set<AudioVoice>, voice: AudioVoice, onFinishe
   return finish;
 }
 
+/**
+ * Fade a sounding group at a later time. The voice stays interruptible, so Stop or Pause
+ * before that time still silences it at once.
+ */
+export function releaseVoiceAt(voice: AudioVoice, time: number): void {
+  if (voice.interrupted || voice.end <= time) return;
+  voice.end = Math.min(time + 0.005, voice.end);
+  voice.interrupt.gain.setValueAtTime(1, time);
+  voice.interrupt.gain.linearRampToValueAtTime(0, voice.end);
+  for (const source of voice.sources) {
+    try {
+      source.stop(voice.end);
+    } catch {
+      // Continue stopping the group if this source has already ended.
+    }
+  }
+}
+
 /** Cancel future starts immediately and fade sounding groups on the audio clock. */
 export function interruptVoice(voice: AudioVoice, now: number): void {
   if (voice.interrupted || voice.end <= now) return;

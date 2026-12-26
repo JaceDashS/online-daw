@@ -311,6 +311,25 @@
   border-color: var(--accent-file);
 }
 
+.modalRadioGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.modalRadioGroup legend {
+  padding: 0 0 8px;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.modalRadioGroup input {
+  accent-color: var(--accent-file);
+}
+
 .modalHint {
   margin: 0;
   font-size: 12px;

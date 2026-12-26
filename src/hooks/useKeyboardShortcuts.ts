@@ -13,6 +13,7 @@ import {
   cloneMidiPart
 } from '../store/projectStore';
 import { ticksToMeasurePure, getTimeSignature, getPpqn } from '../utils/midiTickUtils';
+import { toggleLoop } from '../store/loopActions';
 
 /**
  * 전역 키보드 단축키를 처리하는 훅
@@ -72,6 +73,13 @@ export const useKeyboardShortcuts = (): void => {
       if (plain && (e.key === 'f' || e.key === 'F')) {
         e.preventDefault();
         ui.toggleAutoScroll();
+        return;
+      }
+      
+      // 'l' 키로 반복 재생 토글. 누르고 있는 동안 반복해서 바뀌지 않게 한다.
+      if (plain && (e.key === 'l' || e.key === 'L')) {
+        e.preventDefault();
+        if (!e.repeat) toggleLoop(ui);
         return;
       }
       

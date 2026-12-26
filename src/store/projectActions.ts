@@ -7,6 +7,7 @@ import { updateMidiPart } from './midiPartActions';
 import { mapNoteHistory } from './history/noteHistory';
 import { addPartLevelHistoryEntry, flushPendingHistory, type TimeSignatureAction } from './history/partHistory';
 import { clearTimingCache } from '../domain/timing/timingCache';
+import { getMeasureTicks, type SongRange } from '../domain/songRange';
 
 /**
  * 프로젝트 설정 관련 액션들
@@ -255,6 +256,15 @@ export const setExportRangeMeasure = (measureStart: number | null, measureEnd: n
   project.exportRangeMeasureStart = measureStart;
   project.exportRangeMeasureEnd = measureEnd;
   notifyProjectChange({ type: 'locator' });
+};
+
+/** 반복과 부분 내보내기에 쓰는 범위를 tick으로 설정합니다. null이면 없앱니다. */
+export const setSongRange = (range: SongRange | null): void => {
+  const measureTicks = getMeasureTicks(getProject());
+  setExportRangeMeasure(
+    range ? range.startTick / measureTicks : null,
+    range ? range.endTick / measureTicks : null,
+  );
 };
 
 /**

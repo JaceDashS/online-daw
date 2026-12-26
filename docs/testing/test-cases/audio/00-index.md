@@ -6,3 +6,4 @@
 - [Mixer Smoothing](30-mixer-smoothing.md) — Live gain and pan automation.
 - [Playback Lifecycle](40-playback-lifecycle.md) — Preview, sample loading, metronome and live edits.
 - [Instruments](50-instruments.md) — Instrument selection, synth voices and General MIDI drum keys.
+- [Loop Playback](60-loop-playback.md) — Repeat timing, live changes and range controls.

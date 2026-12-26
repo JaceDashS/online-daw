@@ -74,9 +74,8 @@ export interface UIState {
   // Duplicate 플래시 상태 (노트 복제 시 일시적으로 활성화)
   duplicateFlashActive: boolean;
   
-  // Export 범위
-  exportRangeStart: number | null;
-  exportRangeEnd: number | null;
+  // 반복 재생 (범위 자체는 프로젝트가 가진다)
+  isLoopOn: boolean;
   
   // 현재 열려있는 미디 에디터의 파트 ID
   editingPartId: string | null;
@@ -148,10 +147,7 @@ export interface UIActions {
   setDuplicateModeActive: (active: boolean) => void;
   setDuplicateFlashActive: (active: boolean) => void;
   
-  setExportRangeStart: (time: number | null) => void;
-  setExportRangeEnd: (time: number | null) => void;
-  setExportRange: (start: number | null, end: number | null) => void;
-  clearExportRange: () => void;
+  setLoopOn: (on: boolean) => void;
   
   setEditingPartId: (partId: string | null) => void;
   
@@ -229,10 +225,7 @@ export type UIAction =
   | { type: 'SET_DUPLICATE_FLASH_ACTIVE'; payload: boolean }
   
   // Export 범위
-  | { type: 'SET_EXPORT_RANGE_START'; payload: number | null }
-  | { type: 'SET_EXPORT_RANGE_END'; payload: number | null }
-  | { type: 'SET_EXPORT_RANGE'; payload: { start: number | null; end: number | null } }
-  | { type: 'CLEAR_EXPORT_RANGE' }
+  | { type: 'SET_LOOP_ON'; payload: boolean }
   
   // 편집 상태
   | { type: 'SET_EDITING_PART_ID'; payload: string | null }
@@ -345,8 +338,7 @@ const initialState: UIState = {
     mergeFlashActive: false,
     duplicateModeActive: false,
     duplicateFlashActive: false,
-  exportRangeStart: null,
-  exportRangeEnd: null,
+  isLoopOn: false,
   editingPartId: null,
   isDraggingPart: false,
 };
@@ -522,14 +514,8 @@ const uiReducer = (state: UIState, action: UIAction): UIState => {
       return { ...state, duplicateFlashActive: action.payload };
     
     // Export 범위
-    case 'SET_EXPORT_RANGE_START':
-      return { ...state, exportRangeStart: action.payload };
-    case 'SET_EXPORT_RANGE_END':
-      return { ...state, exportRangeEnd: action.payload };
-    case 'SET_EXPORT_RANGE':
-      return { ...state, exportRangeStart: action.payload.start, exportRangeEnd: action.payload.end };
-    case 'CLEAR_EXPORT_RANGE':
-      return { ...state, exportRangeStart: null, exportRangeEnd: null };
+    case 'SET_LOOP_ON':
+      return { ...state, isLoopOn: action.payload };
     
     // 편집 상태
     case 'SET_EDITING_PART_ID':
@@ -761,17 +747,8 @@ export const UIProvider: React.FC<UIProviderProps> = ({ children }) => {
     }, []),
     
     // Export 범위
-    setExportRangeStart: useCallback((time: number | null) => {
-      dispatch({ type: 'SET_EXPORT_RANGE_START', payload: time });
-    }, []),
-    setExportRangeEnd: useCallback((time: number | null) => {
-      dispatch({ type: 'SET_EXPORT_RANGE_END', payload: time });
-    }, []),
-    setExportRange: useCallback((start: number | null, end: number | null) => {
-      dispatch({ type: 'SET_EXPORT_RANGE', payload: { start, end } });
-    }, []),
-    clearExportRange: useCallback(() => {
-      dispatch({ type: 'CLEAR_EXPORT_RANGE' });
+    setLoopOn: useCallback((on: boolean) => {
+      dispatch({ type: 'SET_LOOP_ON', payload: on });
     }, []),
     
     // 편집 상태

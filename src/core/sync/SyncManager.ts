@@ -293,6 +293,9 @@ export class SyncManager {
       const localMasterVolume = getProject().masterVolume;
       const project = this.deserializeProject(state);
       project.masterVolume = localMasterVolume;
+      // 범위는 방 안에서도 각자의 것이다. 처음 받은 곡에는 범위가 없고, 다시 동기화할 때는 내 범위를 유지한다.
+      project.exportRangeMeasureStart = this.hasHostBaseline ? getProject().exportRangeMeasureStart ?? null : null;
+      project.exportRangeMeasureEnd = this.hasHostBaseline ? getProject().exportRangeMeasureEnd ?? null : null;
       const local = new Map(getProject().tracks.map(t => [t.id, t]));
       for (const track of project.tracks) {
         const flags = local.get(track.id);
@@ -1106,6 +1109,8 @@ export class SyncManager {
 
     delete serialized.masterVolume;
     delete serialized.todos;
+    delete serialized.exportRangeMeasureStart;
+    delete serialized.exportRangeMeasureEnd;
     if (Array.isArray(serialized.tracks)) {
       for (const track of serialized.tracks) {
         if (!this.isSerializableRecord(track)) continue;

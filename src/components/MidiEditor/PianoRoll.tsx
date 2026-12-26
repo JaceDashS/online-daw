@@ -6,6 +6,7 @@ import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
 import { useUIState } from '../../store/uiStore';
 import type { MidiPart } from '../../types/project';
 import { PlaybackPlayhead } from './PlaybackPlayhead';
+import { useSongRange } from '../../hooks/useSongRange';
 import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 
 /**
@@ -121,6 +122,7 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
   // 내부 ref 사용 (외부 ref가 제공되지 않은 경우)
   const internalPianoRollRef = useRef<HTMLDivElement>(null);
   const ui = useUIState();
+  const songRange = useSongRange();
   const [isDraggingPlayhead, setIsDraggingPlayhead] = useState(false);
   
   const pianoRollRef = externalPianoRollRef || internalPianoRollRef;
@@ -317,9 +319,9 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
         return (
           <>
             {/* 두 로케이터가 모두 있는 경우 */}
-            {ui.exportRangeStart !== null && ui.exportRangeEnd !== null && (() => {
-              const rangeStartX = (ui.exportRangeStart - partStartTime) * currentPixelsPerSecond;
-              const rangeEndX = (ui.exportRangeEnd - partStartTime) * currentPixelsPerSecond;
+            {songRange && (() => {
+              const rangeStartX = (songRange.start - partStartTime) * currentPixelsPerSecond;
+              const rangeEndX = (songRange.end - partStartTime) * currentPixelsPerSecond;
               const rangeLeft = Math.min(rangeStartX, rangeEndX);
               const rangeWidth = Math.abs(rangeEndX - rangeStartX);
               
@@ -367,48 +369,6 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
                       }}
                     />
                   </>
-                );
-              }
-              return null;
-            })()}
-            {/* Left Locator만 있는 경우 */}
-            {ui.exportRangeStart !== null && ui.exportRangeEnd === null && (() => {
-              const rangeStartX = (ui.exportRangeStart - partStartTime) * currentPixelsPerSecond;
-              if (rangeStartX >= -contentWidth && rangeStartX <= contentWidth) {
-                return (
-                  <div
-                    className={styles.leftLocatorLine}
-                    style={{
-                      position: 'absolute',
-                      left: `${rangeStartX}px`,
-                      top: '0px',
-                      height: `${fullLaneHeight}px`,
-                      width: '2px',
-                      pointerEvents: 'none',
-                      zIndex: 2,
-                    }}
-                  />
-                );
-              }
-              return null;
-            })()}
-            {/* Right Locator만 있는 경우 */}
-            {ui.exportRangeStart === null && ui.exportRangeEnd !== null && (() => {
-              const rangeEndX = (ui.exportRangeEnd - partStartTime) * currentPixelsPerSecond;
-              if (rangeEndX >= -contentWidth && rangeEndX <= contentWidth) {
-                return (
-                  <div
-                    className={styles.rightLocatorLine}
-                    style={{
-                      position: 'absolute',
-                      left: `${rangeEndX}px`,
-                      top: '0px',
-                      height: `${fullLaneHeight}px`,
-                      width: '2px',
-                      pointerEvents: 'none',
-                      zIndex: 2,
-                    }}
-                  />
                 );
               }
               return null;

@@ -18,7 +18,15 @@ import {
   INITIAL_AUTO_LOOKAHEAD,
   nextAutoLookahead,
   type AutoLookaheadState,
+  getUnrolledTime,
+  locateInLoop,
+  MIN_LOOP_SECONDS,
+  type LoopPosition,
+  type LoopSpan,
 } from './playbackTimeline';
+import { getMeasureTicks, readSongRange, songRangeSeconds } from '../../domain/songRange';
+import { getCompiledTempoMap } from '../../domain/timing/timingCache';
+import { getPpqn } from '../../domain/timing/timingUtils';
 
 export interface ScheduleHealth {
   /** 수동 설정 lookahead (초) */
@@ -60,6 +68,16 @@ function getClickTimingKey(project: Project): string {
 
 type FutureVoice = { key: string; trackId: string; audioTime: number; resumedStart?: number; cancel?: () => void };
 
+/** 반복이 켜진 동안의 구간과, 템포·박자가 바뀔 때 마디 위치를 유지하기 위한 당시의 타이밍 */
+type LoopConfig = {
+  span: LoopSpan | null;
+  timingKey: string;
+  tempo: ReturnType<typeof getCompiledTempoMap>;
+  measureTicks: number;
+};
+
+type TransportListener = (time: number, anchor: PlaybackAnchor) => void;
+
 export class PlaybackController {
   private engine = playbackAudioEngine;
   private metronome = new Metronome();
@@ -76,10 +94,28 @@ export class PlaybackController {
     if (!this.playbackAnchor) {
       return getPlaybackTime();
     }
-    return getTimelineTimeAtAudioTime(
+    return locateInLoop(this.loop, getTimelineTimeAtAudioTime(
       this.playbackAnchor,
       this.engine.getCurrentTime()
-    );
+    )).time;
+  }
+
+  /** 반복 재생을 켜거나 끕니다. 재생 중이면 지금 위치에서 바로 반영합니다. */
+  setLoopEnabled(enabled: boolean): void {
+    if (this.loopEnabled === enabled) return;
+    this.loopEnabled = enabled;
+    this.queueEventRefresh();
+  }
+
+  /** 지금 재생이 되돌아가는 구간. 반복하지 않으면 null */
+  getActiveLoop(): LoopSpan | null {
+    return this.loop;
+  }
+
+  /** 재생 중에 오디오 기준점이나 반복 구간이 바뀌면 알립니다. 화면 클럭을 다시 맞추는 데 씁니다. */
+  subscribeTransport(listener: TransportListener): () => void {
+    this.transportListeners.add(listener);
+    return () => this.transportListeners.delete(listener);
   }
 
   private createAnchor(playbackTime: number): PlaybackAnchor {
@@ -89,6 +125,7 @@ export class PlaybackController {
       STARTUP_LEAD_SECONDS
     );
     this.playbackAnchor = anchor;
+    this.loop = null;
     return anchor;
   }
   
@@ -139,7 +176,12 @@ export class PlaybackController {
   private isPlaying = false;
   private startToken = 0;
   private scheduleTimer: number | null = null;
-  private scheduledUntil = 0;
+  /** 다음에 예약할 위치 (포함). 반복하지 않으면 회차는 항상 0 */
+  private cursor: LoopPosition = { pass: 0, time: 0 };
+  private loopEnabled = false;
+  private loop: LoopSpan | null = null;
+  private loopConfig: LoopConfig | null = null;
+  private transportListeners = new Set<TransportListener>();
   private scheduleLookaheadSeconds = DEFAULT_SCHEDULE_LOOKAHEAD_SECONDS;
   private autoLookaheadEnabled = true;
   private autoLookahead: AutoLookaheadState = INITIAL_AUTO_LOOKAHEAD;
@@ -155,7 +197,6 @@ export class PlaybackController {
    * 프로젝트 객체는 제자리에서 수정되므로, 미리 만든 재생 이벤트를 재사용해도 되는지 이 값으로 판단한다.
    */
   private projectRevision = 0;
-  private eventIndex = 0;
   private projectSnapshot: Project | null = null;
   private resourceProject: Project | null = null;
   private eventsDirty = false;
@@ -197,6 +238,7 @@ export class PlaybackController {
         this.queueEventRefresh();
       }
       if (event.type === 'midiPart' || event.type === 'track' || event.type === 'replace') this.queueEventRefresh();
+      if (event.type === 'locator' && this.loopEnabled) this.queueEventRefresh();
       if (event.type === 'bpm' || event.type === 'timeSignature') {
         const key = getClickTimingKey(project);
         if (key !== this.clickTimingKey) this.clickTimingDirty = true;
@@ -292,8 +334,31 @@ export class PlaybackController {
       this.projectReplaced = true;
       this.eventsDirty = true;
       const playbackTime = this.getCurrentTimelineTime();
-      if (Number.isFinite(playbackTime)) this.resetSchedule(playbackTime);
+      if (Number.isFinite(playbackTime)) this.replaceSchedule(playbackTime);
     }
+  }
+
+  /** 곡이 통째로 바뀐 뒤 지금 위치에서 다시 예약합니다. 반복 중이었다면 기준점을 곡 위치로 되돌립니다. */
+  private replaceSchedule(playbackTime: number): void {
+    const wasLooping = this.loop !== null;
+    if (wasLooping) this.moveAnchor(playbackTime);
+    this.loop = null;
+    this.resetSchedule(playbackTime);
+    if (wasLooping || this.loop) this.notifyTransport(playbackTime);
+  }
+
+  /** 시작 전 여유 시간이 남아 있으면 그 시작 시각을 유지합니다. */
+  private moveAnchor(timelineTime: number): void {
+    if (!this.playbackAnchor) return;
+    this.playbackAnchor = {
+      timelineTime,
+      audioTime: Math.max(this.playbackAnchor.audioTime, this.engine.getCurrentTime()),
+    };
+  }
+
+  private notifyTransport(time: number): void {
+    if (!this.playbackAnchor) return;
+    for (const listener of this.transportListeners) listener(time, this.playbackAnchor);
   }
 
   private applyProjectSettings(project: Project): void {
@@ -428,6 +493,7 @@ export class PlaybackController {
     this.engine.stopAll();
     this.metronome.clearScheduledTicks();
     this.playbackAnchor = null;
+    this.loop = null;
   }
 
   /**
@@ -441,6 +507,7 @@ export class PlaybackController {
     this.engine.stopAll();
     this.metronome.clearScheduledTicks();
     this.playbackAnchor = null;
+    this.loop = null;
   }
 
   /**
@@ -492,14 +559,18 @@ export class PlaybackController {
     this.clickTimingDirty = false;
     // prebuiltEvents는 start()에서 리비전이 바뀌지 않았음을 확인한 경우에만 전달된다.
     this.events = prebuiltEvents ?? buildPlaybackEvents(this.projectSnapshot);
-    this.eventIndex = this.findStartIndex(this.events, playbackTime);
-    this.scheduledUntil = playbackTime;
+    this.loopConfig = this.readLoopConfig(this.projectSnapshot);
+    // 구간 끝이나 그 뒤에서 시작하면 반복하지 않고 그대로 재생한다.
+    const span = this.loopConfig?.span;
+    this.loop = span && playbackTime < span.end ? span : null;
+    this.cursor = { pass: 0, time: playbackTime };
     this.skipNextDepletionCheck = true;
 
     // Only full transport resets recover notes whose onset precedes the cursor.
     // Keep the sorted onset cursor intact for subsequent lookahead windows.
-    for (let i = 0; i < this.eventIndex; i++) {
-      const event = this.events[i];
+    const startIndex = this.findStartIndex(this.events, playbackTime);
+    for (let i = 0; i < startIndex; i++) {
+      const event = this.clipToLoop(this.events[i]);
       if (event.startTime + event.duration > playbackTime) {
         this.dispatchNote(event, playbackTime, this.playbackAnchor);
       }
@@ -549,25 +620,105 @@ export class PlaybackController {
       const playbackTime = this.getCurrentTimelineTime();
       if (!Number.isFinite(playbackTime)) return; // Retry on the next scheduler tick.
       this.applyProjectSettings(this.projectSnapshot);
-      this.resetSchedule(playbackTime);
+      this.replaceSchedule(playbackTime);
       return;
     }
     this.eventsDirty = false;
     this.updateTrackGates(this.projectSnapshot);
     this.events = buildPlaybackEvents(this.projectSnapshot);
-    this.eventIndex = this.findStartIndex(this.events, this.scheduledUntil);
-    this.reconcileFutureVoices(this.playbackAnchor);
-    if (this.clickTimingDirty && this.isMetronomeEnabled) {
+    const moved = this.applyLoopChange(this.projectSnapshot);
+    this.reconcileFutureVoices();
+    if ((this.clickTimingDirty || moved) && this.isMetronomeEnabled) {
       this.metronome.clearScheduledTicks();
-      const offset = this.playbackAnchor.audioTime - this.playbackAnchor.timelineTime;
-      this.metronome.scheduleTicks(this.getCurrentTimelineTime(), this.scheduledUntil, offset);
+      for (const segment of this.segments(this.currentPosition(), this.cursor)) {
+        this.scheduleClicks(segment.from, segment.to, segment.anchor);
+      }
     }
     this.clickTimingDirty = false;
   }
 
-  private reconcileFutureVoices(anchor: PlaybackAnchor): void {
+  private readLoopConfig(project: Project): LoopConfig | null {
+    if (!this.loopEnabled) return null;
+    const range = readSongRange(project);
+    const seconds = range && songRangeSeconds(project, range);
+    const tempoMap = project.timing?.tempoMap ?? [];
+    const measureTicks = getMeasureTicks(project);
+    return {
+      span: seconds && seconds.end - seconds.start >= MIN_LOOP_SECONDS ? seconds : null,
+      timingKey: `${getClickTimingKey(project)}:${measureTicks}`,
+      tempo: getCompiledTempoMap(tempoMap, getPpqn(project)),
+      measureTicks,
+    };
+  }
+
+  /**
+   * 반복을 켜고 끄거나 구간·템포·박자를 바꾼 것을 재생 중인 기준점에 반영합니다.
+   * 들리는 위치와 예약해 둔 길이는 유지하고, 반복 중 템포나 박자가 바뀌면 같은 마디 위치로 옮깁니다.
+   *
+   * @returns 기준점이나 구간이 바뀌었으면 true
+   */
+  private applyLoopChange(project: Project): boolean {
+    const previous = this.loopConfig;
+    const next = this.readLoopConfig(project);
+    this.loopConfig = next;
+    const unchanged = previous === next || (!!previous && !!next && previous.timingKey === next.timingKey
+      && previous.span?.start === next.span?.start && previous.span?.end === next.span?.end);
+    if (unchanged || !this.playbackAnchor) return false;
+
+    const unrolledNow = getTimelineTimeAtAudioTime(this.playbackAnchor, this.engine.getCurrentTime());
+    const now = locateInLoop(this.loop, unrolledNow).time;
+    const ahead = Math.max(0, getUnrolledTime(this.loop, this.cursor) - unrolledNow);
+    let time = now;
+    if (previous && next && previous.timingKey !== next.timingKey) {
+      const measure = previous.tempo.secondsToTick(now) / previous.measureTicks;
+      time = next.tempo.tickToSeconds(measure * next.measureTicks);
+    }
+    this.moveAnchor(time);
+    const span = next?.span;
+    this.loop = span && time < span.end ? span : null;
+    this.cursor = locateInLoop(this.loop, time + ahead);
+    // 이미 울리는 음도 새 구간 끝에서 멈춘다. 아직 시작하지 않은 음은 아래의 대조에서 다시 예약한다.
+    if (this.loop) this.engine.releaseAt(getAudioTimeForTimelineTime(this.playbackAnchor, this.loop.end));
+    this.notifyTransport(time);
+    return true;
+  }
+
+  /** 지금 들리는 (회차, 곡 위치) */
+  private currentPosition(): LoopPosition {
+    return locateInLoop(this.loop, getTimelineTimeAtAudioTime(this.playbackAnchor!, this.engine.getCurrentTime()));
+  }
+
+  /** 두 위치 사이를 회차별 구간으로 나눕니다. 각 구간의 `anchor`는 그 회차의 곡 시간을 오디오 시간으로 바꿉니다. */
+  private segments(from: LoopPosition, to: LoopPosition) {
+    const anchor = this.playbackAnchor!;
+    const loop = this.loop;
+    const result: Array<{ pass: number; from: number; to: number; anchor: PlaybackAnchor }> = [];
+    for (let pass = from.pass; pass <= to.pass; pass++) {
+      const start = pass === from.pass ? from.time : loop!.start;
+      const end = pass === to.pass ? to.time : loop!.end;
+      if (end <= start) continue;
+      result.push({ pass, from: start, to: end, anchor: pass === 0 ? anchor : {
+        timelineTime: anchor.timelineTime,
+        audioTime: anchor.audioTime + pass * (loop!.end - loop!.start),
+      } });
+    }
+    return result;
+  }
+
+  /** 반복 끝을 넘는 음은 끝에서 멈춥니다. */
+  private clipToLoop(event: NoteEvent): NoteEvent {
+    const end = this.loop?.end;
+    if (end === undefined || event.startTime + event.duration <= end) return event;
+    return { ...event, duration: end - event.startTime };
+  }
+
+  private scheduleClicks(from: number, to: number, anchor: PlaybackAnchor): void {
+    this.metronome.scheduleTicks(from, to, anchor.audioTime - anchor.timelineTime);
+  }
+
+  private reconcileFutureVoices(): void {
     const audioNow = this.engine.getCurrentTime();
-    const now = getTimelineTimeAtAudioTime(anchor, audioNow);
+    const current = this.currentPosition();
     const remaining = new Map<string, FutureVoice[]>();
     for (const voice of this.futureVoices) {
       if (voice.audioTime <= audioNow) continue;
@@ -586,22 +737,30 @@ export class PlaybackController {
     for (const start of resumedStarts) {
       for (let i = this.findStartIndex(this.events, start);
         i < this.events.length && this.events[i].startTime === start; i++) {
-        const match = remaining.get(voiceKey(this.events[i]))?.pop();
+        const match = remaining.get(voiceKey(this.clipToLoop(this.events[i])))?.pop();
         if (match) this.futureVoices.push(match);
       }
     }
-    const additions: NoteEvent[] = [];
-    for (let i = this.findStartIndex(this.events, now); i < this.eventIndex; i++) {
-      const event = this.events[i];
-      if (getAudioTimeForTimelineTime(anchor, event.startTime) <= audioNow) continue;
-      const match = remaining.get(voiceKey(event))?.pop();
-      if (match) this.futureVoices.push(match);
-      else additions.push(event);
+    const additions: Array<{ event: NoteEvent; playbackTime: number; anchor: PlaybackAnchor }> = [];
+    for (const { pass, from, to, anchor } of this.segments(current, this.cursor)) {
+      for (let i = this.findStartIndex(this.events, from);
+        i < this.events.length && this.events[i].startTime < to; i++) {
+        const event = this.clipToLoop(this.events[i]);
+        const audioTime = getAudioTimeForTimelineTime(anchor, event.startTime);
+        if (audioTime <= audioNow) continue;
+        const matches = remaining.get(voiceKey(event));
+        const index = matches?.findIndex(voice => Math.abs(voice.audioTime - audioTime) < 1e-6) ?? -1;
+        if (index >= 0) this.futureVoices.push(...matches!.splice(index, 1));
+        else {
+          const playbackTime = current.time - (pass - current.pass) * (this.loop ? this.loop.end - this.loop.start : 0);
+          additions.push({ event, playbackTime, anchor });
+        }
+      }
     }
     for (const voices of remaining.values()) {
       for (const voice of voices) voice.cancel?.();
     }
-    for (const event of additions) this.dispatchNote(event, now, anchor);
+    for (const { event, playbackTime, anchor } of additions) this.dispatchNote(event, playbackTime, anchor);
   }
 
   /**
@@ -624,11 +783,12 @@ export class PlaybackController {
       }
     }
     this.lastScheduleTickPerf = nowPerf;
-    const playbackTime = this.getCurrentTimelineTime();
-    if (!Number.isFinite(playbackTime) || !this.playbackAnchor) {
-      return;
-    }
-    const remaining = this.scheduledUntil - playbackTime;
+    if (!this.playbackAnchor) return;
+    // 반복 회차를 넘어 이어 센 시간으로 예약 잔량과 윈도우를 계산한다.
+    const playbackTime = getTimelineTimeAtAudioTime(this.playbackAnchor, this.engine.getCurrentTime());
+    if (!Number.isFinite(playbackTime)) return;
+    const scheduledUntil = getUnrolledTime(this.loop, this.cursor);
+    const remaining = scheduledUntil - playbackTime;
     const checkDepletion = !this.skipNextDepletionCheck;
     this.skipNextDepletionCheck = false;
     if (checkDepletion) {
@@ -639,7 +799,7 @@ export class PlaybackController {
       logScheduleDebug('lookahead_depleted', {
         remainingSeconds: Number(remaining.toFixed(3)),
         playbackTime: Number(playbackTime.toFixed(3)),
-        scheduledUntil: Number(this.scheduledUntil.toFixed(3)),
+        scheduledUntil: Number(scheduledUntil.toFixed(3)),
         lookaheadSeconds: this.scheduleLookaheadSeconds,
       });
     } else if (checkDepletion && remaining > 0 && remaining < LOOKAHEAD_DEPLETION_SECONDS && nowPerf - this.lastUnderrunLogAt > LOG_THROTTLE_MS) {
@@ -651,20 +811,22 @@ export class PlaybackController {
     }
     const effectiveLookahead = getEffectiveLookaheadSeconds(this.scheduleLookaheadSeconds, this.autoLookahead);
     const windowEnd = playbackTime + effectiveLookahead;
-    if (windowEnd <= this.scheduledUntil) {
+    if (windowEnd <= scheduledUntil) {
       return;
     }
-    const beforeIndex = this.eventIndex;
+    const current = locateInLoop(this.loop, playbackTime);
+    // 멈춰 있던 동안 지나가 버린 회차는 건너뛴다.
+    if (this.loop && this.cursor.pass < current.pass) this.cursor = { pass: current.pass, time: this.loop.start };
+    const target = locateInLoop(this.loop, windowEnd);
     const scheduleStartPerf = getPerfNow();
-    this.scheduleWindow(playbackTime, this.scheduledUntil, windowEnd);
+    const scheduledCount = this.scheduleWindow(playbackTime, this.cursor, target);
     const scheduleElapsed = getPerfNow() - scheduleStartPerf;
-    const scheduledCount = this.eventIndex - beforeIndex;
     if (scheduleElapsed > SCHEDULE_SPIKE_MS && nowPerf - this.lastSpikeLogAt > LOG_THROTTLE_MS) {
       this.lastSpikeLogAt = nowPerf;
       logScheduleDebug('schedule_spike', {
         elapsedMs: Math.round(scheduleElapsed),
         scheduledCount,
-        windowStart: Number(this.scheduledUntil.toFixed(3)),
+        windowStart: Number(scheduledUntil.toFixed(3)),
         windowEnd: Number(windowEnd.toFixed(3)),
       });
     }
@@ -675,7 +837,7 @@ export class PlaybackController {
         lookaheadSeconds: this.scheduleLookaheadSeconds,
       });
     }
-    this.scheduledUntil = windowEnd;
+    this.cursor = target;
   }
 
   /**
@@ -704,52 +866,41 @@ export class PlaybackController {
   }
 
   /**
-   * 지정된 시간 윈도우 내의 이벤트를 스케줄링합니다
-   * 
-   * @param playbackTime - 현재 재생 시간 (초)
-   * @param windowStart - 스케줄링할 윈도우 시작 시간 (초)
-   * @param windowEnd - 스케줄링할 윈도우 종료 시간 (초)
+   * 지정된 구간의 이벤트를 스케줄링합니다
+   *
+   * @param playbackTime - 현재 시간 (회차를 넘어 이어 센 초)
+   * @param from - 예약할 첫 위치 (포함)
+   * @param to - 예약을 멈출 위치 (미포함)
+   * @returns 예약한 노트 수
    */
-  private scheduleWindow(playbackTime: number, windowStart: number, windowEnd: number): void {
-    if (windowEnd <= windowStart || !this.projectSnapshot || !this.playbackAnchor) {
-      return;
-    }
+  private scheduleWindow(playbackTime: number, from: LoopPosition, to: LoopPosition): number {
+    if (!this.projectSnapshot || !this.playbackAnchor) return 0;
 
     const windowStartPerf = getPerfNow();
-    let scannedCount = 0;
     let scheduledCount = 0;
-    const audioOffset = this.playbackAnchor.audioTime - this.playbackAnchor.timelineTime;
-
-    // 메트로놈 틱 스케줄링
-    if (this.isMetronomeEnabled) {
-      this.metronome.scheduleTicks(windowStart, windowEnd, audioOffset);
-    }
-
-    while (this.eventIndex < this.events.length) {
-      scannedCount += 1;
-      const event = this.events[this.eventIndex];
-      if (event.startTime >= windowEnd) {
-        break;
-      }
-      if (event.startTime >= windowStart) {
-        this.dispatchNote(event, playbackTime, this.playbackAnchor);
+    for (const segment of this.segments(from, to)) {
+      // 메트로놈 틱 스케줄링
+      if (this.isMetronomeEnabled) this.scheduleClicks(segment.from, segment.to, segment.anchor);
+      const passTime = playbackTime - (this.loop ? segment.pass * (this.loop.end - this.loop.start) : 0);
+      for (let i = this.findStartIndex(this.events, segment.from);
+        i < this.events.length && this.events[i].startTime < segment.to; i++) {
+        this.dispatchNote(this.clipToLoop(this.events[i]), passTime, segment.anchor);
         scheduledCount += 1;
       }
-      this.eventIndex += 1;
     }
 
-    const elapsedMs = getPerfNow() - windowStartPerf;
     const nowPerf = getPerfNow();
-    if ((elapsedMs > 6 || scannedCount > 2000) && nowPerf - this.lastWindowLogAt > 1000) {
+    const elapsedMs = nowPerf - windowStartPerf;
+    if ((elapsedMs > 6 || scheduledCount > 2000) && nowPerf - this.lastWindowLogAt > 1000) {
       this.lastWindowLogAt = nowPerf;
       console.log('[perf] scheduleWindow', {
         elapsedMs: Math.round(elapsedMs),
-        scannedCount,
         scheduledCount,
-        windowStart: Number(windowStart.toFixed(3)),
-        windowEnd: Number(windowEnd.toFixed(3)),
+        windowStart: Number(from.time.toFixed(3)),
+        windowEnd: Number(to.time.toFixed(3)),
       });
     }
+    return scheduledCount;
   }
 
 
@@ -822,9 +973,10 @@ export class PlaybackController {
     await this.engine.dispose();
     
     // 상태 초기화
-    this.scheduledUntil = 0;
+    this.cursor = { pass: 0, time: 0 };
+    this.loop = null;
+    this.loopConfig = null;
     this.events = [];
-    this.eventIndex = 0;
     this.projectSnapshot = null;
     this.resourceProject = null;
     this.playbackAnchor = null;

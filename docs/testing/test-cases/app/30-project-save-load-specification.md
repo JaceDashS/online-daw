@@ -135,3 +135,32 @@
 - Test — [editing.spec.ts](../../../../e2e/editing.spec.ts) — a demo that arrives late does not replace a project opened meanwhile
 
 [Design](../../../design/app/30-project-save-load-specification.md)
+
+## Song Range And Midi Export
+
+### Save Keeps Every Note
+- Input — 음표 398개의 데모 곡
+- Steps — Ctrl+S로 저장하고, Save as MIDI를 기본 선택으로 저장한다.
+- Result — 두 `.mid`에 음표가 398개씩 있다.
+- Test — [song-range.spec.ts](../../../../e2e/song-range.spec.ts) — Ctrl+S writes every note of the demo song, Save as MIDI writes the whole demo song by default
+
+### Range Choice
+- Input — 범위가 있는 프로젝트
+- Steps — Save as MIDI에서 Range를 고른다.
+- Result — 창의 마디와 음표 수가 저장된 파일과 같다. 범위가 없으면 선택 항목이 없다.
+- Test — [song-range.spec.ts](../../../../e2e/song-range.spec.ts) — Save as MIDI offers the range and shows what will be written
+- Test — [loop-playback-tests.ts](../../../../scripts/unit-tests/loop-playback-tests.ts) — the export summary counts the whole song or only the range
+
+### Range Stays In The File
+- Input — 범위가 있는 프로젝트
+- Steps — 저장한 뒤 범위 없는 파일을 열고, 저장한 파일을 다시 연다.
+- Result — 마디 값이 버전 2 파일에 남고 `locatorStart`는 없다. 범위는 연 파일을 따른다.
+- Test — [song-range.spec.ts](../../../../e2e/song-range.spec.ts) — the range is saved with the project and replaced with the next one
+
+### Old Automatic Range
+- Input — `locatorStart`와 마디 값 `1`, `9`가 있는 옛 파일
+- Steps — 파일을 연다.
+- Result — 범위가 없다. 다른 마디 값은 유지한다.
+- Test — [loop-playback-tests.ts](../../../../scripts/unit-tests/loop-playback-tests.ts) — loading ignores locator seconds and the old automatic range
+
+[Specification](../../../specs/app/30-project-save-load-specification.md#midi-export-range) · [Design](../../../design/app/30-project-save-load-specification.md#song-range-and-midi-export)

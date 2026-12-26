@@ -21,7 +21,7 @@ graph LR
     B1 --> B1a[프로젝트 메타데이터]
     B1 --> B1b[트랙 설정]
     B1 --> B1c[마스터 채널]
-    B1 --> B1d[로케이터 범위]
+    B1 --> B1d[곡 범위]
     B1 --> B1e[UI 상태]
     
     C --> C1[표준 MIDI 데이터]
@@ -43,8 +43,8 @@ graph LR
   - 프로젝트 메타데이터 (버전 정보)
   - 트랙 설정 (볼륨, 패닝, 이펙트)
   - 마스터 채널 설정 (볼륨, 패닝, 이펙트)
-  - 로케이터 범위 (초 기준)
-- UI 상태는 저장되지 않음 (내보내기/로케이터 범위만 저장)
+  - 곡 범위 (마디 기준, 선택 사항)
+- UI 상태는 저장되지 않음. 반복 켜짐 상태도 저장하지 않음
 
 ### 2. MIDI 파일 (`.mid`)
 - **목적**: 표준 MIDI 파일 형식으로 음악 데이터 저장
@@ -85,11 +85,11 @@ interface Track {
 }
 ```
 
-#### 3. 로케이터 범위
+#### 3. 곡 범위
 ```typescript
 {
-  locatorStart: number;    // 초 단위 (초기값: null)
-  locatorEnd: number;      // 초 단위 (초기값: null)
+  exportRangeMeasureStart?: number | null; // 0부터 세는 마디 (소수 가능), 포함
+  exportRangeMeasureEnd?: number | null;   // 포함하지 않음
 }
 ```
 
@@ -128,7 +128,7 @@ erDiagram
     SavedProject ||--|| MidiProjectTiming : has
     SavedProject ||--o{ MidiPart : contains
     SavedProject ||--|| MasterChannel : has
-    SavedProject ||--|| LocatorRange : has
+    SavedProject ||--o| SongRange : has
     MidiPart }o--|| Track : belongs_to
     MidiPart ||--o{ MidiNote : contains
     MidiPart ||--o{ MidiControlChange : contains
@@ -159,10 +159,6 @@ erDiagram
 interface SavedProject extends Project {
   // 관련 MIDI 파일 정보 (선택적)
   midiFileName?: string;  // 함께 저장된 MIDI 파일명 (예: "project.mid")
-
-  // 내보내기/로케이터 범위 (초 단위)
-  locatorStart?: number | null;
-  locatorEnd?: number | null;
 }
 ```
 
@@ -174,26 +170,19 @@ interface SavedProject extends Project {
 flowchart TD
     A[사용자가 Save 클릭] --> B[프로젝트 데이터 수집]
     B --> B1[getProject: 프로젝트 상태]
-    B --> B2[useUIState: 내보내기 범위 (초)]
     
     B1 --> C[파일명 결정]
-    B2 --> C
     C --> C1[기본 파일명: project<br/>사용자 지정 가능]
     
     C1 --> D[JSON 파일 생성]
     D --> D1[프로젝트 데이터 직렬화]
     D1 --> D2[전체 프로젝트 데이터 포함<br/>노트 데이터 포함]
-    D2 --> D3[로케이터 값 추가<br/>초 단위]
-    D3 --> D4[midiFileName 필드 추가<br/>예: project.mid]
+    D2 --> D4[midiFileName 필드 추가<br/>예: project.mid]
     
     D4 --> E{MIDI 파일 생성?<br/>선택적}
     E -->|Yes| E1[exportProjectToMidiFile 호출]
     E -->|No| F[JSON 파일 다운로드]
-    E1 --> E2{로케이터 범위<br/>설정됨?}
-    E2 -->|Yes| E3[해당 범위만 포함]
-    E2 -->|No| E4[전체 프로젝트 포함]
-    E3 --> E5[MIDI 파일 생성<br/>project.mid]
-    E4 --> E5
+    E1 --> E5[곡 전체 MIDI 생성<br/>project.mid]
     
     E5 --> F
     F --> F1[100ms 지연]
@@ -207,7 +196,6 @@ flowchart TD
 
 1. **프로젝트 데이터 수집**
    - `getProject()`로 현재 프로젝트 상태 가져오기
-   - `useUIState()`로 UI 상태 가져오기 (로케이터 값)
 
 2. **파일명 결정**
    - 기본 파일명: `project` (사용자 지정 가능)
@@ -217,14 +205,14 @@ flowchart TD
 3. **JSON 파일 생성**
    - 프로젝트 데이터를 JSON 형식으로 직렬화
    - **전체 프로젝트 데이터 포함** (노트 데이터 포함)
-   - 내보내기/로케이터 범위 (초 단위) 추가
+   - 곡 범위는 프로젝트의 `exportRangeMeasureStart`/`End`로 함께 직렬화
    - `midiFileName` 필드에 MIDI 파일명 추가 (예: "project.mid")
    - 파일명: `{filename}.json`
 
 4. **MIDI 파일 생성** (선택적)
    - `exportProjectToMidiFile()` 사용
-   - 로케이터 범위가 설정되어 있으면 해당 범위만 포함
-   - 범위와 겹치는 음은 원래 위치와 길이를 유지하며, 그 음이 재생과 같게 들리도록 서스테인 페달(CC64)은 범위 시작 시점의 상태와 음이 끝날 때까지의 변화, 해제를 함께 내보냄
+   - Save와 Ctrl+S는 곡 범위와 관계없이 항상 곡 전체를 포함
+   - Save as MIDI에서 범위를 고른 경우, 범위와 겹치는 음은 원래 위치와 길이를 유지하며, 그 음이 재생과 같게 들리도록 서스테인 페달(CC64)은 범위 시작 시점의 상태와 음이 끝날 때까지의 변화, 해제를 함께 내보냄
    - 파일명: `{filename}.mid` (JSON의 `midiFileName`과 일치)
    - **참고**: 현재 구현에서는 JSON에 모든 데이터가 포함되므로 MIDI 파일은 선택적
 
@@ -253,12 +241,8 @@ flowchart TD
     K -->|실패| E1
     K -->|성공| H[전체 프로젝트 데이터 복원<br/>노트 데이터 포함]
     
-    H --> I{UI 상태 복원<br/>현재 미구현}
-    I -->|미구현| I1[로케이터 범위 복원 안됨]
-    I --> I2[선택된 트랙 복원<br/>선택적]
-    
-    I1 --> J[로드 완료]
-    I2 --> J
+    H --> I[파일의 곡 범위 적용<br/>없으면 범위 없음]
+    I --> J[로드 완료]
     
     style A fill:#e1f5ff
     style E fill:#fff9c4
@@ -277,9 +261,8 @@ flowchart TD
    - 마이그레이션 처리 (버전 호환성)
    - **참고**: JSON에 모든 프로젝트 데이터(노트 포함)가 포함되어 있으므로 MIDI 파일 자동 로드는 구현되지 않음
 
-3. **UI 상태 복원**
-   - **참고**: 현재 구현에서는 로케이터 범위 UI 복원 로직이 없음
-   - 선택된 트랙 복원 (선택적)
+3. **곡 범위 복원**
+   - 연 프로젝트의 범위를 쓰고, 없으면 범위 없이 시작함. 이전 곡의 범위는 남지 않음
 
 ### JSON 파일 검증
 
@@ -300,6 +283,24 @@ function isValidProject(obj: unknown): obj is Project {
 }
 ```
 
+## Song Range
+
+곡 범위는 반복 재생과 부분 내보내기가 함께 쓰는 선택 사항이며 기본값은 없음이다. 마디 단위로 저장하므로 템포나 박자를 바꿔도 같은 마디에 남는다. 파일 버전은 2를 유지한다.
+
+- 옛 파일의 `locatorStart`/`locatorEnd`(초)는 읽지 않고 다시 저장하지 않는다.
+- 옛 앱이 자동으로 넣던 2~10마디 범위(`1`~`9`)는 `locatorStart`나 `locatorEnd` 키가 있는 파일에서는 범위 없음으로 읽는다.
+- 잘못된 값(끝이 시작 이하, 음수, 숫자가 아닌 값)은 범위 없음으로 읽는다.
+
+## Midi Export Range
+
+MIDI 내보내기는 기본이 곡 전체다. Save와 Ctrl+S의 `.mid`는 항상 곡 전체다. Save as MIDI 창은 범위가 있을 때 `Whole song`(기본)과 `Range, bars a to b`를 제공하고, 언제나 기록될 마디와 음표 수를 보여 준다.
+
+- Input: 398개 음표의 데모 곡과 2마디 범위
+- Steps: Ctrl+S로 저장하고, Save as MIDI에서 범위를 고르지 않고 저장한다.
+- Result: 두 `.mid` 파일에 음표 398개가 모두 있다.
+
+[Design](../../design/app/30-project-save-load-specification.md#song-range-and-midi-export) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md#song-range-and-midi-export) · [Loop playback](../audio/60-loop-playback.md)
+
 ## Project Replacement
 
 파일의 버전은 1 또는 2여야 하며 버전이 없으면 레거시 형식으로 처리한다. 트랙 ID와 파트 ID는 각 종류 안에서 고유해야 한다. 파트는 존재하는 트랙을 참조해야 한다. 변환 후 시간 정보, 음표, 컨트롤 변경과 이펙트 구조를 확인한다. 검증에 실패하면 현재 작업, 실행 취소 기록과 빠른 저장 대상을 유지해야 한다.
@@ -313,7 +314,7 @@ function isValidProject(obj: unknown): obj is Project {
 ## 구현 현황
 
 - 저장/로드는 `src/components/Toolbar/SaveLoadButtons.tsx`에서 구현됨 (웹 + Electron).
-- JSON 저장은 메모리상의 `Project`에 `midiFileName`, `locatorStart`/`locatorEnd`를 추가해 저장함.
+- JSON 저장은 메모리상의 `Project`에 `midiFileName`을 추가해 저장함.
 - MIDI Export는 `src/core/midi/MidiExporter.ts`의 `exportProjectToMidiFile`을 사용함.
 
 ## 데이터 마이그레이션
@@ -408,7 +409,7 @@ function isValidProject(obj: unknown): obj is Project {
 
 ## MIDI Import and Export
 
-SMF export clips note endpoints to their owning part before locator overlap filtering. JSON retains the original editable note lengths and signed offsets.
+SMF export clips note endpoints to their owning part before range overlap filtering. JSON retains the original editable note lengths and signed offsets.
 When merging MIDI into an open song, the selected destination slots are reused and only missing tracks are appended. Absolute endpoints and controller positions are rescaled to the destination PPQN; its tempo map and existing instruments remain in effect. Opening as a new project preserves source timing.
 SMF export allocates channels across the project, not per track. Piano/bass/lead/pad emit programs 0/33/80/89 at tick zero before notes. Drums use MIDI channel 10; mixed imported lanes retain percussion routing. Conflicting melodic routes use spare channels without displacing a nonconflicting explicit route; if none remains the source channel is kept and a warning is logged. JSON channel data is never modified.
 
