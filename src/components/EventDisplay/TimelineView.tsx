@@ -8,6 +8,8 @@ import { RecordingClip } from './RecordingClip';
 import { getProject } from '../../store/projectStore';
 import { findMidiPartsByTrackId, findMidiPartById } from '../../store/projectState';
 import { isSplitMode } from '../../store/uiStore';
+import { useOtherPeers } from '../../hooks/usePresence';
+import PeerMarks from '../PeerMark/PeerMark';
 import type { Track, MidiNote } from '../../types/project';
 
 // 리사이즈 핸들 크기 (픽셀 단위, 줌 레벨과 무관하게 고정)
@@ -166,6 +168,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   drawTool,
   onTrackDoubleClick,
 }) => {
+  const peers = useOtherPeers();
   const tempoMap = getProject().timing?.tempoMap ?? [];
   const dropPositions = isDraggingPart && partDragStart ? calculateDropPosition()?.partDropPositions ?? [] : [];
   const dropsByPart = new Map(dropPositions.map(drop => [drop.partId, drop]));
@@ -402,6 +405,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         }}
                       />
                     )}
+                    <PeerMarks place="part" peers={peers.filter(peer => peer.partId === part.id)} />
                     {/* 노트 미리보기는 Step 9.4.2에서 추가 */}
                     {partNotes.length > 0 && displayPartDurationTicks > 0 ? (
                       renderClipNotes(partNotes, displayStartTick, displayPartDurationTicks, noteOffset, partHeight)

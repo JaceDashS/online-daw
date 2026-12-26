@@ -14,6 +14,8 @@ export function useHoverMenu() {
   const ref = useRef<HTMLDivElement>(null);
   const open = state !== 'closed';
   const close = useCallback(() => setState('closed'), []);
+  /** 메뉴 안에서 글자를 입력하는 동안 포인터가 벗어나도 닫히지 않게 합니다. */
+  const pin = useCallback(() => setState('pinned'), []);
 
   useEffect(() => {
     if (!open) return;
@@ -38,6 +40,7 @@ export function useHoverMenu() {
   return {
     open,
     close,
+    pin,
     containerProps: {
       ref,
       // 메뉴에 포커스가 있는 동안 Enter와 Space는 누른 버튼의 것이다.

@@ -10,6 +10,8 @@ import { UI_CONSTANTS, AUDIO_CONSTANTS } from '../../constants/ui';
 import { useTimelineScrollTop } from '../../store/timelineScrollStore';
 import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 import { faderPositionToVolume, formatVolumeDb, volumeToFaderPosition } from '../../utils/volumeFader';
+import { useOtherPeers } from '../../hooks/usePresence';
+import PeerMarks from '../PeerMark/PeerMark';
 
 interface TrackListProps {
   onTrackHeightsChange?: (heights: Map<string, number>) => void;
@@ -24,6 +26,7 @@ export interface TrackListRef {
 
 const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChange, selectedTrackId, onTrackSelect, defaultTrackHeight = UI_CONSTANTS.TRACK_DEFAULT_HEIGHT }, ref) => {
   const scrollTop = useTimelineScrollTop();
+  const peers = useOtherPeers();
   const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState<string>('');
   const trackRefs = React.useRef<Map<string, HTMLDivElement>>(new Map());
@@ -536,6 +539,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
                 {track.name}
               </div>
             )}
+            <PeerMarks place="track" peers={peers.filter(peer => peer.trackId === track.id)} />
             <div className={styles.trackButtons}>
               <button
                 className={`${styles.trackButton} ${styles.solo} ${track.solo ? styles.active : ''}`}

@@ -9,6 +9,7 @@ import type { ITransport, IWebSocket } from '../../transport';
 import { buildApiUrl, buildWebSocketUrl } from '../../utils/apiConfig';
 import { refreshJaceSession, withJaceAuth } from '../auth/jaceSession';
 import { readRoomApiError, RoomApiError } from './roomApiErrors';
+import { JoinRejectedError } from './joinRefusal';
 import { clearHostRoom, clearHostRoomIfMatches, loadHostRoom, saveHostRoom } from './hostTokenStore';
 
 /**
@@ -585,7 +586,11 @@ export class SignalingClient {
     // 조인 확인 대기
     const joined = await this.sendAndAwait(joinMessage, 'joined', roomCode,
       message => message.roomCode === roomCode && !!message.data?.hostId,
-      'Join timeout', 'Join failed');
+      'Join timeout', 'Join failed')
+      .catch((error: unknown) => {
+        if (!(error instanceof Error) || error.message === 'Join timeout') throw error;
+        throw new JoinRejectedError(error.message, roomInfo);
+      });
     return { hostId: joined.data!.hostId!, roomCode };
   }
 

@@ -48,6 +48,8 @@ export function createSignalingFixture() {
           room.hostId = request.postDataJSON().hostId;
         } else if (method === 'POST' && pathname === `${roomsPath}/${roomCode}/allow-join`) {
           room.allowJoin = true;
+        } else if (method === 'POST' && pathname === `${roomsPath}/${roomCode}/kick`) {
+          return route.fulfill({ headers: corsHeaders, json: { success: true } });
         } else if (method !== 'GET' || pathname !== `${roomsPath}/${roomCode}`) {
           unexpected.push(`${method} ${pathname}`);
           return route.abort();
@@ -91,6 +93,8 @@ export function createSignalingFixture() {
             case 'leave':
               sockets.delete(id);
               if (id === room.hostId && !roomLost) sockets.forEach(target => send(target, 'room-closed', {}));
+              // The server tells the host when a participant leaves.
+              else if (sockets.has(room.hostId)) send(sockets.get(room.hostId)!, 'participant-left', { participantId: id, participantCount: 1 });
               break;
             default:
               unexpected.push(`Unknown WebSocket action ${message.action}`);

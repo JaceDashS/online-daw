@@ -234,3 +234,15 @@ One ordered transport message carrying a byte slice of a logical collaboration m
 - Definition: The time by which a sound recording is moved to line up with what the player heard, made of an automatic value and a manual correction.
 - Code: `getRecordingOffsetSeconds`.
 - Related documentation: [Audio Settings](specs/audio/80-audio-settings.md).
+
+## Presence
+
+- Definition: The name, selected track and edited part of each participant of a room. It is sent between peers and is not part of the song.
+- Code: `PresenceSession`, `PresencePeer`, `presence`, `presence-roster`.
+- Related documentation: [Room Help](specs/collaboration/30-room-help.md).
+
+## Display Name
+
+- Definition: The name a user chooses to show in rooms. It is stored on the computer and is empty by default.
+- Code: `getDisplayName`, `setDisplayName`.
+- Avoid: "account name", "user name".

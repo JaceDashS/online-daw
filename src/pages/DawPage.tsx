@@ -17,6 +17,7 @@ import { useUIState } from '../store/uiStore';
 import { setTimelineScrollTop } from '../store/timelineScrollStore';
 import { useResize } from '../hooks/useResize';
 import { usePruneStaleSelection } from '../hooks/usePruneStaleSelection';
+import { usePublishLocation } from '../hooks/usePresence';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { UI_CONSTANTS } from '../constants/ui';
 import { APP_VERSION } from '../constants/app';
@@ -130,6 +131,7 @@ const DawPage: React.FC = () => {
   // UI 상태 관리
   const ui = useUIState();
   const trackListRef = useRef<TrackListRef>(null);
+  usePublishLocation(ui.selectedTrackId, ui.editingPartId);
   
   // 프로젝트 상태 가져오기
   const project = getProject();

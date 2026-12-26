@@ -412,7 +412,6 @@ test('does not store the host project for a guest and keeps the own copy of the 
 
     await host.getByTitle('Collaboration', { exact: true }).hover();
     await host.getByTitle('Start hosting a new session', { exact: true }).click();
-    await host.getByTitle('Room participants', { exact: true }).click();
     await host.getByTitle('Allow participants to join for 1 minute', { exact: true }).click();
     await host.getByTitle('Room participants', { exact: true }).click();
     await guest.getByTitle('Collaboration', { exact: true }).hover();

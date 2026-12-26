@@ -70,7 +70,7 @@ interface SignalingMessage {
 ```typescript
 interface P2PMessage {
   id: string; // 발신 시 생성되고 중계 과정에서 유지되는 메시지 고유 ID
-  type: 'initial-state' | 'state-request' | 'change' | 'transport' | 'ping' | 'pong' | 'error' | 'session-end';
+  type: 'initial-state' | 'state-request' | 'change' | 'transport' | 'ping' | 'pong' | 'error' | 'session-end' | 'presence' | 'presence-roster';
   from: string;
   to?: string;
   timestamp: number;
@@ -159,3 +159,27 @@ The guest advertises its protocol in a state request on each connection. The hos
 Mixer changes retain the winning write per property. Larger timestamps win, then lexicographically larger client IDs on a tie. Accepting a remote winner cancels an older trailing send on that property. Host corrections receive a fresh envelope identity.
 
 When a clip add arrives before its track, retain that clip’s subsequent operations in delivery order. Removing the pending clip cancels its queue. Removing its track discards pending children. After 1,024 waiting operations use an authoritative baseline to reconcile.
+
+## Presence Messages
+
+[Room help](30-room-help.md) uses two message types that are separate from project changes and do not change the protocol version.
+
+```typescript
+// 게스트 → 호스트: 자기 상태 전체
+interface PresenceMessage extends P2PMessage {
+  type: 'presence';
+  data: { name: string; trackId: string | null; partId: string | null };
+}
+
+// 호스트 → 게스트: 호스트를 포함한 전체 명단 (최대 4명)
+interface PresenceRosterMessage extends P2PMessage {
+  type: 'presence-roster';
+  data: {
+    peers: { id: string; name: string; number: 0 | 1 | 2 | 3; trackId: string | null; partId: string | null; away: boolean }[];
+  };
+}
+```
+
+- A guest sends `presence` after each `initial-state` and on change. The host sends `presence-roster` on a join, a leave and a change. Each side sends at most one message per 300 ms.
+- A receiver trims names to 24 characters and ignores malformed entries. A guest accepts the roster only from the host.
+- Older clients ignore unknown message types, so no capability check is needed. These messages are queued behind framed transfers like every other message and never interrupt one.

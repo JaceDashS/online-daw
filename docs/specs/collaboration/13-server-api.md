@@ -61,7 +61,7 @@
 - `status`: `active` 또는 `expired`
 - GET은 참가자 등록을 하지 않는다. 참가는 WebSocket `join`으로 한다.
 - `x-client-id`를 보내면 서버가 강퇴 기록을 확인해 403 `KICKED`를 반환할 수 있다.
-- 조인 가능 여부는 응답의 `allowJoin`으로 판단한다. 클라이언트는 `allowJoin`이 false이면 "Room is not accepting new participants"를 표시한다(`SignalingClient.joinRoom`).
+- 조인 가능 여부는 응답의 `allowJoin`으로 판단한다. 클라이언트는 `allowJoin`, `status`, 인원으로 거절 이유를 골라 [참가 안내](30-room-help.md#help-while-joining)를 표시한다(`joinRefusal.ts`).
 
 ## 요청별 규칙
 

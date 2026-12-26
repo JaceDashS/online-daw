@@ -14,6 +14,8 @@ import { notifyRoomChange } from './collaborationSession';
 import { getP2PMessageIdentity } from './messageIdentity';
 import { generateUUID, getOrCreateClientId } from './utils/uuid';
 import { RoomApiError } from './roomApiErrors';
+import { PresenceSession } from './presence';
+import { getRoomRefusal } from './joinRefusal';
 import type { P2PMessage, ConnectionState } from './types/p2p';
 
 const ROOM_UNAVAILABLE_MESSAGE = 'The room code no longer works, so new participants cannot join.';
@@ -28,6 +30,7 @@ export class CollaborationManager {
   private signalingClient: SignalingClient;
   private webRTCManager: WebRTCManager;
   private syncManager: SyncManager | null = null;
+  private presence: PresenceSession;
   private clientId: string;
   private isHost: boolean = false;
   private currentRoomCode: string | null = null;
@@ -124,6 +127,8 @@ export class CollaborationManager {
       await this.restoreRoomState();
     });
 
+    // SyncManager보다 먼저 구독해 참가 요청을 받으면 명단부터 만듭니다.
+    this.presence = new PresenceSession(this);
   }
 
   /**
@@ -180,7 +185,7 @@ export class CollaborationManager {
 
     // WebRTC 연결 종료
     this.webRTCManager.removeGuest(participantId);
-    
+    this.presence.remove(participantId);
   }
 
   /**
@@ -194,9 +199,8 @@ export class CollaborationManager {
 
     // 룸 정보 조회
     const roomInfo = await this.signalingClient.getRoom(roomCode);
-    if (!roomInfo.allowJoin) {
-      throw new Error('Room is not accepting new participants');
-    }
+    const refusal = getRoomRefusal(roomInfo);
+    if (refusal) throw new Error(refusal);
 
     this.roomCode = roomCode;
     this.hostId = roomInfo.hostId;

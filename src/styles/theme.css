@@ -92,6 +92,12 @@
   --connection-poor: #ef4444;
   --connection-unknown: #9ca3af;
 
+  /* 방에 있는 사람 (호스트, Guest 1~3) */
+  --peer-color-1: #4fc3f7;
+  --peer-color-2: #ffb74d;
+  --peer-color-3: #c79bf5;
+  --peer-color-4: #6fdc8c;
+
   /* タイムライン */
   --ruler-line: #5a5a5a;
   --ruler-line-strong: #7a7a7a;
@@ -213,6 +219,12 @@
   --connection-fair: #8f4a00;
   --connection-poor: #b91c1c;
   --connection-unknown: #5f5f5f;
+
+  /* 방에 있는 사람 (호스트, Guest 1~3) */
+  --peer-color-1: #0369a1;
+  --peer-color-2: #b45309;
+  --peer-color-3: #7e22ce;
+  --peer-color-4: #15803d;
 
   /* タイムライン */
   --ruler-line: #9a9a9a;

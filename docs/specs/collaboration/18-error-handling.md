@@ -12,7 +12,7 @@
 > - 클라이언트에 만료 경고 타이머(9장 예시)는 없습니다. 대신 서버 `room-expiring`(30·5·1분 전)을 받으면 경고 토스트를 10초 표시합니다(2026-11-03).
 > - `room-session-expired`를 받으면 보관한 호스트 토큰을 지우고, 연결을 끊고, 호스팅·참가 화면을 닫은 뒤 "The room has expired." 토스트를 표시합니다(2026-11-03).
 > - 강퇴 REST 경로는 WebSocket `kicked`를 직접 보내지 않습니다(서버 계약).
-> - 본문 예시의 안내 문구 35개는 코드에 없습니다. 실제 문구는 아래 표와 `src/core/sync/roomApiErrors.ts`, `CollaborationButtons.tsx`를 따릅니다.
+> - 본문 예시의 안내 문구 35개는 코드에 없습니다. 실제 문구는 아래 표와 `src/core/sync/roomApiErrors.ts`, `joinRefusal.ts`, `CollaborationButtons.tsx`를 따릅니다.
 
 ## 구현 현황 (2026-11-03, 코드 기준)
 

@@ -6,6 +6,7 @@ The sequencer has a dark theme, the default, and a light theme. The theme toggle
 - In the light theme, visible text and icon buttons have at least 4.5 to 1 contrast against their background. Disabled controls, elements dimmed by design and text on clips are exempt.
 - The dark theme keeps the colors it had before color tokens were introduced. The only merge is the Feedback dialog error red into the shared danger red.
 - Content and signal colors are the same in both themes: clips and clip notes, MIDI note fills, piano keys, sustain ranges, locators, recording red, split preview line and solo red. Modal backdrops, drop shadows and translucent accent tints are also shared. Black key labels stay light because black keys stay dark.
+- Each participant of a room has its own mark color in both themes. The name is shown with the color.
 - MIDI note borders are lighter than the fill in the dark theme and darker than the fill in the light theme.
 
 - Design: [Color Theme](../../design/app/60-color-theme.md).

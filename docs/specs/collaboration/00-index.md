@@ -43,3 +43,4 @@
 - [Development Strategy](20-development-strategy.md) — Reference for this topic
 - [Implementation Priority](21-implementation-priority.md) — Reference for this topic
 - [References](22-references.md) — Reference for this topic
+- [Room Help](30-room-help.md) — Joining help, copying, names and work places.

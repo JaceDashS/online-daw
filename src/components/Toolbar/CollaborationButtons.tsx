@@ -10,24 +10,33 @@ import type { ConnectionState } from '../../core/sync/types/p2p';
 import { showError, showWarning } from '../../utils/toastStore';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import { BREAKPOINTS } from '../../constants/ui';
-import { formatRoomExpiry, roomExpiredMessage, roomExpiringMessage } from '../../core/sync/roomExpiry';
-import { getJaceSession, openJaceLoginWindow, subscribeJaceSession, type JaceSessionState } from '../../core/auth/jaceSession';
+import { roomExpiredMessage, roomExpiringMessage } from '../../core/sync/roomExpiry';
+import { getJaceSession, subscribeJaceSession, type JaceSessionState } from '../../core/auth/jaceSession';
 import { setHostingPreview, updateHostingPreview, useUiPreview } from '../../utils/uiPreview';
+import { peerLabel } from '../../core/sync/presence';
+import { describeJoinError } from '../../core/sync/joinRefusal';
+import { clearInviteCode, getInviteCode } from '../../core/sync/inviteLink';
+import { useDisplayName, usePresence } from '../../hooks/usePresence';
+import NameField from './NameField';
+import RoomPanel, { type RoomParticipant } from './RoomPanel';
 
 interface Participant {
   id: string;
-  name: string;
   connectionState?: ConnectionState;
 }
+
+/** 참가 거절 문구는 다음 할 일까지 읽을 수 있게 오래 둡니다. */
+const JOIN_ERROR_MS = 10_000;
 
 type CollaborationMode = 'idle' | 'hosting' | 'joining' | 'loading';
 
 const CollaborationButtons: React.FC = () => {
-  const [mode, setMode] = useState<CollaborationMode>('idle');
+  // 초대 링크로 열었으면 코드를 채운 참가 입력부터 보여줍니다. 참가는 사용자가 누릅니다.
+  const [mode, setMode] = useState<CollaborationMode>(() => (getInviteCode() ? 'joining' : 'idle'));
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [showParticipantsDropdown, setShowParticipantsDropdown] = useState(false);
-  const [joinRoomCode, setJoinRoomCode] = useState('');
+  const [joinRoomCode, setJoinRoomCode] = useState(() => getInviteCode() ?? '');
   const [isHost, setIsHost] = useState(false);
   const [roomUnavailable, setRoomUnavailable] = useState(false);
   const [allowCountdown, setAllowCountdown] = useState<number | null>(null);
@@ -36,6 +45,8 @@ const CollaborationButtons: React.FC = () => {
   const [expiryNow, setExpiryNow] = useState(() => Date.now());
   const [session, setSession] = useState<JaceSessionState>(() => getJaceSession());
   const uiPreview = useUiPreview();
+  const presence = usePresence();
+  const displayName = useDisplayName();
   const windowWidth = useWindowWidth();
   const dropdownRef = useRef<HTMLDivElement>(null);
   const joinInputRef = useRef<HTMLInputElement>(null);
@@ -95,7 +106,6 @@ const CollaborationButtons: React.FC = () => {
             ...prev,
             {
               id: participantId,
-              name: `Participant ${participantId.slice(0, 8)}`,
               connectionState: 'connected'
             }
           ];
@@ -171,7 +181,7 @@ const CollaborationButtons: React.FC = () => {
         setParticipants(prev => {
           // 一時切断で外したゲストは、接続が戻れば一覧に復帰させます。
           if (isHost && state === 'connected' && !prev.some(p => p.id === peerId)) {
-            return [...prev, { id: peerId, name: `Participant ${peerId.slice(0, 8)}`, connectionState: state }];
+            return [...prev, { id: peerId, connectionState: state }];
           }
           return prev.map(p => (p.id === peerId ? { ...p, connectionState: state } : p));
         });
@@ -258,9 +268,10 @@ const CollaborationButtons: React.FC = () => {
       
       setParticipants([{
         id: clientId,
-        name: 'You',
         connectionState: 'connected'
       }]);
+      // 방을 연 직후에는 다음에 할 일을 바로 보여줍니다.
+      setShowParticipantsDropdown(true);
 
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to start hosting';
@@ -317,25 +328,25 @@ const CollaborationButtons: React.FC = () => {
       setParticipants([
         {
           id: hostId || 'unknown',
-          name: hostId === clientId ? 'You' : 'Host',
           connectionState: hostConnectionState || 'connecting'
         },
         {
           id: clientId,
-          name: 'You',
           connectionState: 'connected' // 자신은 항상 연결됨
         }
       ]);
       setJoinRoomCode('');
+      clearInviteCode();
 
     } catch (err) {
       console.error('Failed to join room:', err);
-      showError(err instanceof Error ? err.message : 'Failed to join room');
+      showError(describeJoinError(err), JOIN_ERROR_MS);
       setMode('joining');
     }
   };
 
   const handleCancel = () => {
+    clearInviteCode();
     setMode('idle');
     setRoomCode(null);
     setParticipants([]);
@@ -473,6 +484,24 @@ const CollaborationButtons: React.FC = () => {
     return () => clearInterval(timer);
   }, [hostCooldown]);
 
+  // 초대 링크로 연 화면은 Enter만 누르면 참가할 수 있게 입력칸에 포커스를 둡니다.
+  useEffect(() => {
+    if (getInviteCode()) joinInputRef.current?.focus();
+  }, []);
+
+  // Escape로 참가자 패널을 닫습니다.
+  useEffect(() => {
+    if (!showParticipantsDropdown) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setShowParticipantsDropdown(false);
+    };
+    window.addEventListener('keydown', handleEscape, true);
+    return () => window.removeEventListener('keydown', handleEscape, true);
+  }, [showParticipantsDropdown]);
+
   // 외부 클릭 감지
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -495,16 +524,47 @@ const CollaborationButtons: React.FC = () => {
   const viewRoomUnavailable = !previewHosting && isHost && roomUnavailable;
   const viewRoomCode = previewHosting ? '0000' : roomCode;
   const viewIsHost = previewHosting ? true : isHost;
-  const viewParticipants: Participant[] = previewHosting
+  // 이름은 명단에서 가져옵니다. 게스트는 호스트가 보낸 명단이 있으면 다른 게스트까지 보여줍니다.
+  const roster = presence.peers;
+  // 게스트의 연결 목록에서 자신이 아닌 쪽이 호스트입니다.
+  const hostId = isHost ? null : participants.find(participant => participant.id !== clientId)?.id;
+  const hostState = participants.find(participant => participant.id === hostId)?.connectionState;
+  const rows: Participant[] = !isHost && roster.length
+    ? roster.map(peer => ({
+        id: peer.id,
+        connectionState: peer.id === clientId ? 'connected' : peer.id === hostId ? hostState : peer.away ? 'connecting' : 'connected',
+      }))
+    : participants;
+  const toView = ({ id, connectionState }: Participant): RoomParticipant => {
+    const peer = roster.find(entry => entry.id === id);
+    const isSelf = id === clientId;
+    const fromHost = isSelf ? isHost : id === hostId && !isHost;
+    // 명단에 아직 없으면 내 이름과 역할만 압니다.
+    const fallback = fromHost ? 'Host' : 'Guest';
+    return {
+      id,
+      connectionState,
+      isSelf,
+      isHost: fromHost,
+      number: peer?.number ?? (fromHost ? 0 : null),
+      name: peer ? peerLabel({ ...peer, name: isSelf ? displayName : peer.name }) : (isSelf && displayName) || fallback,
+    };
+  };
+  const viewParticipants: RoomParticipant[] = previewHosting
     ? [
-        { id: clientId, name: 'You', connectionState: 'connected' },
+        { id: clientId, name: displayName || 'Host', number: 0, isSelf: true, isHost: true, connectionState: 'connected' },
         ...previewHosting.guests.map((name, index) => ({
           id: `preview-guest-${index}`,
           name,
+          number: index + 1,
+          isSelf: false,
+          isHost: false,
           connectionState: (['connected', 'connecting', 'failed'] as ConnectionState[])[index % 3],
         })),
       ]
-    : participants;
+    : rows.map(toView);
+  // 이름을 비워 두면 다른 사람에게 보이는 이름
+  const nameFallback = peerLabel({ name: '', number: roster.find(peer => peer.id === clientId)?.number ?? (isHost ? 0 : 1) });
   const viewExpiresAt = previewHosting ? previewHosting.expiresAt : roomExpiresAt;
   const viewSessionStatus = previewHosting ? previewHosting.sessionStatus : session.status;
   const viewAllowCountdown = previewHosting ? (previewHosting.allowing ? 60 : null) : allowCountdown;
@@ -555,6 +615,7 @@ const CollaborationButtons: React.FC = () => {
           </button>
           {collaborationMenu.open && (
             <div className={styles.collaborationDropdown}>
+              <NameField className={styles.menuName} onFocus={collaborationMenu.pin} />
               <button
                 className={styles.dropdownItem}
                 onClick={handleStartHost}
@@ -666,152 +727,21 @@ const CollaborationButtons: React.FC = () => {
           </button>
           
           {showParticipantsDropdown && (
-            <div className={styles.participantsDropdown}>
-              <div className={styles.participantsList}>
-                <div className={styles.participantsTitle}>
-                  Participants ({viewParticipants.length}/4)
-                </div>
-                {viewRoomUnavailable && (
-                  <div className={styles.roomExpiryHint}>
-                    The room code no longer works. New participants cannot join.
-                  </div>
-                )}
-                {viewIsHost && !viewRoomUnavailable && (() => {
-                  const expiry = formatRoomExpiry(viewExpiresAt, expiryNow);
-                  if (!expiry) return null;
-                  return (
-                    <div className={styles.roomExpiry} title="Room lifetime is set by the server when the room is created">
-                      <span>{expiry.label}</span>
-                      <span className={expiry.expired ? styles.roomExpiryExpired : styles.roomExpiryRemaining}>
-                        {expiry.remaining}
-                      </span>
-                    </div>
-                  );
-                })()}
-                {viewIsHost && !viewRoomUnavailable && viewSessionStatus === 'signed-out' && (
-                  <div className={styles.roomExpiryHint}>
-                    Rooms created while signed in last 6 hours (1 hour otherwise).{' '}
-                    <button type="button" className={styles.roomExpiryLogin} onClick={openJaceLoginWindow}>
-                      Log in
-                    </button>
-                  </div>
-                )}
-                {viewParticipants.map((participant) => {
-                  const getConnectionStateIcon = (state?: ConnectionState) => {
-                    switch (state) {
-                      case 'connected':
-                        return (
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={styles.connectionIcon} style={{ color: 'var(--connection-good)' }}>
-                            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" fill="currentColor" />
-                          </svg>
-                        );
-                      case 'connecting':
-                        return (
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={styles.connectionIcon} style={{ color: 'var(--connection-fair)' }}>
-                            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" fill="none" strokeDasharray="4 4" />
-                          </svg>
-                        );
-                      case 'disconnected':
-                      case 'failed':
-                      case 'closed':
-                        return (
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={styles.connectionIcon} style={{ color: 'var(--connection-poor)' }}>
-                            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" fill="none" />
-                            <line x1="8" y1="8" x2="16" y2="16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                            <line x1="16" y1="8" x2="8" y2="16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                          </svg>
-                        );
-                      default:
-                        return (
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={styles.connectionIcon} style={{ color: 'var(--connection-unknown)' }}>
-                            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" fill="none" />
-                          </svg>
-                        );
-                    }
-                  };
-
-                  const getConnectionStateText = (state?: ConnectionState) => {
-                    switch (state) {
-                      case 'connected':
-                        return 'Connected';
-                      case 'connecting':
-                        return 'Connecting...';
-                      case 'disconnected':
-                        return 'Disconnected';
-                      case 'failed':
-                        return 'Failed';
-                      case 'closed':
-                        return 'Closed';
-                      default:
-                        return 'Unknown';
-                    }
-                  };
-
-                  const isSelf = participant.id === clientId;
-                  const canKick = viewIsHost && !isSelf;
-
-                  return (
-                    <div key={participant.id} className={styles.participantItem} title={getConnectionStateText(participant.connectionState)}>
-                      {getConnectionStateIcon(participant.connectionState)}
-                      <span className={styles.participantName}>{participant.name}</span>
-                      {canKick && (
-                        <button
-                          className={styles.kickButton}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            viewHandleKick(participant.id);
-                          }}
-                          title={`Kick ${participant.name}`}
-                        >
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                            <path d="M6 6L18 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                          </svg>
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-                {viewIsHost && (
-                  <div className={styles.dropdownFooter}>
-                    <div className={styles.footerButtons}>
-                      {viewAllowCountdown !== null && viewAllowCountdown > 0 ? (
-                        <div className={styles.countdownDisplay}>
-                          Allow: {viewAllowCountdown}s
-                        </div>
-                      ) : (
-                        <button
-                          className={styles.allowButton}
-                          onClick={viewHandleAllow}
-                          disabled={viewRoomUnavailable}
-                          title="Allow participants to join for 1 minute"
-                        >
-                          Allow 1min
-                        </button>
-                      )}
-                      <button
-                        className={styles.stopHostButton}
-                        onClick={viewHandleStop}
-                        title="Stop hosting"
-                      >
-                        Stop Hosting
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {!viewIsHost && (
-                  <div className={styles.dropdownFooter}>
-                    <button
-                      className={styles.stopHostButton}
-                      onClick={handleLeave}
-                      title="Leave session"
-                    >
-                      Leave
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
+            <RoomPanel
+              participants={viewParticipants}
+              roomCode={viewRoomCode}
+              isHost={viewIsHost}
+              roomUnavailable={viewRoomUnavailable}
+              expiresAt={viewExpiresAt}
+              now={expiryNow}
+              signedOut={viewSessionStatus === 'signed-out'}
+              allowCountdown={viewAllowCountdown}
+              nameFallback={nameFallback}
+              onAllow={viewHandleAllow}
+              onStop={viewHandleStop}
+              onKick={viewHandleKick}
+              onLeave={handleLeave}
+            />
           )}
         </div>
       )}

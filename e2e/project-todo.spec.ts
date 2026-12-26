@@ -303,7 +303,6 @@ test('keeps each side of a room to its own list, also after a peer retry', async
     await host.getByTitle('Collaboration', { exact: true }).hover();
     await host.getByTitle('Start hosting a new session', { exact: true }).click();
     await expect(host.getByText(note)).toBeVisible();
-    await host.getByTitle('Room participants', { exact: true }).click();
     await host.getByTitle('Allow participants to join for 1 minute', { exact: true }).click();
     await host.getByTitle('Room participants', { exact: true }).click();
     await guest.getByTitle('Collaboration', { exact: true }).hover();

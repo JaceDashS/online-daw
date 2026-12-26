@@ -76,6 +76,8 @@ flowchart LR
 
 ---
 
+초대 링크는 웹에서 현재 페이지 주소를 쓰고, 데스크톱 앱에서는 `index.html`의 `<link rel="canonical">` 주소를 씁니다(`src/core/sync/inviteLink.ts`). 다른 주소에 배포하면 그 태그도 바꿉니다.
+
 ## 예전 주소 (사용 금지)
 
 | 예전 | 현재 |

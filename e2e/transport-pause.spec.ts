@@ -112,7 +112,6 @@ async function joinedPages(browser: Browser): Promise<{ host: Page; guest: Page;
 
   await host.getByTitle('Collaboration', { exact: true }).hover();
   await host.getByTitle('Start hosting a new session', { exact: true }).click();
-  await host.getByTitle('Room participants', { exact: true }).click();
   await host.getByTitle('Allow participants to join for 1 minute', { exact: true }).click();
   await host.getByTitle('Room participants', { exact: true }).click();
   await guest.getByTitle('Collaboration', { exact: true }).hover();

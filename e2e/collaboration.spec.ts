@@ -39,7 +39,6 @@ test('shares snapshots and live edits over native WebRTC while keeping mute and 
 
     await host.getByTitle('Collaboration', { exact: true }).hover();
     await host.getByTitle('Start hosting a new session', { exact: true }).click();
-    await host.getByTitle('Room participants', { exact: true }).click();
     await host.getByTitle('Allow participants to join for 1 minute', { exact: true }).click();
     await host.getByTitle('Room participants', { exact: true }).click();
     await guest.getByTitle('Collaboration', { exact: true }).hover();
@@ -119,7 +118,6 @@ async function hostAndJoin(host: Page, guest: Page, code: string): Promise<void>
   if (host.url() === 'about:blank') await host.goto('/');
   await host.getByTitle('Collaboration', { exact: true }).hover();
   await host.getByTitle('Start hosting a new session', { exact: true }).click();
-  await host.getByTitle('Room participants', { exact: true }).click();
   await host.getByTitle('Allow participants to join for 1 minute', { exact: true }).click();
   await guest.goto('/');
   await guest.getByTitle('Collaboration', { exact: true }).hover();
