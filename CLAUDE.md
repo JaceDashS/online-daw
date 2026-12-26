@@ -41,7 +41,7 @@ The jace-s settings (`VITE_API_URL`, `VITE_SITE_URL`, `VITE_NOTICE_APP_ID`, `VIT
 - `src/store/projectState.ts` holds the single mutable `Project` (`getProject` / `setProject` / `updateProjectImmutable`) and keeps the part/track indexes. It also tracks a document generation counter that is bumped when a whole project is replaced.
 - Mutations go through action modules: `projectActions.ts`, `midiPartActions.ts`, `actions/noteActions.ts` and `actions/trackActions.ts`. Each action fires typed events from `projectEvents.ts` (`notifyProjectChange`, `notifyTrackChange`, `notifyMidiPartChange`, `notifyMidiNoteChange`).
 - Everything downstream subscribes to those events: React hooks and components, the playback engine (live edits during playback), and collaboration sync. A mutation that skips the notify call will not reach playback or peers.
-- Undo/redo (`store/history/`) has two levels. Note-level history lives per MIDI part and is replayed via note patches (`replayNotes.ts`). Part-level history covers parts and tracks. Pending note history is flushed before a part-level entry is recorded.
+- Undo/redo (`store/history/`) has two levels. Note-level history lives per MIDI part and is replayed via note patches (`replayNotes.ts`). Part-level history covers parts, tracks, tempo, meter and mixer/effect edits (user edits go through `actions/userEdits.ts`). Pending note history is flushed before a part-level entry is recorded.
 - `projectMigration.ts` upgrades legacy project shapes on load. `uiStore.tsx` is React Context for UI-only state.
 
 ### Timing model

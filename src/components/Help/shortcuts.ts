@@ -19,7 +19,9 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       ['Ctrl+Shift+S', 'Save as (desktop app)'],
       ['Ctrl+Z', 'Undo'],
       ['Ctrl+Y or Ctrl+Shift+Z', 'Redo'],
-      ['Ctrl+D', 'Duplicate the selected part or notes'],
+      ['Ctrl+A', 'Select all parts, or all notes in the piano roll'],
+      ['Ctrl+C, Ctrl+X, Ctrl+V', 'Copy, cut, or paste at the playhead'],
+      ['Ctrl+D', 'Duplicate the selected parts or notes'],
       ['Enter', 'Merge the selected parts or notes'],
       ['Delete or Backspace', 'Delete the selection'],
       ['Q', 'Toggle quantize'],
@@ -91,7 +93,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   {
     title: 'Velocity and sustain',
     items: [
-      ['Drag a velocity bar', 'Change the velocity'],
+      ['Drag a velocity bar', 'Change the velocity, of all selected notes together'],
       ['Alt+drag on the sustain tab', 'Draw a pedal range'],
       ['Drag a pedal range edge', 'Resize it'],
       ['Delete', 'Remove the selected pedal range'],
@@ -105,6 +107,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       ['Double-click volume or pan', 'Reset it'],
       ['Wheel over volume, pan, BPM or zoom', 'Change the value'],
       ['Drag BPM up or down', 'Change the tempo'],
+      ['Enter in the BPM box', 'Confirm the tempo'],
       ['Arrow Up or Down on an effect', 'Reorder the effect'],
     ],
   },

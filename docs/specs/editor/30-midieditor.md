@@ -67,3 +67,13 @@
 - Result: 노트가 선택되고 길이는 바뀌지 않는다.
 
 [Design](../../design/editor/30-midieditor.md#note-press-zones) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#select-a-narrow-note)
+
+## Velocity Drag
+
+선택한 노트의 벨로시티 막대를 끌면 선택한 노트가 모두 같은 양만큼 바뀌고 각각 1에서 127 안에 머문다. 놓기 전에 되돌아오면 처음의 차이가 되살아난다. 선택하지 않은 노트의 막대는 그 노트만 바꾼다. 끄는 동안 값을 보인다. 겹친 막대는 선택한 노트가 위에 있고 포인터 아래의 막대에 테두리가 생긴다. 실행 취소 한 단계이며 방에는 묶음 하나로 간다.
+
+- Input: 벨로시티 96과 88인 선택한 노트 두 개
+- Steps: 한 막대를 위로 크게 끌었다가 처음 위치로 되돌린다.
+- Result: 127과 127이 되었다가 96과 88로 돌아온다.
+
+[Design](../../design/editor/30-midieditor.md#velocity-drag) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#velocity-drag)

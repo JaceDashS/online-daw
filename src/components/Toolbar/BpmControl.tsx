@@ -191,6 +191,8 @@ const BpmControl: React.FC<BpmControlProps> = ({ initialBpm = 120, onBpmChange }
             onChange={handleInputChange}
             onFocus={handleInputFocus}
             onBlur={handleInputBlur}
+            // Enter로 입력을 확정한다. 남겨 두면 다음 조작 도중에 반영되어 그 조작의 되돌리기 단계가 나뉜다.
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
           />
         </div>
       </div>

@@ -321,3 +321,36 @@ test('refuses every File, New entry for the host and the guest of a room', async
     await Promise.all([guestContext.close(), hostContext.close()]);
   }
 });
+
+test('restores a deleted track with its parts on the other side', async ({ browser }) => {
+  const options = { baseURL: appOrigin, viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' } as const;
+  const hostContext = await browser.newContext(options);
+  const guestContext = await browser.newContext(options);
+  const signaling = createSignalingFixture();
+  try {
+    await signaling.install(hostContext);
+    await signaling.install(guestContext);
+    const host = await hostContext.newPage();
+    const guest = await guestContext.newPage();
+    await importQaProject(host);
+    await hostAndJoin(host, guest, signaling.roomCode);
+    await expect(trackHeader(guest, 'QA Piano')).toBeVisible({ timeout: joinTimeout });
+    // 참가자 패널이 트랙 목록을 가리지 않게 닫는다.
+    await host.getByTitle('Room participants', { exact: true }).click();
+    const names = (page: Page) => page.locator('[class*="trackName"]').filter({ hasText: /^QA / }).allTextContents();
+    const order = await names(host);
+
+    for (const [actor, peer] of [[host, guest], [guest, host]]) {
+      await trackHeader(actor, 'QA Piano').getByTitle('Delete Track', { exact: true }).click();
+      await expect(peer.locator('[data-part-id]')).toHaveCount(1);
+      await actor.keyboard.press('Control+z');
+      for (const page of [actor, peer]) {
+        await expect(page.locator('[data-part-id]')).toHaveCount(4);
+        await expect.poll(() => names(page)).toEqual(order);
+      }
+    }
+  } finally {
+    await hostContext.close();
+    await guestContext.close();
+  }
+});

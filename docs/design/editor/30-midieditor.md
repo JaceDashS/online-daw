@@ -107,3 +107,13 @@ flowchart LR
 - Result: 뒤 노트의 시작을 조절한다.
 
 [Specification](../../specs/editor/30-midieditor.md#note-press-zones) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#select-a-narrow-note) · [Architecture](../../architecture/20-data-flow.md)
+
+## Velocity Drag
+
+[MidiEditor](../../../src/components/MidiEditor/MidiEditor.tsx)가 누를 때의 값을 보관하고 `dragVelocities`로 이동량을 더해 미리보기를 만든다. 놓을 때 `updateMultipleNotesInMidiPart`를 한 번 부른다. 끄는 동안 상대가 바꾼 노트는 건너뛴다.
+
+- Input: 잡은 막대의 노트, 선택, 세로 이동량
+- Output: 노트 `patch` 하나
+- Scenario: 선택한 두 노트 중 하나를 20 올리면 둘 다 20 올라간다.
+
+[Specification](../../specs/editor/30-midieditor.md#velocity-drag) · [Test cases](../../testing/test-cases/editor/30-midieditor.md#velocity-drag) · [Architecture](../../architecture/20-data-flow.md)

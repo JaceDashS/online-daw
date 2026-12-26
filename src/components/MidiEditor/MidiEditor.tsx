@@ -2,7 +2,8 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMe
 import styles from './MidiEditor.module.css';
 import { subscribeToProjectChanges, getMidiPartNotes } from '../../store/projectStore';
 import { getProject, findMidiPartById } from '../../store/projectState';
-import { updateNoteInMidiPart } from '../../store/actions/noteActions';
+import { updateNoteInMidiPart, updateMultipleNotesInMidiPart } from '../../store/actions/noteActions';
+import { sameNote } from '../../store/history/replayNotes';
 // getRenderableNoteRange는 Tick 기반으로 직접 계산하므로 제거 (SMF 표준 정합)
 import { useUIState, isSplitMode } from '../../store/uiStore';
 import { useCursorModeKeyboard } from '../../hooks/useCursorModeKeyboard';
@@ -24,7 +25,7 @@ import PianoOctave from './PianoOctave';
 import MeasureRuler from '../EventDisplay/MeasureRuler';
 import { EditorHeader } from './EditorHeader';
 import { PianoRoll } from './PianoRoll';
-import { EditorFooter } from './EditorFooter';
+import { EditorFooter, type VelocityPreview } from './EditorFooter';
 import { PlaybackPlayhead } from './PlaybackPlayhead';
 import { AudioEngine } from '../../core/audio/AudioEngine';
 import type { DrawingNote, MidiEditorProps } from './MidiEditorTypes';
@@ -39,7 +40,8 @@ import {
   getVelocityColor,
   getVelocityBorderColor,
   calculateLanePositions as calculateLanePositionsPure,
-  initialScrollTop
+  initialScrollTop,
+  dragVelocities,
 } from './MidiEditorCalculations';
 
 const isSilentDrumNote = (note: number) => getDrumKeyName(note) === null;
@@ -266,12 +268,8 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
   // 클릭한 노트의 인덱스 (여러 노트 드래그 시 그립 위치 유지용)
   const [clickedNoteIndex, setClickedNoteIndex] = useState<number>(MIDI_EDITOR_CONSTANTS.INITIAL_CLICKED_NOTE_INDEX);
 
-  // 벨로시티 조정 관련 상태
-  const [isAdjustingVelocity, setIsAdjustingVelocity] = useState(false);
-  const [adjustingVelocityNoteIndex, setAdjustingVelocityNoteIndex] = useState<number>(-1);
-  const [velocityAdjustStartPos, setVelocityAdjustStartPos] = useState<{ y: number; originalVelocity: number } | null>(null);
-  // 미리보기 벨로시티 (드래그 중 UI 업데이트용, 실제 데이터는 드롭 시에만 업데이트)
-  const [previewVelocity, setPreviewVelocity] = useState<{ noteIndex: number; velocity: number } | null>(null);
+  // 벨로시티 끌기 중의 미리보기. 실제 데이터는 버튼을 놓을 때 한 번에 바꾼다.
+  const [velocityPreview, setVelocityPreview] = useState<VelocityPreview | null>(null);
   
   // 서스테인 페달 조정 관련 상태
   
@@ -1115,71 +1113,44 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     };
   }, [getPlaybackTimeFromRuler, isDraggingRulerPlayhead, ui]);
 
-  // 벨로시티 조절 로직 (드래그 중에는 미리보기만, 드롭 시에만 실제 업데이트)
-  const currentPreviewVelocityRef = useRef<{ noteIndex: number; velocity: number } | null>(null);
-  useEffect(() => {
-    if (!isAdjustingVelocity || adjustingVelocityNoteIndex === -1 || !velocityAdjustStartPos || !velocityGraphAreaRef.current) {
-      const timer = window.setTimeout(() => {
-        setPreviewVelocity(null);
-        currentPreviewVelocityRef.current = null;
-      }, 0);
-      return () => window.clearTimeout(timer);
-    }
-
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!velocityGraphAreaRef.current || !velocityAdjustStartPos) return;
-      
-      const rect = velocityGraphAreaRef.current.getBoundingClientRect();
-      const currentY = e.clientY - rect.top;
-      
-      // 벨로시티 그래프 영역의 높이를 가져옴 (최대 127에 해당)
-      const velocityBarHeight = rect.height;
-      if (velocityBarHeight <= 0) return;
-      
-      // Y 좌표를 벨로시티 값으로 변환 (아래쪽이 높은 값, 위쪽이 낮은 값)
-      // bottom: 0 = velocity 127, top: height = velocity 0
-      const relativeY = Math.max(0, Math.min(velocityBarHeight, velocityBarHeight - currentY));
-      const velocityRatio = relativeY / velocityBarHeight;
-      const newVelocity = Math.round(velocityRatio * 127);
-      
-      // 벨로시티 미리보기 업데이트 (0-127 범위로 클램핑)
-      // 실제 데이터는 업데이트하지 않고 UI만 업데이트
-      const clampedVelocity = Math.max(0, Math.min(127, newVelocity));
-      
-      // 노트 인덱스가 유효한지 확인
-      if (adjustingVelocityNoteIndex >= 0 && adjustingVelocityNoteIndex < partNotes.length) {
-        const previewValue = { noteIndex: adjustingVelocityNoteIndex, velocity: clampedVelocity };
-        currentPreviewVelocityRef.current = previewValue;
-        setPreviewVelocity(previewValue);
-      }
+  /**
+   * 벨로시티 막대 끌기. 선택한 노트의 막대면 선택한 노트 모두를, 아니면 그 노트만 같은 양만큼 바꾼다.
+   */
+  const velocityDragCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => velocityDragCleanupRef.current?.(), []);
+  const startVelocityDrag = (grabbed: number, clientY: number) => {
+    const notes = getMidiPartNotes(partId);
+    const height = velocityGraphAreaRef.current?.getBoundingClientRect().height ?? 0;
+    if (!notes[grabbed] || height <= 0) return;
+    const targets = selectedNotes.has(grabbed) ? [...selectedNotes].filter(index => notes[index]) : [grabbed];
+    const originals = new Map(targets.map(index => [index, notes[index].velocity ?? 100]));
+    let values = originals;
+    const move = (e: MouseEvent) => {
+      values = dragVelocities(originals, Math.round(((clientY - e.clientY) / height) * 127));
+      setVelocityPreview({ grabbed, values });
     };
-
-    const handleMouseUp = () => {
-      // 드롭 시에만 실제 벨로시티 업데이트 (성능 최적화)
-      // ref를 사용하여 최신 값 보장
-      const finalVelocity = currentPreviewVelocityRef.current;
-      if (finalVelocity && finalVelocity.noteIndex === adjustingVelocityNoteIndex) {
-        // 노트 인덱스가 유효한지 확인
-        if (finalVelocity.noteIndex >= 0 && finalVelocity.noteIndex < partNotes.length) {
-          updateNoteInMidiPart(partId, finalVelocity.noteIndex, { velocity: finalVelocity.velocity }, false);
-        }
-      }
-      
-      setIsAdjustingVelocity(false);
-      setAdjustingVelocityNoteIndex(-1);
-      setVelocityAdjustStartPos(null);
-      setPreviewVelocity(null);
-      currentPreviewVelocityRef.current = null;
+    const stop = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', finish);
+      window.removeEventListener('blur', finish);
+      velocityDragCleanupRef.current = null;
+      setVelocityPreview(null);
     };
-
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
-
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+    const finish = () => {
+      stop();
+      // 끄는 동안 상대가 바꾼 노트에는 적용하지 않는다.
+      const live = getMidiPartNotes(partId);
+      updateMultipleNotesInMidiPart(partId, [...values]
+        .filter(([index, velocity]) => velocity !== originals.get(index) && live[index] && sameNote(live[index], notes[index]))
+        .map(([noteIndex, velocity]) => ({ noteIndex, changes: { velocity } })));
     };
-  }, [isAdjustingVelocity, adjustingVelocityNoteIndex, velocityAdjustStartPos, partId, partNotes]);
+    velocityDragCleanupRef.current?.();
+    velocityDragCleanupRef.current = stop;
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', finish);
+    window.addEventListener('blur', finish);
+    setVelocityPreview({ grabbed, values });
+  };
 
   return (
     <div 
@@ -1414,10 +1385,8 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
           pianoRollContainerRef={pianoRollContainerRef}
           velocityDisplayRef={velocityDisplayRef}
           velocityGraphAreaRef={velocityGraphAreaRef}
-          setIsAdjustingVelocity={setIsAdjustingVelocity}
-          setAdjustingVelocityNoteIndex={setAdjustingVelocityNoteIndex}
-          setVelocityAdjustStartPos={setVelocityAdjustStartPos}
-          previewVelocity={previewVelocity}
+          onVelocityDragStart={startVelocityDrag}
+          velocityPreview={velocityPreview}
           selectedNotes={selectedNotes}
           isRedThemeActive={isRedThemeActive}
           selectedSustainRange={selectedSustainRange}

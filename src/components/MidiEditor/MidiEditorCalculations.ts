@@ -320,3 +320,12 @@ export function initialScrollTop(
   if (pitches.length === 0 && drumRange && bottom - top > viewHeight) return clamp(bottom - viewHeight);
   return clamp((top + bottom - viewHeight) / 2);
 }
+
+/**
+ * 벨로시티 막대를 `delta`만큼 끌었을 때의 값. 항상 처음 값에서 계산하므로 한계에 걸렸다가
+ * 되돌아오면 노트 사이의 차이가 되살아난다. 움직이지 않으면 처음 값을 그대로 둔다.
+ */
+export function dragVelocities(originals: ReadonlyMap<number, number>, delta: number): Map<number, number> {
+  return new Map([...originals].map(([index, velocity]) =>
+    [index, delta ? Math.max(1, Math.min(127, velocity + delta)) : velocity]));
+}

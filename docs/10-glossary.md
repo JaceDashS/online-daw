@@ -156,3 +156,15 @@ One ordered transport message carrying a byte slice of a logical collaboration m
 - Definition: The length given to a note created by a double-click or the draw tool: 1/4, 1/8, 1/16, 1/32 or the last used one.
 - Code: `noteLengthTicks` in `src/store/noteToolStore.ts`.
 - Related documentation: [First Song](specs/app/90-first-song.md#note-length).
+
+## Edit Gesture
+
+- Definition: One continuous user change of a value, such as a fader drag or wheel steps less than a second apart. It is one undo step.
+- Code: `src/store/actions/userEdits.ts`.
+- Related documentation: [Undo History](specs/app/95-undo-history.md).
+
+## Internal Clipboard
+
+- Definition: The copy of parts or notes kept inside the app. It is separate from the system clipboard used by text fields.
+- Code: `src/store/actions/clipboardActions.ts`.
+- Related documentation: [Clipboard](specs/editor/50-clipboard.md).

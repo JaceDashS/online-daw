@@ -10,7 +10,7 @@ import {
 import { summarizeClipNotes, visibleClipTicks } from '../../src/components/EventDisplay/clipThumbnail';
 import { createPartTimeMapper } from '../../src/domain/timing/partTimeMapper';
 import { createArrangementGrid } from '../../src/components/EventDisplay/arrangementGrid';
-import { calculateLanePositions, findLaneByPitch, findResizeHandle, initialScrollTop, pencilNoteRange } from '../../src/components/MidiEditor/MidiEditorCalculations';
+import { calculateLanePositions, findLaneByPitch, findResizeHandle, initialScrollTop, pencilNoteRange, dragVelocities } from '../../src/components/MidiEditor/MidiEditorCalculations';
 import { faderPositionToVolume, formatVolumeDb, volumeToFaderPosition } from '../../src/utils/volumeFader';
 import { DRUM_NOTES, getDrumKeyName } from '../../src/components/MidiEditor/drumKeyNames';
 import { noteLengthTicks } from '../../src/store/noteToolStore';
@@ -205,4 +205,13 @@ test('only the chosen tracks of a large file are imported', () => {
   const picked = selectImportTracks(source, new Set(['t1', 't11']));
   assert.deepEqual(picked.tracks.map(track => track.id), ['t1', 't11']);
   assert.deepEqual(picked.midiParts.map(part => part.id), ['p-t1', 'p-t11']);
+});
+
+test('a velocity drag moves every note by the same amount within 1 to 127 and keeps the relations', () => {
+  const originals = new Map([[0, 120], [1, 60], [2, 5]]);
+  assert.deepEqual([...dragVelocities(originals, 20).values()], [127, 80, 25]);
+  assert.deepEqual([...dragVelocities(originals, -80).values()], [40, 1, 1]);
+  // 한계에 걸린 뒤에도 처음 값에서 다시 계산하므로 차이가 되살아난다.
+  assert.deepEqual([...dragVelocities(originals, 0).values()], [120, 60, 5]);
+  assert.deepEqual([...dragVelocities(originals, -4).values()], [116, 56, 1]);
 });

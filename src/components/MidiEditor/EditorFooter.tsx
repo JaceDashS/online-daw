@@ -9,6 +9,15 @@ import type { VisibleNote, SustainRange } from '../../hooks/useMidiEditorData';
 import { getVelocityColor, getVelocityBorderColor } from './MidiEditorCalculations';
 import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 
+/** 끄는 중인 벨로시티 값. `grabbed`는 잡은 막대의 노트 인덱스이다. */
+export interface VelocityPreview {
+  grabbed: number;
+  values: ReadonlyMap<number, number>;
+}
+
+const PITCH_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const pitchName = (note: number) => `${PITCH_NAMES[note % 12]}${Math.floor(note / 12) - 1}`;
+
 /**
  * EditorFooter 컴포넌트 Props
  */
@@ -34,11 +43,9 @@ export interface EditorFooterProps {
   velocityDisplayRef: React.RefObject<HTMLDivElement | null>;
   velocityGraphAreaRef: React.RefObject<HTMLDivElement | null>;
   // 벨로시티 조정 관련
-  setIsAdjustingVelocity?: (value: boolean) => void;
-  setAdjustingVelocityNoteIndex?: (value: number) => void;
-  setVelocityAdjustStartPos?: (value: { y: number; originalVelocity: number } | null) => void;
+  onVelocityDragStart?: (noteIndex: number, clientY: number) => void;
   // 미리보기 벨로시티 (드래그 중 UI 업데이트용)
-  previewVelocity?: { noteIndex: number; velocity: number } | null;
+  velocityPreview?: VelocityPreview | null;
   // 선택된 노트 인덱스 Set
   selectedNotes: Set<number>;
   // 빨간색 테마 활성화 여부 (v 키로 토글, 선택된 노트의 벨로시티 바에 적용)
@@ -98,10 +105,8 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
   releaseMomentumBlock,
   velocityDisplayRef,
   velocityGraphAreaRef,
-  setIsAdjustingVelocity,
-  setAdjustingVelocityNoteIndex,
-  setVelocityAdjustStartPos,
-  previewVelocity,
+  onVelocityDragStart,
+  velocityPreview,
   selectedNotes,
   isRedThemeActive = false,
   selectedSustainRange,
@@ -413,9 +418,8 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
               // 노트는 파트 내부의 상대 위치로 저장되어 있음
               const noteX = noteStartTime * (pixelsPerSecond || initialPixelsPerSecond);
               // 미리보기 벨로시티가 있으면 사용, 없으면 노트의 실제 벨로시티 사용
-              const velocity = (previewVelocity?.noteIndex === index) 
-                ? previewVelocity.velocity 
-                : (note.velocity ?? 100);
+              const velocity = velocityPreview?.values.get(index) ?? note.velocity ?? 100;
+              const isGrabbed = velocityPreview?.grabbed === index;
               const velocityPercent = (velocity / 127) * 100;
               const isSelected = selectedNotes.has(index);
               
@@ -441,6 +445,9 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
               return (
                 <div
                   key={`velocity-${index}`}
+                  data-velocity-pitch={note.note}
+                  data-velocity={velocity}
+                  title={`${pitchName(note.note)} velocity ${velocity}`}
                   className={`${styles.velocityBarInFooter} ${isSelected ? styles.velocityBarSelected : ''} ${isSelected && isRedThemeActive ? styles.velocityBarSelectedRed : ''}`}
                   style={{
                     position: 'absolute',
@@ -454,24 +461,34 @@ export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
                     cursor: 'ns-resize',
                     pointerEvents: 'auto',
                     boxShadow: isSelected && isRedThemeActive ? '0 0 4px rgba(255, 165, 0, 0.5)' : (isSelected ? '0 0 4px rgba(42, 90, 158, 0.5)' : 'none'),
+                    // 화음의 막대는 겹치므로 선택한 노트를 위에 두어 먼저 잡히게 한다.
+                    zIndex: isGrabbed ? 3 : isSelected ? 2 : 1,
+                    outline: isGrabbed ? '1px solid var(--text-primary)' : undefined,
                   }}
                   onMouseDown={(e) => {
+                    if (e.button !== 0) return;
                     e.stopPropagation();
                     e.preventDefault();
-                    setIsAdjustingVelocity?.(true);
-                    setAdjustingVelocityNoteIndex?.(index);
-                    if (velocityGraphAreaRef.current) {
-                      const rect = velocityGraphAreaRef.current.getBoundingClientRect();
-                      const startY = e.clientY - rect.top;
-                      setVelocityAdjustStartPos?.({
-                        y: startY,
-                        originalVelocity: velocity,
-                      });
-                    }
+                    onVelocityDragStart?.(index, e.clientY);
                   }}
                 />
               );
             })}
+            
+            {/* 잡은 노트의 값. 여러 노트를 함께 바꾸면 개수도 보인다. */}
+            {velocityTabSelection === 'velocity' && velocityPreview && visibleNotes
+              .filter(({ index }) => index === velocityPreview.grabbed)
+              .map(({ note, index, startTime }) => (
+                <div
+                  key="velocity-value"
+                  className={styles.velocityValue}
+                  role="status"
+                  style={{ left: `${startTime * (pixelsPerSecond || initialPixelsPerSecond) + 14}px` }}
+                >
+                  {pitchName(note.note)}: {velocityPreview.values.get(index)}
+                  {velocityPreview.values.size > 1 && ` (${velocityPreview.values.size} notes)`}
+                </div>
+              ))}
             
             {/* 서스테인 페달 표시 (단일 레인) */}
             {velocityTabSelection === 'sustain' && (() => {

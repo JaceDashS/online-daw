@@ -306,3 +306,12 @@
 - Test — [narrow-note.spec.ts](../../../../e2e/narrow-note.spec.ts) — split and draw modes work on a note
 
 [Specification](../../../specs/editor/30-midieditor.md#note-press-zones) · [Design](../../../design/editor/30-midieditor.md#note-press-zones)
+
+## Velocity Drag
+
+- Input: 벨로시티 96과 88인 노트를 모두 선택
+- Steps: 막대를 올렸다가 처음 위치를 지나 내려 놓고 실행 취소한다. 선택을 비우고 한 막대만 끈다.
+- Result: 차이가 유지되며 실행 취소 한 번으로 돌아오고, 선택하지 않은 끌기는 한 노트만 바꾼다.
+- Test: `e2e/clipboard-undo.spec.ts` → "drags the velocity of the selected notes together", `scripts/unit-tests/timeline-ui-tests.ts`
+
+[Specification](../../../specs/editor/30-midieditor.md#velocity-drag) · [Design](../../../design/editor/30-midieditor.md#velocity-drag)
