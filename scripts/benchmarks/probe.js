@@ -107,6 +107,14 @@
     return result;
   };
 
+  // 分析器の読み取り
+  let analyserReads = 0;
+  const readTimeDomain = AnalyserNode.prototype.getFloatTimeDomainData;
+  AnalyserNode.prototype.getFloatTimeDomainData = function (...args) {
+    analyserReads += 1;
+    return readTimeDomain.apply(this, args);
+  };
+
   // ノード数
   const registry = new FinalizationRegistry(() => { nodes.live -= 1; });
   for (const name of [
@@ -258,6 +266,7 @@
         visibility: document.visibilityState,
         sockets: sockets.length,
         openAudioContexts: contexts.size,
+        analyserReads,
       };
     },
     cutSockets() {

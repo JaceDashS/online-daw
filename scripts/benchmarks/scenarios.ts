@@ -3,7 +3,7 @@ import { trackHeader } from '../../e2e/fixtures/sequencer';
 import { createSignalingFixture } from '../../e2e/fixtures/signaling';
 import {
   collectedMetrics, hideAndReturn, installProbe, launch, loadApp, measure, openMetrics, openPage,
-  openProject, performanceMetrics, play, sleep, stopButton, stopToStart, writeProject,
+  openProject, performanceMetrics, play, signInAdmin, sleep, stopButton, stopToStart, writeProject,
   type LaunchOptions, type Session,
 } from './harness';
 import { appOrigin } from '../../e2e/fixtures/origins';
@@ -45,18 +45,28 @@ async function prepare(page: Page, project: BenchProjectOptions) {
   return { loadMs, loadTasks, openProjectMs, idle, refreshMs, onsets: sampledOnsets(createBenchProject(project)) };
 }
 
-/** 조합 시나리오와 미터 비교가 함께 쓰는 한 번의 측정 */
-export function runLoad(options: RunOptions, meters = true): Promise<RunResult> {
+export type MeterMode = 'on' | 'off' | 'hidden';
+
+/** 조합 시나리오와 미터 비교가 함께 쓰는 한 번의 측정. `meters`가 없으면 화면을 바꾸지 않는다. */
+export function runLoad(options: RunOptions, meters?: MeterMode): Promise<RunResult> {
   return withSession(options, async (session) => {
     const page = await openPage(session);
     const cdp = await openMetrics(page);
+    if (meters) await signInAdmin(page);
     const prepared = await prepare(page, options.project);
     // 믹서를 숨기면 레벨 미터 구독이 모두 사라져 분석기 읽기 루프가 멈춘다.
-    if (!meters) await page.getByTitle('Hide Mixer', { exact: true }).click();
+    if (meters === 'hidden') await page.getByTitle('Hide Mixer', { exact: true }).click();
+    // 개발자 패널의 스위치는 믹서를 그대로 두고 미터만 끈다.
+    if (meters === 'off') {
+      const toggle = page.getByText('METER', { exact: true }).locator('..').getByRole('button');
+      await toggle.click();
+      await toggle.filter({ hasText: '[OFF]' }).waitFor();
+    }
     const loaded = await collectedMetrics(cdp);
 
     const cold = await play(page);
     const before = await performanceMetrics(cdp);
+    const atPlayStart = await page.evaluate(() => window.__bench.snapshot());
     const playing = await measure(page, 'playing', () => sleep(options.playSeconds * 1000));
     const after = await performanceMetrics(cdp);
     const atPlayEnd = await page.evaluate(() => window.__bench.snapshot());
@@ -86,6 +96,9 @@ export function runLoad(options: RunOptions, meters = true): Promise<RunResult> 
       ...prefixed('playing', summarizeWindow(playing, prepared.refreshMs, prepared.onsets)),
       'playing.mainThreadBusyPercent': Math.round((after.taskSeconds - before.taskSeconds) / seconds * 1000) / 10,
       'playing.scriptPercent': Math.round((after.scriptSeconds - before.scriptSeconds) / seconds * 1000) / 10,
+      'playing.stylePercent': Math.round((after.styleSeconds - before.styleSeconds) / seconds * 1000) / 10,
+      'playing.layoutPercent': Math.round((after.layoutSeconds - before.layoutSeconds) / seconds * 1000) / 10,
+      'playing.analyserReadsPerSecond': Math.round((atPlayEnd.analyserReads - atPlayStart.analyserReads) / seconds),
       'heapMB.loaded': loaded.heapMB,
       'heapMB.playing': playingHeap.heapMB,
       'heapMB.stopped': stoppedHeap.heapMB,

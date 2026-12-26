@@ -12,7 +12,7 @@ const USAGE = `Usage: npm run bench -- <scenario> [options]
 Scenarios
   load        one project size (--tracks, --notes)
   matrix      10/50/100 tracks x 1k/10k/100k notes
-  meters      level meters on and off (mixer shown or hidden)
+  meters      level meters on, level meters off, mixer hidden
   background  minimize the window during playback and return (headed only)
   reconnect   cut and restore a collaboration connection during playback
   session     long session (--duration, --interval, --edit-every, --restart-every, --pause-every)
@@ -108,15 +108,16 @@ try {
 
     if (scenario === 'load') {
       const project = size(10, 1000);
-      add(`${project.tracks}x${project.notes}`, runLoad, project);
+      add(`${project.tracks}x${project.notes}`, (options) => runLoad(options), project);
     } else if (scenario === 'matrix') {
       for (const tracks of [10, 50, 100]) {
-        for (const notes of [1000, 10_000, 100_000]) add(`${tracks}x${notes}`, runLoad, { tracks, notes });
+        for (const notes of [1000, 10_000, 100_000]) add(`${tracks}x${notes}`, (options) => runLoad(options), { tracks, notes });
       }
     } else if (scenario === 'meters') {
       const project = size(50, 10_000);
-      add('metersOn', (options) => runLoad(options, true), project);
-      add('metersOff', (options) => runLoad(options, false), project);
+      add('metersOn', (options) => runLoad(options, 'on'), project);
+      add('metersOff', (options) => runLoad(options, 'off'), project);
+      add('mixerHidden', (options) => runLoad(options, 'hidden'), project);
     } else if (scenario === 'background') {
       add('background', runBackground, size(10, 1000));
     } else if (scenario === 'reconnect') {
@@ -128,11 +129,12 @@ try {
     const columns: Record<string, Record<string, Aggregate>> = {};
     const raw: Record<string, unknown> = {};
     let env: ReturnType<typeof environment> | null = null;
-    for (const [name, run] of variants) {
-      const runs: RunResult[] = [];
-      const errors: string[] = [];
-      // 자체 점검은 판정이 목적이라 한 번이면 된다.
-      for (let i = 0; i < (scenario === 'selfcheck' ? 1 : repeats); i++) {
+    const collected = new Map(variants.map(([name]) => [name, { runs: [] as RunResult[], errors: [] as string[] }]));
+    // 자체 점검은 판정이 목적이라 한 번이면 된다.
+    for (let i = 0; i < (scenario === 'selfcheck' ? 1 : repeats); i++) {
+      // 기기 상태의 흐름이 한 변형에만 쌓이지 않도록 변형을 번갈아 잰다.
+      for (const [name, run] of variants) {
+        const { runs, errors } = collected.get(name)!;
         const started = Date.now();
         try {
           const result = await run();

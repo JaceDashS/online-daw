@@ -16,7 +16,7 @@ npm run bench -- --help
 | `selfcheck` | 200ms와 1500ms 메인 스레드 정지를 넣고 수치에 나타나는지 판정 | 30초 |
 | `load --tracks N --notes M` | 한 크기의 로딩·재생·메모리 | 1분 |
 | `matrix` | 트랙 10/50/100 × 노트 1천/1만/10만의 9조합 | 9분 |
-| `meters` | 레벨 미터를 켠 상태와 끈 상태 (기본 50트랙·1만 노트) | 2분 |
+| `meters` | 미터 켬, 미터 끔, 믹서 숨김 (기본 50트랙·1만 노트) | 3분 |
 | `background` | 재생 중 창을 최소화했다가 복귀 | 1분 30초 |
 | `reconnect` | 협업 재생 중 게스트 연결을 끊고 회복 | 1분 30초 |
 | `session --duration 3h` | 장시간 재생과 주기적 편집 | 지정한 시간 + 약 1분 |
@@ -64,6 +64,8 @@ Start-Process cmd -ArgumentList '/c npm run bench -- session --duration 3h > tmp
 | `longTask*` | `PerformanceObserver`의 50ms 이상 작업 |
 | `reactRender*`, `reactCommits` | 커밋마다의 루트 `actualDuration`(렌더 단계 시간, DOM 반영 시간은 제외) |
 | `heapMB.*` | 가비지 컬렉션 뒤의 JS 힙. 해석된 오디오 버퍼는 포함하지 않는다 |
+| `stylePercent`, `layoutPercent` | 재생 구간에서 메인 스레드가 스타일 계산과 레이아웃에 쓴 비율 |
+| `analyserReadsPerSecond` | 초당 `AnalyserNode` 파형 읽기 횟수. 채널 하나를 읽을 때 분석기 두 개(L, R)를 읽는다 |
 | `activeSources.*`, `peakActiveSources` | 시작했고 아직 `ended`가 오지 않은 음원. 앞서 예약한 음도 센다 |
 | `liveAudioNodes.*` | 생성 함수로 만든 노드 중 아직 수거되지 않은 수 |
 | `openAudioContexts` | 노드를 만든 `AudioContext` 중 닫지 않은 수. 닫힌 컨텍스트의 음원은 끝난 것으로 센다 |
@@ -74,7 +76,13 @@ Start-Process cmd -ArgumentList '/c npm run bench -- session --duration 3h > tmp
 
 예정 시작은 `start()` 인자가 아니라 `stop 시각 - 온전한 길이`로 구한다. 앱이 늦은 노트의 시작을 '지금'으로 당기기 때문이다. 이 방식은 모든 벤치 노트의 길이가 같다는 것에 기대며, 측정할 수 있는 지연은 노트 길이(0.25초)까지다. 그보다 늦은 노트는 만들어지지 않아 `droppedSampledNotes`에만 나타난다(신스 노트는 세지 않는다).
 
-`meters`의 '끔'은 믹서를 숨기는 것이다. 미터 구독이 모두 사라져 분석기 읽기 루프가 멈추지만, 믹서 화면의 렌더 비용도 함께 빠진다.
+`meters`는 세 가지를 잰다.
+
+- `metersOn`: 믹서를 보이고 미터를 켠 상태
+- `metersOff`: 믹서는 보이고 개발자 패널의 METER 스위치로 미터만 끈 상태
+- `mixerHidden`: 믹서를 숨긴 상태. 미터 구독이 모두 사라져 분석기 읽기가 멈추고 믹서 화면의 비용도 빠진다.
+
+개발자 패널은 관리자 세션이 필요하므로 세 변형 모두 가짜 관리자 세션으로 연다. 따라서 `load`, `matrix`의 값과는 화면 구성이 조금 다르다. 변형이 여럿인 시나리오는 반복마다 변형을 번갈아 실행한다.
 
 ## Scenario
 

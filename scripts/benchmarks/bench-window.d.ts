@@ -29,6 +29,8 @@ declare global {
         /** 지금까지 만든 WebSocket 수 */
         sockets: number;
         openAudioContexts: number;
+        /** 지금까지 분석기에서 파형을 읽은 횟수 */
+        analyserReads: number;
       };
       cutSockets(): void;
       cutChannels(): void;

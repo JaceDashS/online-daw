@@ -134,6 +134,18 @@ export async function openPage(session: Session): Promise<Page> {
   return context.pages()[0] ?? context.newPage();
 }
 
+/**
+ * 개발자 패널은 관리자 세션에서만 보이므로, 세션 응답을 가짜 관리자로 바꾼다.
+ * 패널의 비용이 비교에 끼지 않도록 비교하는 모든 변형에 똑같이 적용한다.
+ */
+export async function signInAdmin(page: Page): Promise<void> {
+  await page.context().route(`${apiOrigin}/auth/session`, (route) => route.fulfill({
+    status: 200,
+    headers: corsHeaders,
+    json: { user: { name: 'bench' }, csrfToken: 'bench', isAdmin: true, adminAccess: { monitor: 'read' } },
+  }));
+}
+
 export function writeProject(options: BenchProjectOptions): string {
   mkdirSync(path.join(workDir, 'projects'), { recursive: true });
   const file = path.join(workDir, 'projects', `bench-${options.tracks}x${options.notes}.json`);
@@ -214,6 +226,8 @@ export interface HeapSample {
   eventListeners: number;
   taskSeconds: number;
   scriptSeconds: number;
+  layoutSeconds: number;
+  styleSeconds: number;
 }
 
 export async function openMetrics(page: Page): Promise<CDPSession> {
@@ -232,6 +246,8 @@ export async function performanceMetrics(cdp: CDPSession): Promise<HeapSample> {
     eventListeners: value('JSEventListeners'),
     taskSeconds: value('TaskDuration'),
     scriptSeconds: value('ScriptDuration'),
+    layoutSeconds: value('LayoutDuration'),
+    styleSeconds: value('RecalcStyleDuration'),
   };
 }
 
