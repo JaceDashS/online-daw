@@ -159,6 +159,23 @@ test('one undo removes every clip of a merged MIDI import', async ({ page }) => 
   await expect(imported).toHaveCount(2);
 });
 
+test('an imported violin with a pitch bend names its program, sets the volume and plays', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await importQaProject(page);
+  // program 40, CC7 60, 한 음과 그 사이의 피치 벤드
+  const lane = '4d54726b0000001700c02800b0073c00903c648170e000608170803c0000ff2f00';
+  await page.locator(midiInput).setInputFiles({ name: 'violin.mid', mimeType: 'audio/midi',
+    buffer: Buffer.from(`4d546864000000060001000101e0${lane}`, 'hex') });
+  await page.getByRole('button', { name: 'Load', exact: true }).click();
+  await expect(trackHeader(page, 'Track 1')).toBeVisible();
+  await expect(page.locator('select[title^="MIDI:"]')).toHaveAttribute('title', /MIDI: Violin\. Plays as Piano here/);
+  await expect(page.locator('input[type="range"][data-track-id]').first()).toHaveValue('60');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.waitForTimeout(800);
+  expect(errors).toEqual([]);
+});
+
 for (const [mpqn, shown] of [[497925, '120.5'], [545455, '110']] as const) test(`leaving the BPM field without typing keeps an imported tempo shown as ${shown}`, async ({ page }) => {
   await importQaProject(page);
   const fractional = JSON.parse(readFileSync(qaProject, 'utf8'));

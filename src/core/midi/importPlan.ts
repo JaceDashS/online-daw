@@ -1,4 +1,5 @@
 import { getPpqn } from '../../domain/timing/timingUtils';
+import { mapPitchBendTicks } from '../../domain/pitchBend';
 import type { Project, Track } from '../../types/project';
 
 export const MAX_TRACKS = 10;
@@ -64,7 +65,9 @@ export function planMidiMerge(source: Project, destination: Project, firstTrack:
         scale(startAbsolute + note.durationTicks) - startTick - relative) };
     });
     const controlChanges = part.controlChanges?.map(cc => ({ ...cc, tick: scale(part.startTick + cc.tick) - startTick }));
-    return { ...part, id: allocate('part'), trackId, startTick, durationTicks, notes, controlChanges };
+    const pitchBends = mapPitchBendTicks(part, tick => scale(part.startTick + tick) - startTick);
+    return { ...part, id: allocate('part'), trackId, startTick, durationTicks, notes, controlChanges,
+      ...(pitchBends && { pitchBends }) };
   });
   return { tracks, parts };
 }

@@ -6,7 +6,8 @@
  */
 
 import { clipNoteTicks } from '../domain/timing/clipNoteTicks';
-import type { MidiPart, MidiNote, MidiControlChange } from '../types/project';
+import type { MidiPart, MidiNote, MidiControlChange, MidiPitchBend } from '../types/project';
+import { mapPitchBendTicks, PITCH_BEND_CENTER, readPitchBends } from '../domain/pitchBend';
 import { getProject, addMidiPartToProject, removeMidiPartFromProject, removeMultipleMidiPartsFromProject, findMidiPartById, updateMidiPartInIndex } from './projectState';
 import { notifyProjectChange, notifyMidiPartChange } from './projectEvents';
 import { getMidiPartHistory, cloneHistory as cloneNoteHistory, rebaseNoteHistory } from './history/noteHistory';
@@ -169,6 +170,9 @@ export const updateMidiPart = (partId: string, updates: Partial<MidiPart>, skipH
   if ('controlChanges' in updatesWithoutNotes) {
     part.controlChanges = updatesWithoutNotes.controlChanges;
   }
+  if ('pitchBends' in updatesWithoutNotes) {
+    part.pitchBends = updatesWithoutNotes.pitchBends;
+  }
   
   // notes가 있으면 직접 할당 (리사이즈 시 노트 위치 조정용)
   if (updatedNotes !== undefined) {
@@ -207,8 +211,10 @@ export const updateMidiPart = (partId: string, updates: Partial<MidiPart>, skipH
   }
   // 기타 업데이트
   else if (propertyCount > 0 || updatedNotes !== undefined) {
-    const changes: Partial<MidiPart> = 'controlChanges' in updatesWithoutNotes && !updatesWithoutNotes.controlChanges
-      ? { ...updatesWithoutNotes, controlChanges: [] } : { ...updatesWithoutNotes };
+    // JSON 전송에서 undefined 키가 사라지므로, 지운 목록은 빈 배열로 보냅니다.
+    const changes: Partial<MidiPart> = { ...updatesWithoutNotes };
+    if ('controlChanges' in changes && !changes.controlChanges) changes.controlChanges = [];
+    if ('pitchBends' in changes && !changes.pitchBends) changes.pitchBends = [];
     if (updatedNotes !== undefined) changes.notes = updatedNotes;
     notifyMidiPartChange({ type: 'update', partId, changes });
   }
@@ -223,6 +229,7 @@ export function trimMidiPartStart(partId: string, startTick: number, durationTic
   const previous = { ...part };
   part.notes = part.notes.map(note => ({ ...note, startTick: note.startTick + delta }));
   if (part.controlChanges) part.controlChanges = part.controlChanges.map(cc => ({ ...cc, tick: cc.tick + delta }));
+  if (part.pitchBends) part.pitchBends = mapPitchBendTicks(part, tick => tick + delta);
   part.startTick = startTick;
   part.durationTicks = durationTicks;
   rebaseNoteHistory(partId, delta);
@@ -525,6 +532,24 @@ export const splitMidiPart = (partId: string, splitMeasurePosition: number): { f
 
   firstPartControlChanges.sort((a, b) => a.tick - b.tick);
   secondPartControlChanges.sort((a, b) => a.tick - b.tick);
+
+  // 걸려 있는 벤드는 페달처럼 첫 파트에서 풀고 두 번째 파트에서 다시 겁니다.
+  const firstPartBends: MidiPitchBend[] = [];
+  const secondPartBends: MidiPitchBend[] = [];
+  const lastBend = new Map<number, number>();
+  for (const bend of readPitchBends(part).sort((a, b) => a.tick - b.tick)) {
+    if (bend.tick < splitTickRelative) {
+      firstPartBends.push({ ...bend });
+      lastBend.set(bend.channel ?? 0, bend.value);
+    } else secondPartBends.push({ ...bend, tick: bend.tick - splitTickRelative });
+  }
+  const carriedBends: MidiPitchBend[] = [];
+  for (const [channel, value] of lastBend) {
+    if (value === PITCH_BEND_CENTER) continue;
+    firstPartBends.push({ tick: splitTickRelative, value: PITCH_BEND_CENTER, channel });
+    carriedBends.push({ tick: 0, value, channel });
+  }
+  secondPartBends.unshift(...carriedBends);
   
   // 첫 번째 파트 생성
   const firstPartId = `part-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -535,6 +560,7 @@ export const splitMidiPart = (partId: string, splitMeasurePosition: number): { f
     durationTicks: firstPartDurationTicks,
     notes: firstPartNotes,
     controlChanges: firstPartControlChanges.length ? firstPartControlChanges : undefined,
+    ...(firstPartBends.length && { pitchBends: firstPartBends }),
   };
   
   // 두 번째 파트 생성
@@ -546,6 +572,7 @@ export const splitMidiPart = (partId: string, splitMeasurePosition: number): { f
     durationTicks: secondPartDurationTicks,
     notes: secondPartNotes,
     controlChanges: secondPartControlChanges.length ? secondPartControlChanges : undefined,
+    ...(secondPartBends.length && { pitchBends: secondPartBends }),
   };
   
   // 히스토리에 추가 (파트 레벨 언두)
@@ -655,6 +682,9 @@ export const mergeMidiParts = (partIds: string[]): { mergedPartId: string } | nu
   }
 
   mergedControlChanges.sort((a, b) => a.tick - b.tick);
+  const mergedBends = selectedParts
+    .flatMap(part => mapPitchBendTicks(part, tick => tick + part.startTick - mergedStartTick) ?? [])
+    .sort((a, b) => a.tick - b.tick);
 
   const mergedPartId = `part-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
   const mergedPart: MidiPart = {
@@ -664,6 +694,7 @@ export const mergeMidiParts = (partIds: string[]): { mergedPartId: string } | nu
     durationTicks: mergedDurationTicks,
     notes: mergedNotes,
     controlChanges: mergedControlChanges.length ? mergedControlChanges : undefined,
+    ...(mergedBends.length && { pitchBends: mergedBends }),
   };
 
   // 히스토리에 추가 (파트 레벨 언두)
@@ -733,6 +764,7 @@ export const cloneMidiPart = (partId: string, newMeasureStart?: number, newTrack
     controlChanges: sourcePart.controlChanges
       ? sourcePart.controlChanges.map(cc => ({ ...cc }))
       : undefined,
+    ...(sourcePart.pitchBends && { pitchBends: mapPitchBendTicks(sourcePart, tick => tick) }),
     historyIndex: sourcePart.historyIndex !== undefined ? sourcePart.historyIndex : sourceHistory.undoStack.length,
   };
 
@@ -801,6 +833,7 @@ export const cloneMultipleMidiParts = (clones: Array<{ partId: string; newMeasur
       controlChanges: sourcePart.controlChanges
         ? sourcePart.controlChanges.map(cc => ({ ...cc }))
         : undefined,
+      ...(sourcePart.pitchBends && { pitchBends: mapPitchBendTicks(sourcePart, tick => tick) }),
       historyIndex: sourcePart.historyIndex !== undefined ? sourcePart.historyIndex : sourceHistory.undoStack.length,
     };
 

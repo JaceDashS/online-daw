@@ -96,7 +96,14 @@ export const updateTrack = (trackId: string, updates: Partial<Track>): void => {
   const track = findTrack(trackId);
   if (track) {
     const previousInstrument = track.instrument;
+    // 다른 악기를 고르면 불러온 음색은 버립니다. 되돌리기와 협업 상대의 값은 함께 넘어옵니다.
+    if (updates.instrument !== undefined && updates.instrument !== previousInstrument
+        && track.midiProgram && !('midiProgram' in updates)) {
+      updates = { ...updates, midiProgram: undefined };
+    }
     Object.assign(track, updates);
+    // 비운 값은 키까지 지워 원래 없던 트랙과 같게 둡니다.
+    if ('midiProgram' in updates && !updates.midiProgram) delete track.midiProgram;
     notifyTrackChange(trackId, updates, 'update');
     if (updates.instrument !== undefined && updates.instrument !== previousInstrument) {
       void preloadPlaybackSamples(getProject());

@@ -9,11 +9,13 @@
  * - 여러 MidiPart를 flatten하여 하나의 트랙으로 병합
  */
 
-import type { Project, MidiNote, MidiPart, TempoEvent, TimeSigEvent, MidiControlChange } from '../../types/project';
+import type { Project, MidiNote, MidiPart, TempoEvent, TimeSigEvent, MidiControlChange, Track } from '../../types/project';
 import type { SmfFile, SmfTrack, MidiEvent } from './smfTypes';
 import { MIDI_CONSTANTS } from '../../constants/midi';
 import { clipNoteTicks } from '../../domain/timing/clipNoteTicks';
 import { applyGmExportRouting, type ExportLane } from './gmExport';
+import { readChannelMix, readMidiPrograms } from './channelSetup';
+import { PITCH_BEND_CENTER, readPitchBends } from '../../domain/pitchBend';
 
 /**
  * 값을 지정된 범위로 클램핑합니다.
@@ -217,6 +219,8 @@ function convertToDeltaTime(eventsWithTicks: EventWithTick[]): MidiEvent[] {
     }
     if (event.type === 'NoteOff') return 10;
     if (event.type === 'ControlChange') return 15;
+    // RPN으로 정한 범위를 벤드보다 먼저, 벤드를 같은 tick의 음보다 먼저 적용합니다.
+    if (event.type === 'PitchBend') return 16;
     if (event.type === 'NoteOn') return 20;
     return 30;
   };
@@ -253,34 +257,46 @@ function convertToDeltaTime(eventsWithTicks: EventWithTick[]): MidiEvent[] {
 }
 
 /**
- * 범위 내보내기에 필요한 한 채널의 CC64 이벤트를 고릅니다.
+ * 범위 내보내기에 필요한 한 채널·한 컨트롤러(또는 피치 벤드)의 이벤트를 고릅니다.
  *
- * - 범위 시작에서 페달이 눌려 있으면 그 상태를 범위 시작 tick에 다시 넣습니다.
- * - 내보낸 음이 범위 뒤까지 이어지면 그 음이 끝날 때까지의 페달 변화를 유지합니다.
- * - 마지막에 페달이 눌려 있으면 원래의 해제 이벤트를 함께 내보내 계속 눌린 채 남지 않게 합니다.
+ * - 범위 시작에서 기본값이 아니면 그 상태를 범위 시작 tick에 다시 넣습니다.
+ * - 내보낸 음이 범위 뒤까지 이어지면 그 음이 끝날 때까지의 변화를 유지합니다.
+ * - 페달과 벤드는 마지막에 눌려 있으면 원래의 해제 이벤트를 함께 내보내 계속 남지 않게 합니다.
  */
-function selectRangePedalEvents(
-  pedal: EventWithTick[],
+function selectRangeStateEvents(
+  states: EventWithTick[],
   rangeStartTick: number,
   rangeEndTick: number,
   lastNoteOffTick: number | undefined
 ): EventWithTick[] {
-  const sorted = [...pedal].sort((a, b) => a.absoluteTick - b.absoluteTick);
+  const sorted = [...states].sort((a, b) => a.absoluteTick - b.absoluteTick);
   const inRange = (item: EventWithTick) => item.absoluteTick >= rangeStartTick && item.absoluteTick < rangeEndTick;
   // 내보낸 음이 없는 채널은 범위 안의 이벤트만 그대로 둔다.
   if (lastNoteOffTick === undefined) return sorted.filter(inRange);
 
   const horizon = Math.max(rangeEndTick - 1, lastNoteOffTick);
-  const isDown = (item: EventWithTick | undefined) => (item?.event.value ?? 0) >= 64;
+  // 해제가 있는 상태만 참이다. 볼륨 같은 값은 마지막 값이 그대로 이어져도 된다.
+  const isHeld = (item: EventWithTick | undefined) => {
+    if (!item) return false;
+    const { type, controller, value = 0 } = item.event;
+    if (type === 'PitchBend') return value !== PITCH_BEND_CENTER;
+    return controller === 64 && value >= 64;
+  };
   const before = sorted.filter(item => item.absoluteTick < rangeStartTick).at(-1);
   const selected = sorted.filter(item => item.absoluteTick >= rangeStartTick && item.absoluteTick <= horizon);
-  if (before && isDown(before)) selected.unshift({ event: before.event, absoluteTick: rangeStartTick });
-  if (isDown(selected.at(-1))) {
-    const release = sorted.find(item => item.absoluteTick > horizon && !isDown(item));
+  const restore = before && (before.event.type === 'PitchBend' || before.event.controller !== 64 || isHeld(before));
+  if (restore) selected.unshift({ event: before.event, absoluteTick: rangeStartTick });
+  if (isHeld(selected.at(-1))) {
+    const release = sorted.find(item => item.absoluteTick > horizon && !isHeld(item));
     if (release) selected.push(release);
   }
   return selected;
 }
+
+/** 값이 이어지는 컨트롤러: modulation, volume, pan, expression, sustain */
+const STATE_CONTROLLERS = new Set([1, 7, 10, 11, 64]);
+/** 벤드 범위를 정하는 RPN. 범위 앞의 것도 뒤의 벤드에 적용되므로 남깁니다. */
+const PARAMETER_CONTROLLERS = new Set([6, 38, 98, 99, 100, 101]);
 
 /**
  * 여러 MidiPart를 flatten하여 하나의 SMF 트랙을 생성합니다
@@ -310,8 +326,14 @@ function createTrackFromParts(
 ): SmfTrack {
   const eventsWithTicks: EventWithTick[] = [];
   const isRanged = rangeStartTick !== undefined && rangeEndTick !== undefined;
-  // 범위 내보내기용: 채널별 서스테인 페달 이벤트 전체와 내보낸 음의 마지막 Note Off
-  const pedalByChannel = new Map<number, EventWithTick[]>();
+  // 범위 내보내기용: 채널과 컨트롤러별 상태 이벤트 전체와 내보낸 음의 마지막 Note Off
+  const states = new Map<string, { channel: number; events: EventWithTick[] }>();
+  const addState = (kind: number | 'bend', item: EventWithTick) => {
+    const channel = item.event.channel ?? 0;
+    const state = states.get(`${channel}:${kind}`) ?? { channel, events: [] };
+    state.events.push(item);
+    states.set(`${channel}:${kind}`, state);
+  };
   const lastNoteOffByChannel = new Map<number, number>();
   
   // 모든 파트의 노트를 하나로 병합
@@ -350,31 +372,37 @@ function createTrackFromParts(
         const ccTick = normalizeTick(part.startTick + cc.tick);
         
         const ccEvent = convertControlChangeToMidiEvent(cc);
-        // 페달은 범위 밖의 상태도 음의 길이를 바꾸므로 모아서 따로 고른다.
-        if (isRanged && ccEvent.controller === 64) {
-          const channel = ccEvent.channel ?? 0;
-          const events = pedalByChannel.get(channel) ?? [];
-          events.push({ event: ccEvent, absoluteTick: ccTick });
-          pedalByChannel.set(channel, events);
+        const item = { event: ccEvent, absoluteTick: ccTick };
+        // 범위 밖의 상태도 음을 바꾸므로 모아서 따로 고른다.
+        if (isRanged && STATE_CONTROLLERS.has(ccEvent.controller!)) {
+          addState(ccEvent.controller!, item);
           continue;
         }
         
         // 범위 필터링: 범위가 지정되고 CC 이벤트가 범위 밖이면 건너뛰기
-        if (rangeStartTick !== undefined && rangeEndTick !== undefined) {
-          if (ccTick < rangeStartTick || ccTick >= rangeEndTick) {
-            continue; // 범위 밖
-          }
+        if (isRanged && (ccTick >= rangeEndTick
+            || (ccTick < rangeStartTick && !PARAMETER_CONTROLLERS.has(ccEvent.controller!)))) {
+          continue;
         }
         
-        eventsWithTicks.push({ event: ccEvent, absoluteTick: ccTick });
+        eventsWithTicks.push(item);
       }
+    }
+
+    for (const bend of readPitchBends(part)) {
+      const item: EventWithTick = {
+        event: { deltaTime: 0, type: 'PitchBend', channel: bend.channel ?? 0, value: bend.value },
+        absoluteTick: normalizeTick(part.startTick + bend.tick),
+      };
+      if (isRanged) addState('bend', item);
+      else eventsWithTicks.push(item);
     }
   }
   
-  if (rangeStartTick !== undefined && rangeEndTick !== undefined) {
-    for (const [channel, pedal] of pedalByChannel) {
-      eventsWithTicks.push(...selectRangePedalEvents(
-        pedal, rangeStartTick, rangeEndTick, lastNoteOffByChannel.get(channel)));
+  if (isRanged) {
+    for (const { channel, events } of states.values()) {
+      const selected = selectRangeStateEvents(events, rangeStartTick, rangeEndTick, lastNoteOffByChannel.get(channel));
+      for (const item of selected) eventsWithTicks.push(item);
     }
   }
   
@@ -518,6 +546,15 @@ function createConductorTrack(
   };
 }
 
+/** 음이 있는 채널에만 슬라이더의 CC7·CC10을 씁니다. 다시 불러오면 그 값은 슬라이더로 돌아옵니다. */
+function channelSetupOf(track: Track): ExportLane['setup'] {
+  const programs = readMidiPrograms(track);
+  return (channel, hasNotes) => {
+    const { program, bankMsb, bankLsb } = programs.get(channel) ?? {};
+    return { program, bankMsb, bankLsb, ...(hasNotes && readChannelMix(track, channel)) };
+  };
+}
+
 /**
  * 프로젝트를 SMF 파일 형식으로 내보냅니다
  * 
@@ -571,7 +608,7 @@ export function exportProjectToSmf(
       tracks.push(smfTrack);
       // An imported mixed piano/drum lane remains mixed even if a locator selects only drums.
       const preserveDrumChannel = track.instrument === 'piano' && parts.some(part => part.notes.some(n => n.channel !== 9));
-      lanes.push({ instrument: track.instrument, track: smfTrack, preserveDrumChannel });
+      lanes.push({ instrument: track.instrument, track: smfTrack, preserveDrumChannel, setup: channelSetupOf(track) });
     }
   }
   
@@ -680,6 +717,9 @@ export function encodeSmfToBinary(smfFile: SmfFile): Uint8Array {
         trackData.push(0xB0 | (event.channel ?? 0));
         trackData.push(event.controller!);
         trackData.push(event.value!);
+      } else if (event.type === 'PitchBend') {
+        // Pitch Bend: 0xEn [하위 7비트] [상위 7비트]
+        trackData.push(0xE0 | (event.channel ?? 0), event.value! & 0x7F, event.value! >> 7);
       }
     }
     

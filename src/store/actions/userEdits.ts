@@ -66,7 +66,9 @@ function push(entry: MidiPartLevelAction, key?: string): void {
 // ---------------------------------------------------------------------------
 
 type Field = 'volume' | 'pan' | 'name' | 'instrument' | 'effects' | 'bpm';
-type Value = number | string | Effect[] | undefined;
+/** 악기를 고르면 불러온 음색이 함께 버려지므로, 되돌릴 수 있게 둘을 한 값으로 기록합니다. */
+type InstrumentValue = Pick<Track, 'instrument' | 'midiProgram'>;
+type Value = number | string | Effect[] | InstrumentValue | undefined;
 /** trackId가 null이면 마스터(또는 프로젝트 전체)이다. */
 interface ValueData { trackId: string | null; field: Field; from: Value; to: Value }
 
@@ -79,11 +81,15 @@ function read({ trackId, field }: Pick<ValueData, 'trackId' | 'field'>): Value {
     return structuredClone(project.masterEffects ?? []);
   }
   const track = findTrackById(trackId);
+  if (track && field === 'instrument') {
+    return structuredClone({ instrument: track.instrument, midiProgram: track.midiProgram });
+  }
   return track && structuredClone(track[field as keyof Track] as Value);
 }
 
 function write({ trackId, field }: ValueData, value: Value): void {
   if (field === 'bpm') updateBpm(value as number);
+  else if (field === 'instrument') updateTrack(trackId!, structuredClone(value as InstrumentValue));
   else if (trackId !== null) updateTrack(trackId, { [field]: structuredClone(value) });
   else if (field === 'volume') updateMasterVolume(value as number);
   else if (field === 'pan') updateMasterPan(value as number);

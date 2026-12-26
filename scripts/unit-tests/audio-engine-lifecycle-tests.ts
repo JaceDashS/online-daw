@@ -51,6 +51,7 @@ const fakeParam = () => {
 const fakeNode = () => ({ connect() {}, disconnect() {}, gain: fakeParam(), pan: fakeParam() });
 
 type FakeSource = ReturnType<typeof fakeNode> & {
+  detune: ReturnType<typeof fakeParam>;
   buffer: unknown;
   playbackRate: ReturnType<typeof fakeParam>;
   onended: (() => void) | null;
@@ -106,6 +107,7 @@ function createHarness(): Harness {
         ...fakeNode(),
         buffer: null,
         playbackRate: fakeParam(),
+        detune: { ...fakeParam(), value: 0 },
         onended: null,
         started: false,
         stopTime: -1,
@@ -456,6 +458,18 @@ const scheduledNote = {
   trackPan: 0,
   instrument: 'piano',
 };
+
+test('a pitch bend is scheduled on synth and sample detune and keeps the preset detune', async () => {
+  const { engine, oscillators, sources } = createHarness();
+  const bend = [{ offset: 0, cents: 0 }, { offset: 0.25, cents: -200 }];
+  engine.scheduleNote({ ...scheduledNote, instrument: 'pad', bend });
+  assert.deepEqual(oscillators.map(osc => osc.detune.points.map(point => point.slice(1))), [
+    [[-7, 1], [-207, 1.25]], [[7, 1], [-193, 1.25]],
+  ]);
+  (engine as unknown as { sampleBuffers: Map<string, unknown> }).sampleBuffers.set(SAMPLE_URL, BUFFER);
+  engine.scheduleNote({ ...scheduledNote, bend });
+  assert.deepEqual(sources[0].detune.points.map(point => point.slice(1)), [[0, 1], [-200, 1.25]]);
+});
 
 test('track mixer targets survive duplicate changes, rapid reversals and notes with old mix values', async () => {
   const engine = new AudioEngine();

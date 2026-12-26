@@ -43,7 +43,7 @@ export interface MidiEvent {
   metaData?: Uint8Array;
   /** Control Change controller number (0-127). */
   controller?: number;
-  /** Control Change value (0-127). */
+  /** Control Change value (0-127) or 14-bit pitch bend value (0-16383). */
   value?: number;
   /** General MIDI program number (0–127). */
   program?: number;

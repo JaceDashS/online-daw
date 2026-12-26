@@ -20,6 +20,17 @@ Pulses per quarter note (PPQN) specifies how many MIDI ticks make up one quarter
 - Code: Project state, MIDI import and export modules under `src/core/midi/`.
 - Related documentation: [Project Save and Load](specs/app/30-project-save-load-specification.md).
 
+## Channel Setup
+
+- Definition: The program, bank select, CC7 and CC10 that a MIDI channel has at its first note. Import moves them to the track, and export writes them at tick 0.
+- Code: `ChannelSetup`, `Track.midiProgram`, `Track.midiMix`, `src/core/midi/channelSetup.ts`
+- Avoid: using "instrument" for the MIDI program; "instrument" is the sound this app plays.
+
+## Pitch Bend
+
+- Definition: A 14 bit pitch change of one MIDI channel, stored on a part with the part relative tick. 8192 is no change.
+- Code: `MidiPitchBend`, `MidiPart.pitchBends`, `src/domain/pitchBend.ts`
+
 ## Project Folder
 
 - Definition: The folder that holds one saved project: `project.json`, `song.mid` and the sound files under `audio/`. A zip file with the same content is its form in browsers that cannot save to a folder.

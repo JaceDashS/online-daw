@@ -8,6 +8,7 @@ import { mapNoteHistory } from './history/noteHistory';
 import { addPartLevelHistoryEntry, flushPendingHistory, type TimeSignatureAction } from './history/partHistory';
 import { clearTimingCache } from '../domain/timing/timingCache';
 import { getMeasureTicks, type SongRange } from '../domain/songRange';
+import { readPitchBends } from '../domain/pitchBend';
 
 /**
  * 프로젝트 설정 관련 액션들
@@ -139,6 +140,9 @@ export function applyTimeSignatureChange(action: TimeSignatureAction, undo = fal
       notes: part.notes.map(note),
       ...(part.controlChanges && {
         controlChanges: part.controlChanges.map(cc => convert(cc, value => ({ ...value, tick: tick(value.tick) }))),
+      }),
+      ...(part.pitchBends && {
+        pitchBends: readPitchBends(part).map(bend => convert(bend, value => ({ ...value, tick: tick(value.tick) }))),
       }),
     }, true);
   }

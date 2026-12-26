@@ -57,7 +57,7 @@ const LATE_SCHEDULE_LOG_THRESHOLD_MS = 10;
 
 function voiceKey(event: NoteEvent): string {
   return JSON.stringify([event.track.id, event.track.instrument, event.note.note,
-    event.note.velocity ?? 100, event.startTime, event.duration]);
+    event.note.velocity ?? 100, event.startTime, event.duration, event.bend]);
 }
 
 /** 메트로놈 박 위치를 결정하는 값들. 달라지면 예약한 틱을 다시 만듭니다 */
@@ -979,7 +979,7 @@ export class PlaybackController {
     const cancel = this.engine.scheduleNote({
       midi: event.note.note, velocity: event.note.velocity ?? 100,
       startTime: event.startTime, duration: event.duration, playbackTime, audioStartTime,
-      trackId, trackVolume, trackPan, instrument,
+      trackId, trackVolume, trackPan, instrument, ...(event.bend && { bend: event.bend }),
     });
     if (latenessMs < 0) this.futureVoices.push({
       key: voiceKey(event), trackId, audioTime: effectiveAudioStartTime, cancel,

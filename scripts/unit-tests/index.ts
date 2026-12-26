@@ -827,8 +827,11 @@ test('exportProjectToSmf: same-tick NoteOff comes before NoteOn (same pitch retr
   assert.equal(absTicks[0], 0);
   assert.equal(track.events[1].type, 'ProgramChange');
   assert.equal(absTicks[1], 0);
-  assert.equal(track.events[2].type, 'NoteOn');
-  assert.equal(absTicks[2], 0);
+  // The volume and pan sliders follow as CC7 and CC10, before the note.
+  assert.deepEqual(track.events.slice(2, 4).map(e => [e.type, e.controller, e.value]),
+    [['ControlChange', 7, 120], ['ControlChange', 10, 64]]);
+  assert.equal(track.events[4].type, 'NoteOn');
+  assert.equal(absTicks[4], 0);
 
   // At tick 480 we should have NoteOff then NoteOn (retrigger same pitch).
   const at480 = track.events

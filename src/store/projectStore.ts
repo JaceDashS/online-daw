@@ -325,6 +325,7 @@ function partReplayChanges(recorded: Partial<MidiPart>, changed: Partial<MidiPar
   }
   if ('trackId' in keys) result.trackId = recorded.trackId;
   if ('controlChanges' in keys) result.controlChanges = structuredClone(recorded.controlChanges);
+  if ('pitchBends' in keys) result.pitchBends = structuredClone(recorded.pitchBends);
   return result;
 }
 

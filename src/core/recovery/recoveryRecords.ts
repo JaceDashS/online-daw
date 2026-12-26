@@ -4,7 +4,7 @@
  * 프로젝트 하나를 헤더 한 개와 노트 묶음 여러 개로 나눠 저장합니다.
  * IndexedDB의 put은 호출한 자리에서 structured clone을 하므로, 묶음으로 나눠야 메인 스레드가 오래 막히지 않습니다.
  */
-import type { MidiControlChange, MidiNote, MidiPart, Project } from '../../types/project';
+import type { MidiControlChange, MidiPitchBend, MidiNote, MidiPart, Project } from '../../types/project';
 
 export const RECOVERY_FORMAT_VERSION = 1;
 /** 묶음 하나에 담는 노트와 컨트롤 체인지의 최대 개수 */
@@ -21,11 +21,11 @@ export interface RecoveryHeader {
   project: Project;
 }
 
-type PartItems = 'notes' | 'controlChanges';
+type PartItems = 'notes' | 'controlChanges' | 'pitchBends';
 interface Segment {
   part: number;
   field: PartItems;
-  items: Array<MidiNote | MidiControlChange>;
+  items: Array<MidiNote | MidiControlChange | MidiPitchBend>;
 }
 export interface RecoveryChunk {
   segments: Segment[];
@@ -56,11 +56,15 @@ export function toRecoveryRecords(
     }
   };
   const emptied = midiParts.map((part, index) => {
-    const { notes, controlChanges, ...properties } = part;
+    const { notes, controlChanges, pitchBends, ...properties } = part;
     noteCount += notes.length;
     add(index, 'notes', notes);
     if (controlChanges) add(index, 'controlChanges', controlChanges);
-    return { ...properties, notes: [], ...(controlChanges && { controlChanges: [] }) } as MidiPart;
+    if (Array.isArray(pitchBends)) add(index, 'pitchBends', pitchBends);
+    return {
+      ...properties, notes: [], ...(controlChanges && { controlChanges: [] }),
+      ...(Array.isArray(pitchBends) && { pitchBends: [] }),
+    } as MidiPart;
   });
   const header: RecoveryHeader = {
     formatVersion: RECOVERY_FORMAT_VERSION,

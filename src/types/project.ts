@@ -161,6 +161,24 @@ export interface MidiControlChange {
   channel?: number;
 }
 
+/** 피치 벤드 이벤트. `tick`은 컨트롤 체인지처럼 파트 시작 기준입니다. */
+export interface MidiPitchBend {
+  tick: Tick;
+  /** 14비트 값 (0-16383, 8192가 중앙) */
+  value: number;
+  /** MIDI channel (0-15, default 0). */
+  channel?: number;
+}
+
+/** 불러온 파일이 한 채널에 지정한 음색입니다. */
+export interface MidiProgramSetting {
+  channel: number;
+  /** General MIDI program (0-127) */
+  program: number;
+  bankMsb?: number;
+  bankLsb?: number;
+}
+
 /**
  * 이펙터 데이터
  * 오디오 이펙터의 타입과 파라미터를 정의합니다.
@@ -219,6 +237,10 @@ export interface Track {
   mute: boolean;
   mutedBySolo: boolean; // 솔로 룰에 의해 자동으로 뮤트된 상태
   previousMute?: boolean; // 솔로 활성화 전의 뮤트 상태를 저장 (솔로 해제 시 복원용)
+  /** 불러온 MIDI의 음색. `instrument`가 그대로인 동안 내보낼 때 씁니다. */
+  midiProgram?: { instrument: string; channels: MidiProgramSetting[] };
+  /** 채널마다 CC7·CC10이 달랐던 MIDI의 원래 값. 슬라이더가 `volume`·`pan` 그대로인 동안 씁니다. */
+  midiMix?: { volume: number; pan: number; channels: Array<{ channel: number; volume: number; pan: number }> };
 }
 
 /**
@@ -299,6 +321,8 @@ export interface MidiPart {
   notes: MidiNote[];
   /** MIDI CC ??? (?: Sustain CC64) */
   controlChanges?: MidiControlChange[];
+  /** 피치 벤드 */
+  pitchBends?: MidiPitchBend[];
   /** 노트 레벨 히스토리의 현재 위치 (undoStack의 길이를 나타냄, 파트 레벨 undo/redo 시 노트 상태 복원에 사용) */
   historyIndex?: number;
 }

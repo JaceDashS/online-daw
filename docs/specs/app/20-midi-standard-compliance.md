@@ -106,9 +106,9 @@ graph TB
     C2 --> C2c[Marker]
     
     D --> D1[⚠️ 부분 지원]
-    D1 --> D1a[✅ Control Change<br/>지원됨]
-    D1 --> D1b[❌ Program Change]
-    D1 --> D1c[❌ Pitch Bend]
+    D1 --> D1a[✅ Control Change]
+    D1 --> D1b[⚠️ Program Change<br/>첫 음 전]
+    D1 --> D1c[✅ Pitch Bend]
     
     E --> E1[❌ 미지원]
     
@@ -320,124 +320,60 @@ graph LR
 
 ---
 
-## 3. 미지원 MIDI 기능
+## 3. Channel Events and Unsupported Features
 
 ### 3.1 Channel Events (채널 이벤트)
 
-⚠️ **부분 지원** (Control Change는 지원, Program Change/Pitch Bend는 미지원)
+다른 프로그램의 MIDI 파일을 불러와 다시 내보내면 보낸 쪽이 넣은 값이 남고, 재생은 우리 엔진이 쓸 수 있는 것을 씁니다.
 
-프로젝트는 **Note On/Off 이벤트 중심의 기본적인 음악 편집**에 집중하며, Control Change는 지원하지만 다른 채널 이벤트는 현재 버전에서 지원하지 않습니다.
+| 메시지 | 불러오기 | 재생 | 내보내기 |
+|---|---|---|---|
+| Program Change (첫 음 전) | 트랙의 `midiProgram` | 반영하지 않음 (우리 악기로 재생) | 악기를 바꾸지 않았으면 원래 번호 |
+| Bank Select CC0·CC32 (그 Program Change 전) | 트랙의 `midiProgram` | 반영하지 않음 | Program Change 앞에 씀 |
+| Program Change (곡 중간) | 보존하지 않음 | 반영하지 않음 | 쓰지 않음 |
+| CC7·CC10 (첫 음 전 또는 같은 tick) | 트랙의 볼륨·패닝 | 슬라이더로 반영 | 슬라이더 값을 tick 0에 씀 |
+| CC7·CC10 (곡 중간) | 파트의 이벤트 | 반영하지 않음 | 그대로 |
+| CC11·CC1·그 밖의 CC | 파트의 이벤트 | CC64만 반영 | 그대로 |
+| Pitch Bend | 파트의 `pitchBends` (14비트 값과 채널) | 반영 | 그대로 |
+| Channel·Polyphonic Aftertouch | 버림 | 반영하지 않음 | 쓰지 않음 |
 
-#### 3.1.1 Control Change (CC) - 컨트롤 체인지
+#### 3.1.1 Program
 
-✅ **지원됨**
+- 악기는 program으로 추정하고(베이스·리드·패드 대역, 채널 10은 드럼, 나머지와 여러 음색이 섞인 트랙은 피아노), 원래 번호와 bank는 채널마다 따로 보관합니다.
+- 악기 선택 칸의 툴팁이 General MIDI 이름을 알려 줍니다. 예: 바이올린은 여기서 피아노로 들리지만 파일에는 바이올린으로 남습니다.
+- 사용자가 다른 악기를 고르면 program과 bank를 버리고 그 악기의 기본 번호(piano 0, bass 33, lead 80, pad 89)를 씁니다. 원래 악기를 다시 골라도 돌아오지 않으며, 실행 취소로는 돌아옵니다.
+- 음색이 없는 트랙은 악기의 기본 번호를 씁니다.
 
-**기능:**
-- 실시간 파라미터 제어 메시지
-- CC 번호(0-127)와 값(0-127)으로 구성
-- 주요 용도:
-  - **CC#7 (Volume)**: 채널 볼륨 조절
-  - **CC#10 (Pan)**: 좌우 패닝 조절
-  - **CC#11 (Expression)**: 표현력 조절
-  - **CC#64 (Sustain Pedal)**: 서스테인 페달
-  - **CC#1 (Modulation)**: 모듈레이션 휠
-  - **CC#91 (Reverb)**: 리버브 효과량
-  - **CC#93 (Chorus)**: 코러스 효과량
+#### 3.1.2 Volume and Pan
 
-**현재 상태:**
-- ✅ Import 시 파싱 및 프로젝트 모델에 저장됨
-- ✅ Export 시 MIDI 파일로 내보내짐
-- ⚠️ 재생 처리는 현재 CC64(서스테인 페달)만 적용되며, 그 외 CC는 보존되지만 오디오 엔진에 반영되지 않음
-- DAW 내부 볼륨/패닝 설정과는 독립적으로 동작
+- CC7 값은 믹서 페이더 위치와 같습니다. `volume = CC7 / 120`, `CC7 = round(volume × 120)`이며 0~127 전체가 왕복해도 그대로입니다. 기본값 100은 0 dB입니다. 121~127은 값을 보존하지만 120과 같은 크기로 들립니다. 다른 신시사이저의 CC7 감쇠 곡선과 dB가 같지는 않습니다.
+- CC10은 64가 중앙입니다. `pan = (CC10 − 64) / 64` (64 미만) 또는 `/ 63` (64 이상)이고, 내보낼 때 거꾸로 계산합니다.
+- 첫 음 전에 CC7이나 CC10이 여러 번 있으면 마지막 값(첫 음에서 실제로 걸려 있는 값)을 씁니다. 앞의 값은 버려 슬라이더를 되돌리지 않게 합니다.
+- 첫 음에서 CC7이 0이고 뒤에서 커지면(페이드인) 슬라이더에는 그 채널의 가장 큰 CC7을 씁니다. 곡 중간의 CC7은 재생하지 않으므로 0을 쓰면 트랙이 끝까지 들리지 않습니다. 0은 이벤트로 남아 내보낸 파일에서는 그대로 페이드인합니다.
+- 음이 있는 채널마다 내보낼 때 CC7과 CC10을 항상 tick 0에 씁니다.
+- 한 트랙의 채널마다 값이 다르면(Format 0 파일 등) 슬라이더는 먼저 소리 나는 채널을 따르고, 채널별 원래 값은 `midiMix`에 보관해 그 슬라이더를 움직이기 전까지 그대로 내보냅니다.
+- 곡 중간의 CC7·CC10은 내보내기용으로만 보관합니다. 재생에는 들리지 않으며, 다른 프로그램에서는 그 시점부터 슬라이더 값 대신 적용됩니다.
 
-**구현 위치:**
-- `src/core/midi/MidiParser.ts`: Control Change 파싱
-- `src/types/project.ts`: 프로젝트 모델에 CC 이벤트 저장
-- `src/core/audio/buildPlaybackEvents.ts`: 재생 시 CC 처리
-- `src/core/midi/MidiExporter.ts`: Export 시 CC 내보내기
+#### 3.1.3 Pitch Bend
 
-#### 3.1.2 Program Change - 프로그램 체인지
+- 14비트 값(0~16383, 중앙 8192)과 채널을 파트에 보관합니다.
+- 재생은 같은 트랙·채널의 음에 적용하며, 울리는 중인 음도 따라갑니다. 범위는 기본 ±2반음이고 파일이 RPN 0(CC101=0, CC100=0, CC6 반음, CC38 cent)을 정하면 따릅니다.
+- 재생 중에 파트를 옮기는 등 벤드를 바꾸면 아직 시작하지 않은 음부터 반영합니다.
+- MIDI 건반의 피치 벤드는 녹음하지도 들려주지도 않습니다. 피치 벤드를 편집하는 화면은 없습니다.
 
-**기능:**
-- 악기(음색) 변경 메시지
-- 프로그램 번호(0-127)로 악기 선택
-- 예시:
-  - 0 = Acoustic Grand Piano
-  - 25 = Steel Guitar
-  - 40 = Violin
-  - 56 = Trumpet
+#### 3.1.4 Editing Range Export and Rooms
 
-**현재 상태:**
-- Import 시 무시됨 (데이터 손실)
-- Export 시 내보내지 않음
-- DAW의 트랙별 `instrument` 설정만 사용 (Program Change와 독립적)
+- 파트를 옮기거나 자르고, 나누고, 합치고, 복제·붙여넣기 하거나 박자를 바꾸면 벤드도 컨트롤 변경처럼 함께 움직입니다. 벤드가 걸린 곳에서 파트를 나누면 첫 파트 끝에서 중앙으로 돌리고 둘째 파트 처음에 다시 겁니다.
+- 범위 내보내기는 범위 시작에 걸려 있는 벤드와 CC1·CC7·CC10·CC11·CC64 값을 범위 시작에 다시 넣고, 내보낸 음이 끝날 때까지의 변화와 해제를 함께 씁니다. 범위 앞의 RPN은 원래 위치에 남깁니다.
+- `midiProgram`, `midiMix`, `pitchBends`는 선택 필드입니다. 없는 예전 프로젝트는 그대로 열리고, 손상되었거나 알 수 없는 값은 무시합니다.
+- 협업 방에는 세 필드가 함께 전달됩니다. 이 필드를 모르는 이전 버전은 무시하고 동작하지만, 그 버전에서 나누거나 합친 파트의 벤드와 그 버전이 호스트인 방의 음색은 남지 않을 수 있습니다.
+- GM 드럼 채널(10)은 하나이므로 드럼 트랙이 둘 이상이면 CC7·CC10이 그 채널을 공유합니다. 빈 채널이 없을 때도 같습니다.
 
-**영향 예시:**
-```
-원본 MIDI 파일:
-Tick 0:    Program Change (0 = Piano)
-Tick 480:  NoteOn (C4)
-Tick 1920: Program Change (40 = Violin)  ← 이 정보가 손실됨
-Tick 2400: NoteOn (E4)
+#### 3.1.5 Scenario
 
-Import 후:
-- 노트는 보존됨
-- 악기 변경 정보는 사라짐
-- DAW의 트랙 악기 설정으로만 제어 가능
-```
-
-#### 3.1.3 Pitch Bend - 피치 벤드
-
-**기능:**
-- 피치를 연속적으로 변경 (반음 단위가 아닌 미세 조정)
-- 값 범위: -8192 ~ +8191 (중앙값 0)
-- 용도:
-  - 기타/바이올린 같은 악기의 미세한 피치 변화 표현
-  - 글로이사운드(슬라이드) 효과
-
-**현재 상태:**
-- Import 시 무시됨 (데이터 손실)
-- Export 시 내보내지 않음
-- 현재는 정확한 피치만 지원 (피치 벤드 없음)
-
-**영향 예시:**
-```
-원본 MIDI 파일:
-Tick 0:    NoteOn (C4)
-Tick 480:  Pitch Bend (+2048, 약 반음 위로)  ← 이 정보가 손실됨
-Tick 960:  Pitch Bend (0, 원래 피치로)  ← 이 정보가 손실됨
-Tick 1440: NoteOff (C4)
-
-Import 후:
-- 노트는 보존됨
-- 피치 변화는 사라짐
-- 정확한 피치만 재생됨
-```
-
-#### 3.1.4 기타 채널 이벤트
-
-**미지원 이벤트:**
-- Channel Aftertouch (채널 압력)
-- Polyphonic Aftertouch (다성 압력)
-
-**코드 위치:**
-```typescript
-// src/core/midi/MidiParser.ts (229줄)
-// 다른 이벤트 타입은 무시 (ControlChange, ProgramChange 등)
-```
-
-#### 3.1.5 설계 결정
-
-**의도적으로 미지원하는 이유:**
-1. **음악 제작 중심**: Note On/Off 이벤트 중심의 기본적인 편집에 집중
-2. **복잡도 관리**: 고급 채널 이벤트 지원은 UI/UX 복잡도 증가
-3. **현재 버전 범위**: 현재 버전에서는 포함하지 않음
-4. **향후 확장 가능**: 데이터 모델은 확장 가능하도록 설계됨
-
-**대안:**
-- 볼륨/패닝: DAW의 트랙별 `volume`, `pan` 필드 사용
-- 악기: DAW의 트랙별 `instrument` 필드 사용
-- 피치 벤드: 현재는 미지원 (향후 추가 가능)
+- Input: 채널 3에 bank 1/3, program 40(Violin), CC7=90, CC10=20이 있고 음 사이에 피치 벤드가 있는 파일
+- Steps: 불러와 재생한 뒤 다시 내보낸다.
+- Result: 볼륨 페이더는 90, 패닝은 L69이고 피아노로 들리며 벤드가 들린다. 내보낸 파일의 bank, program, CC7, CC10, 벤드는 원본과 같다.
 
 ### 3.2 System Events (시스템 이벤트)
 
@@ -638,7 +574,7 @@ interface MidiProjectTiming {
 5. 트랙별 이벤트 파싱 (Format 0은 단일 트랙, Format 1은 멀티 트랙)
 6. NoteOn/NoteOff 쌍을 노트로 변환 (FIFO 방식). Note Off가 없는 음은 트랙 끝에서 닫음
 7. Tempo/Time Signature 메타 이벤트를 Map으로 변환
-8. Control Change 이벤트 파싱 및 저장
+8. 첫 음 전의 program·bank·CC7·CC10은 트랙 설정으로 옮기고, 나머지 Control Change와 Pitch Bend는 파트에 저장
 9. 미지원 이벤트는 무시 (단, **트랙 파싱 정합을 위해 이벤트 바이트는 정확히 스킵**)
 
 **손상되었거나 특이한 파일:**
@@ -663,7 +599,8 @@ interface MidiProjectTiming {
 5. Delta-time으로 변환하여 저장
 
 **이벤트 정렬 규칙 (호환성/표준 친화):**
-- 동일 tick에서 **Meta 이벤트(TrackName/Tempo/TimeSignature) → NoteOff → Control Change → NoteOn** 순으로 정렬
+- 동일 tick에서 **Meta 이벤트(TrackName/Tempo/TimeSignature) → NoteOff → Control Change → Pitch Bend → NoteOn** 순으로 정렬
+- 각 트랙의 tick 0에는 채널마다 CC0 → CC32 → Program Change → CC7 → CC10을 씁니다. 설정이 다른 트랙이 같은 채널을 쓰면 빈 채널로 옮깁니다.
 - 목적: 동일 피치 재트리거 시 일부 플레이어의 stuck note 방지 + 메타 이벤트 적용 시점 명확화
 
 **End of Track 처리 (호환성/정확도):**
@@ -679,15 +616,17 @@ interface MidiProjectTiming {
 | SMPTE Time Division | 0/10 | 의도적으로 미지원 |
 | Note Events | 10/10 | 완전 지원 (채널, velocity 포함) |
 | Tempo/Time Signature | 10/10 | Map 기반 완전 지원 |
-| Control Change | 10/10 | ✅ 지원됨 (파싱/재생/Export 모두 지원) |
-| Program Change, Pitch Bend 등 | 0/10 | 의도적으로 미지원 (현재 버전 미포함) |
+| Control Change | 8/10 | 파싱·Export 지원, 재생은 CC64와 시작의 CC7·CC10 |
+| Program Change | 6/10 | 첫 음 전의 값만 보존, 음색은 우리 악기 |
+| Pitch Bend | 9/10 | 보존·재생 지원, 건반 입력은 미지원 |
+| Aftertouch | 0/10 | 미지원 |
 | 기타 Meta Events | 2/10 | 의도적으로 제한 (현재 버전 미포함) |
 
-**전체 평균**: 5.3/10
+**전체 평균**: 6.4/10
 
 **해석:**
 - **음악 제작 중심 기능**: 10/10 (완벽 지원)
-- **고급 MIDI 기능**: 0/10 (의도적으로 미지원, 현재 버전 미포함)
+- **고급 MIDI 기능**: 부분 지원
 - **영상 동기화**: 0/10 (의도적으로 미지원)
 
 ---
@@ -697,7 +636,7 @@ interface MidiProjectTiming {
 ### 8.1 지원하지 않는 파일
 
 - SMPTE Time Division을 사용하는 MIDI 파일
-- Program Change, Pitch Bend 등이 중요한 MIDI 파일 (데이터 손실, Control Change는 지원됨)
+- 곡 중간의 음색 변경이나 Aftertouch가 중요한 MIDI 파일 (해당 정보 손실)
   - **주의**: 이러한 이벤트가 있는 파일도 Import는 가능하지만, 해당 정보는 손실됨
 
 ### 8.2 지원하는 파일

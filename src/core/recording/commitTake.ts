@@ -9,6 +9,7 @@ import { addPartLevelHistoryEntry, flushPendingHistory, type EditAction } from '
 import { getMidiPartHistory, rebaseNoteHistory } from '../../store/history/noteHistory';
 import { sameNote } from '../../store/history/replayNotes';
 import { getMeasureTicks } from '../../domain/songRange';
+import { mapPitchBendTicks } from '../../domain/pitchBend';
 
 const isSustain = (event: MidiControlChange, channel: number) =>
   event.controller === 64 && (event.channel ?? 0) === channel;
@@ -75,7 +76,10 @@ const shiftEvents = (events: MidiControlChange[], delta: number) =>
 
 function write(partId: string, geometry: Geometry, notes: MidiNote[], events: MidiControlChange[] | undefined, delta: number): void {
   rebaseNoteHistory(partId, delta);
-  updateMidiPart(partId, { ...geometry, notes, ...(events && { controlChanges: events }) }, true);
+  // 녹음이 파트 시작을 앞당기면 이미 있는 벤드도 같은 곡 위치에 남깁니다.
+  const part = findMidiPartById(partId);
+  const bends = delta && part?.pitchBends ? mapPitchBendTicks(part, tick => tick + delta) : undefined;
+  updateMidiPart(partId, { ...geometry, notes, ...(events && { controlChanges: events }), ...(bends && { pitchBends: bends }) }, true);
 }
 
 function takeAction(data: TakeData, partId: string): EditAction {

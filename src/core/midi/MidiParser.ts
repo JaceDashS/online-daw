@@ -8,7 +8,8 @@
  * - 각 트랙별로 이벤트를 MidiPart로 변환
  */
 
-import type { Project, MidiNote, MidiPart, Track, TempoEvent, TimeSigEvent, MidiProjectTiming, MidiControlChange } from '../../types/project';
+import type { Project, MidiNote, MidiPart, Track, TempoEvent, TimeSigEvent, MidiProjectTiming, MidiControlChange, MidiPitchBend, MidiProgramSetting } from '../../types/project';
+import { cc10ToPan, cc7ToVolume, DEFAULT_CC10, DEFAULT_CC7 } from './channelSetup';
 import type { SmfFile, SmfTrack, MidiEvent } from './smfTypes';
 
 /**
@@ -331,6 +332,11 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
           if (offset >= trackEnd) break;
           events.push({ type: 'ProgramChange', channel, program: data[offset++], deltaTime: pendingDelta });
           pendingDelta = 0;
+        } else if (eventType === 0xE) {
+          if (offset + 1 >= trackEnd) break;
+          events.push({ type: 'PitchBend', channel, value: (data[offset] & 0x7F) | ((data[offset + 1] & 0x7F) << 7), deltaTime: pendingDelta });
+          offset += 2;
+          pendingDelta = 0;
         } else if (eventType === 0xB) {
           // Control Change
           if (offset + 1 >= trackEnd) break;
@@ -412,6 +418,10 @@ export function parseSmfFromBinary(data: Uint8Array): SmfFile {
             note,
             velocity,
           });
+          pendingDelta = 0;
+        } else if (eventType === 0xE) {
+          events.push({ type: 'PitchBend', channel, value: (data[offset] & 0x7F) | ((data[offset + 1] & 0x7F) << 7), deltaTime: pendingDelta });
+          offset += 2;
           pendingDelta = 0;
         } else if (eventType === 0xB) {
           const controller = data[offset];
@@ -596,6 +606,64 @@ function convertMidiEventsToControlChanges(events: EventWithAbsoluteTick[]): Mid
 }
 
 /**
+ * 채널마다 첫 음 전의 program·bank·CC7·CC10을 트랙 설정으로 옮깁니다. 옮긴 컨트롤 체인지는
+ * 이벤트에서 빼므로, 나중에 슬라이더나 악기를 바꿔도 남은 값이 되돌리지 않습니다.
+ */
+function extractChannelSetup(events: EventWithAbsoluteTick[]) {
+  const channelOf = (item: EventWithAbsoluteTick) => item.event.channel ?? 0;
+  const firstNotes = new Map<number, number>();
+  for (const item of events) {
+    if (item.event.type !== 'NoteOn' || firstNotes.has(channelOf(item))) continue;
+    firstNotes.set(channelOf(item), item.absoluteTick);
+  }
+  const consumed = new Set<MidiEvent>();
+  const programs: MidiProgramSetting[] = [];
+  const mix: Array<{ channel: number; volume: number; pan: number }> = [];
+  const channels = new Set(events.filter(e => e.event.channel !== undefined).map(channelOf));
+  for (const channel of channels) {
+    const firstNote = firstNotes.get(channel);
+    const setup = events.filter(e => e.event.channel === channel && e.absoluteTick <= (firstNote ?? Infinity));
+    const programAt = setup.map(e => e.event.type).lastIndexOf('ProgramChange');
+    if (programAt >= 0) {
+      const entry: MidiProgramSetting = { channel, program: setup[programAt].event.program! };
+      setup.forEach(({ event }, index) => {
+        if (event.type !== 'ControlChange' || index > programAt) return;
+        if (event.controller === 0) entry.bankMsb = event.value;
+        else if (event.controller === 32) entry.bankLsb = event.value;
+        else return;
+        consumed.add(event);
+      });
+      programs.push(entry);
+    }
+    // 음이 없는 채널의 CC는 옮길 슬라이더 값이 아니므로 이벤트로 남깁니다.
+    if (firstNote === undefined) continue;
+    let volume = DEFAULT_CC7;
+    let pan = DEFAULT_CC10;
+    for (const { event } of setup) {
+      if (event.type !== 'ControlChange') continue;
+      if (event.controller === 7) volume = event.value!;
+      else if (event.controller === 10) pan = event.value!;
+      else continue;
+      consumed.add(event);
+    }
+    if (volume === 0) {
+      // 0에서 커지는 페이드인입니다. 중간 CC7은 재생하지 않으므로 슬라이더까지 0이면 트랙이 끝까지 조용합니다.
+      const isVolume = ({ event }: EventWithAbsoluteTick) => event.type === 'ControlChange' && event.controller === 7;
+      const later = events.find(e => channelOf(e) === channel && e.absoluteTick > firstNote && isVolume(e) && e.event.value! > 0);
+      if (later) {
+        volume = Math.max(...events.filter(e => channelOf(e) === channel && isVolume(e)).map(e => e.event.value!));
+        // 0으로 시작한다는 것은 이벤트로 남겨 내보낸 파일이 그대로이게 합니다.
+        consumed.delete(setup.filter(isVolume).at(-1)!.event);
+      }
+    }
+    mix.push({ channel, volume, pan });
+  }
+  // 슬라이더는 먼저 소리 나는 채널을 따릅니다.
+  mix.sort((a, b) => firstNotes.get(a.channel)! - firstNotes.get(b.channel)!);
+  return { consumed, programs, mix };
+}
+
+/**
  * SMF 트랙을 MidiPart로 변환
  * 
  * @param track - SMF 트랙
@@ -605,7 +673,7 @@ function convertMidiEventsToControlChanges(events: EventWithAbsoluteTick[]): Mid
 function convertTrackToParts(
   track: SmfTrack,
   trackId: string
-): MidiPart[] {
+): { parts: MidiPart[]; setup: ReturnType<typeof extractChannelSetup> } {
   // Delta-time을 절대 tick으로 변환
   let absoluteTick = 0;
   const eventsWithTicks: EventWithAbsoluteTick[] = [];
@@ -622,16 +690,20 @@ function convertTrackToParts(
   const noteEvents = eventsWithTicks.filter(
     e => e.event.type === 'NoteOn' || e.event.type === 'NoteOff'
   );
+  const setup = extractChannelSetup(eventsWithTicks);
   const ccEvents = eventsWithTicks.filter(
-    e => e.event.type === 'ControlChange'
+    e => e.event.type === 'ControlChange' && !setup.consumed.has(e.event)
   );
+  const bends: MidiPitchBend[] = eventsWithTicks
+    .filter(e => e.event.type === 'PitchBend')
+    .map(e => ({ tick: e.absoluteTick, value: e.event.value!, channel: e.event.channel }));
 
   // absoluteTick은 이제 EndOfTrack을 포함한 마지막 이벤트의 시각이다.
   const notes = convertMidiEventsToNotes(noteEvents, absoluteTick);
   const controlChanges = convertMidiEventsToControlChanges(ccEvents);
 
-  if (notes.length === 0 && controlChanges.length === 0) {
-    return [];
+  if (notes.length === 0 && controlChanges.length === 0 && bends.length === 0) {
+    return { parts: [], setup };
   }
 
   let minTick = Infinity;
@@ -640,7 +712,7 @@ function convertTrackToParts(
     minTick = Math.min(minTick, note.startTick);
     maxTick = Math.max(maxTick, note.startTick + note.durationTicks);
   }
-  for (const cc of controlChanges) {
+  for (const cc of [...controlChanges, ...bends]) {
     minTick = Math.min(minTick, cc.tick);
     maxTick = Math.max(maxTick, cc.tick);
   }
@@ -661,9 +733,10 @@ function convertTrackToParts(
     durationTicks: maxTick - minTick,
     notes: relativeNotes,
     controlChanges: relativeControlChanges.length ? relativeControlChanges : undefined,
+    ...(bends.length && { pitchBends: bends.map(bend => ({ ...bend, tick: bend.tick - minTick })) }),
   };
 
-  return [part];
+  return { parts: [part], setup };
 }
 
 /**
@@ -832,8 +905,17 @@ export function importSmfToProject(smfFile: SmfFile): Project {
     tracks.push(track);
     
     // MidiPart 생성
-    const parts = convertTrackToParts(smfTrack, trackId);
+    const { parts, setup } = convertTrackToParts(smfTrack, trackId);
     midiParts.push(...parts);
+
+    if (setup.programs.length) track.midiProgram = { instrument: track.instrument, channels: setup.programs };
+    const [lead] = setup.mix;
+    if (!lead) continue;
+    track.volume = cc7ToVolume(lead.volume);
+    track.pan = cc10ToPan(lead.pan);
+    if (setup.mix.some(item => item.volume !== lead.volume || item.pan !== lead.pan)) {
+      track.midiMix = { volume: track.volume, pan: track.pan, channels: setup.mix };
+    }
   }
   
   // 프로젝트 생성

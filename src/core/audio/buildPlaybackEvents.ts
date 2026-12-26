@@ -12,11 +12,14 @@
 
 import { getCompiledTempoMap } from '../../domain/timing/timingCache';
 import { getPpqn } from '../../domain/timing/timingUtils';
-import type { Project, MidiNote, Track } from '../../types/project';
+import type { Project, MidiNote, MidiControlChange, MidiPitchBend, Track } from '../../types/project';
+import { buildBendCurve, readPitchBends, type BendPoint } from '../../domain/pitchBend';
 import { isPlayableInstrument } from './instruments';
 import { clipNoteTicks } from '../../domain/timing/clipNoteTicks';
 
 const SUSTAIN_CONTROLLER = 64; // CC64 = Sustain Pedal
+/** 음이 끝난 뒤의 릴리스 동안에도 벤드를 따르게 하는 여유 (초) */
+const BEND_TAIL_SECONDS = 1;
 
 export function isTrackAudible(track: Track, hasSolo: boolean): boolean {
   return hasSolo ? track.solo : !track.mute && !track.mutedBySolo;
@@ -33,6 +36,8 @@ export type NoteEvent = {
   startTime: number;
   duration: number;
   track: Track;
+  /** 음 시작 기준 시각(초)의 음정 변화. 첫 항목은 시작할 때의 값입니다. */
+  bend?: Array<{ offset: number; cents: number }>;
 };
 
 const PERF_LOG_THRESHOLD_MS = 8;
@@ -90,6 +95,8 @@ export function buildPlaybackEvents(project: Project): NoteEvent[] {
     }
   }
 
+  const bendCurves = buildBendCurves(project);
+
   for (const part of project.midiParts) {
     const track = trackById.get(part.trackId);
     if (!track) {
@@ -120,7 +127,9 @@ export function buildPlaybackEvents(project: Project): NoteEvent[] {
         continue;
       }
 
-      events.push({ note, startTime, duration: actualDuration, track });
+      const curve = bendCurves.get(getSustainKey(part.trackId, note.channel));
+      const bend = curve && getNoteBend(curve, Math.max(0, absoluteStartTick), startTime, actualDuration, tempo.tickToSeconds);
+      events.push({ note, startTime, duration: actualDuration, track, ...(bend && { bend }) });
     }
   }
 
@@ -138,6 +147,46 @@ export function buildPlaybackEvents(project: Project): NoteEvent[] {
     });
   }
   return events;
+}
+
+/** 벤드는 서스테인처럼 같은 트랙과 MIDI 채널의 노트에만 적용한다. */
+function buildBendCurves(project: Project): Map<string, BendPoint[]> {
+  const sources = new Map<string, { bends: MidiPitchBend[]; controls: MidiControlChange[] }>();
+  for (const part of project.midiParts) {
+    for (const bend of readPitchBends(part)) {
+      const key = getSustainKey(part.trackId, bend.channel);
+      const source = sources.get(key) ?? { bends: [], controls: [] };
+      source.bends.push({ ...bend, tick: part.startTick + bend.tick });
+      sources.set(key, source);
+    }
+  }
+  if (!sources.size) return new Map();
+  for (const part of project.midiParts) {
+    for (const cc of part.controlChanges ?? []) {
+      sources.get(getSustainKey(part.trackId, cc.channel))?.controls.push({ ...cc, tick: part.startTick + cc.tick });
+    }
+  }
+  return new Map([...sources].map(([key, { bends, controls }]) => [key, buildBendCurve(bends, controls)]));
+}
+
+/** 음이 울리는 동안 벤드가 없으면 undefined. */
+function getNoteBend(
+  curve: BendPoint[], startTick: number, startTime: number, duration: number, tickToSeconds: (tick: number) => number,
+): NoteEvent['bend'] {
+  let low = 0;
+  let high = curve.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (curve[mid].tick <= startTick) low = mid + 1;
+    else high = mid;
+  }
+  const bend = [{ offset: 0, cents: curve[low - 1]?.cents ?? 0 }];
+  for (let i = low; i < curve.length; i++) {
+    const offset = tickToSeconds(curve[i].tick) - startTime;
+    if (offset > duration + BEND_TAIL_SECONDS) break;
+    if (curve[i].cents !== bend[bend.length - 1].cents) bend.push({ offset, cents: curve[i].cents });
+  }
+  return bend.some(point => point.cents !== 0) ? bend : undefined;
 }
 
 /** Include all CC64 events at note-off before deciding whether to extend the voice. */

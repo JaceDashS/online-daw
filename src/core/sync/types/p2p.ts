@@ -3,6 +3,8 @@
  * WebRTC DataChannel을 통해 전송되는 메시지 타입들
  */
 
+import type { Track } from '../../../types/project';
+
 /**
  * P2P 메시지 기본 타입
  */
@@ -43,6 +45,8 @@ export interface InitialStateMessage extends P2PMessage {
  */
 export interface RemoteChange {
   type: 'track-add' | 'track-remove' | 'channel-name' | 'channel-instrument' | 'channel-volume' | 'channel-pan' | 'channel-effect' | 'master-pan' | 'master-effect' | 'midi-part' | 'midi-note' | 'time-signature' | 'bpm';
+  /** `channel-instrument`와 함께, 불러온 음색을 되살릴 때만 보냅니다. */
+  midiProgram?: Track['midiProgram'];
   trackId?: string;
   partId?: string;
   noteId?: string;

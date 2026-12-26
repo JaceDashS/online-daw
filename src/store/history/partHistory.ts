@@ -106,7 +106,7 @@ export function flushPendingHistory(): void {
 
 /**
  * 삭제한 트랙은 새 ID로 복원하므로, 남아 있는 모든 기록이 새 ID를 가리키게 한다.
- * 노트와 컨트롤 변경에는 트랙 ID가 없어 훑지 않는다.
+ * 노트, 컨트롤 변경, 피치 벤드에는 트랙 ID가 없어 훑지 않는다.
  */
 export function remapHistoryTrackId(from: string, to: string, extra?: unknown): void {
   const visit = (value: unknown): void => {
@@ -114,7 +114,7 @@ export function remapHistoryTrackId(from: string, to: string, extra?: unknown): 
     const record = value as Record<string, unknown>;
     if (record.trackId === from) record.trackId = to;
     for (const key in record) {
-      if (key !== 'notes' && key !== 'controlChanges') visit(record[key]);
+      if (key !== 'notes' && key !== 'controlChanges' && key !== 'pitchBends') visit(record[key]);
     }
   };
   visit(midiPartLevelHistory.undoStack);

@@ -34,7 +34,22 @@ type ScheduledNote = {
   trackVolume: number;
   trackPan: number;
   instrument: string;
+  /** `audioStartTime` 기준 시각(초)의 피치 벤드 */
+  bend?: ReadonlyArray<{ offset: number; cents: number }>;
 };
+
+/** 예약 시점에 벤드 전체를 소스의 detune에 올립니다. 음색의 detune은 유지합니다. */
+function scheduleBend(sources: AudioScheduledSourceNode[], note: ScheduledNote): void {
+  if (!note.bend) return;
+  for (const source of sources) {
+    const detune = (source as Partial<OscillatorNode>).detune;
+    if (!detune) continue;
+    const base = detune.value;
+    for (const { offset, cents } of note.bend) {
+      detune.setValueAtTime(base + cents, Math.max(0, note.audioStartTime + offset));
+    }
+  }
+}
 
 const PIANO_SFZ_PATH = 'samples/pianos/UprightPianoKW-small-bright-SFZ+FLAC-20190703/UprightPianoKW-small-bright-20190703.sfz';
 const PIANO_KEY_MIN = 21;
@@ -712,6 +727,7 @@ export class AudioEngine {
         this.context, interrupt, instrument.id, note.midi,
         velocityGain, baseAudioStartTime, outputDuration,
       );
+      scheduleBend(synth.sources, note);
       const voice = { ...synth, interrupt, start: baseAudioStartTime, trackId: note.trackId };
       const finish = trackVoice(this.activeVoices, voice);
       return () => {
@@ -775,9 +791,12 @@ export class AudioEngine {
     gainNode.gain.linearRampToValueAtTime(0, audioStartTime + outputDuration);
 
     try {
+      scheduleBend([source], note);
       source.start(audioStartTime, bufferOffset);
       source.stop(audioStartTime + outputDuration);
-      const end = audioStartTime + Math.min(outputDuration, (buffer.duration - bufferOffset) / playbackRate);
+      // 아래로 벤드한 샘플은 그만큼 오래 울리므로, 정지할 수 있는 구간도 늘립니다.
+      const stretch = 2 ** (-(note.bend ?? []).reduce((low, point) => Math.min(low, point.cents), 0) / 1200);
+      const end = audioStartTime + Math.min(outputDuration, (buffer.duration - bufferOffset) / playbackRate * stretch);
       const voice = { sources: [source], interrupt, start: audioStartTime, end, trackId: note.trackId };
       let removePitchOverlap: (() => void) | undefined;
       

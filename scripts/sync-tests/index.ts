@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { mock as clock } from 'node:test';
 
-import { mergeNotes, splitNote, undoMidiPart, redoMidiPart } from '../../src/store/projectStore';
+import { mergeNotes, splitMidiPart, splitNote, undoMidiPart, redoMidiPart } from '../../src/store/projectStore';
 import { setAudioBufferSize } from '../../src/store/actions/settingsActions';
 import { SyncManager } from '../../src/core/sync/SyncManager';
 import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
@@ -35,7 +35,7 @@ import {
 } from '../../src/store/projectEvents';
 import type { Project, Track } from '../../src/types/project';
 
-import { removeTrackByUser, editBpm } from '../../src/store/actions/userEdits';
+import { removeTrackByUser, editBpm, editTrack } from '../../src/store/actions/userEdits';
 import { undoMidiPartLevel, redoMidiPartLevel } from '../../src/store/projectStore';
 import { resetAllHistoriesForTests } from '../../src/store/history/history';
 
@@ -540,6 +540,38 @@ test('live track add, property edits and removal reach peers without sharing aud
     assert.equal(peer.sentToHost.length, 0);
     receiver.disconnect();
   }
+});
+
+test('MIDI program, mix and pitch bends reach peers, and an instrument change drops and restores the program', () => {
+  resetAllHistoriesForTests();
+  const base = createTestProject();
+  const midiProgram = { instrument: 'piano', channels: [{ channel: 0, program: 40 }] };
+  const midiMix = { volume: 1, pan: 0, channels: [{ channel: 0, volume: 90, pan: 64 }] };
+  setProject(structuredClone(base), true);
+  const host = createMockCollaborationManager({ clientId: 'sender', isHost: true });
+  const sender = new SyncManager(host.manager);
+  const pitchBends = [{ tick: 0, value: 12288, channel: 0 }];
+  addTrack({ ...createTrack('strings'), midiProgram, midiMix });
+  addMidiPart({ ...base.midiParts[0], id: 'bent', trackId: 'strings', pitchBends });
+  editTrack('strings', { instrument: 'bass' });
+  undoMidiPartLevel();
+  splitMidiPart('bent', 0.125);
+  const sent = JSON.parse(JSON.stringify(host.broadcasts)) as ChangeMessage[];
+  sender.disconnect();
+  const expected = getProject().midiParts.map(part => part.pitchBends);
+  setProject(structuredClone(base), true);
+  const guest = createMockCollaborationManager({ clientId: 'receiver', isHost: false });
+  const receiver = new SyncManager(guest.manager);
+  const lane = () => getProject().tracks.find(track => track.id === 'strings')!;
+  const instruments = sent.findIndex(message => message.data.change.type === 'channel-instrument');
+  sent.slice(0, instruments).forEach(message => guest.p2pCallbacks[0](message));
+  assert.deepEqual([lane().midiProgram, lane().midiMix], [midiProgram, midiMix]);
+  guest.p2pCallbacks[0](sent[instruments]);
+  assert.equal(lane().midiProgram, undefined);
+  sent.slice(instruments + 1).forEach(message => guest.p2pCallbacks[0](message));
+  assert.deepEqual([lane().instrument, lane().midiProgram], ['piano', midiProgram]);
+  assert.deepEqual(getProject().midiParts.map(part => part.pitchBends), expected);
+  receiver.disconnect();
 });
 
 test('buffered clip operations respect removal, updates, missing parents and duplicates', () => {

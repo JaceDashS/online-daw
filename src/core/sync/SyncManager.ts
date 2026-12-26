@@ -28,8 +28,12 @@ import { addNoteToMidiPart, updateNoteInMidiPart, removeNoteFromMidiPart, addMul
 type SerializableValue = string | number | boolean | null | SerializableValue[] | { [key: string]: SerializableValue };
 type SerializableRecord = { [key: string]: SerializableValue };
 const PROTOCOL_VERSION = 3;
-function sharedTrack({ id, name, instrument, volume, pan, effects }: Track) {
-  return { id, name, instrument, volume, pan, effects: structuredClone(effects) };
+function sharedTrack({ id, name, instrument, volume, pan, effects, midiProgram, midiMix }: Track) {
+  return {
+    id, name, instrument, volume, pan, effects: structuredClone(effects),
+    ...(midiProgram && { midiProgram: structuredClone(midiProgram) }),
+    ...(midiMix && { midiMix: structuredClone(midiMix) }),
+  };
 }
 
 function isMixerChange(change: RemoteChange) {
@@ -632,7 +636,12 @@ export class SyncManager {
           if (change.trackId && typeof change.value === 'string') updateTrack(change.trackId, { name: change.value });
           break;
         case 'channel-instrument':
-          if (change.trackId && typeof change.value === 'string') updateTrack(change.trackId, { instrument: change.value });
+          if (change.trackId && typeof change.value === 'string') {
+            // 값의 검사는 읽는 쪽(readMidiPrograms)이 합니다. 없으면 악기 변경이 음색을 버립니다.
+            updateTrack(change.trackId, {
+              instrument: change.value, ...(change.midiProgram && { midiProgram: change.midiProgram }),
+            });
+          }
           break;
         case 'channel-volume':
           if (change.trackId && typeof change.value === 'number') updateTrack(change.trackId, { volume: change.value });
@@ -904,8 +913,10 @@ export class SyncManager {
       ['volume', 'channel-volume'], ['pan', 'channel-pan'], ['effects', 'channel-effect'],
       ['name', 'channel-name'], ['instrument', 'channel-instrument'],
     ] as const;
-    return properties.flatMap(([key, type]) => event.changes[key] === undefined
-      ? [] : [{ ...base, type, value: event.changes[key] }]);
+    return properties.flatMap(([key, type]) => event.changes[key] === undefined ? [] : [{
+      ...base, type, value: event.changes[key],
+      ...(key === 'instrument' && event.changes.midiProgram && { midiProgram: event.changes.midiProgram }),
+    }]);
   }
 
   /**

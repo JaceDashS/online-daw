@@ -4,6 +4,7 @@ import { editTrack, addTracksByUser, removeTrackByUser } from '../../store/actio
 import { showInfo } from '../../utils/toastStore';
 import type { Track } from '../../types/project';
 import { INSTRUMENTS } from '../../core/audio/instruments';
+import { describeMidiProgram } from '../../core/midi/describeMidiProgram';
 import styles from './TrackList.module.css';
 import { UI_CONSTANTS, AUDIO_CONSTANTS } from '../../constants/ui';
 import { useTimelineScrollTop } from '../../store/timelineScrollStore';
@@ -603,6 +604,7 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
               <span className={styles.trackControlLabel}>Inst</span>
               <select
                 className={styles.instrumentSelect}
+                title={describeMidiProgram(track)}
                 value={track.instrument}
                 onChange={(e) => handleInstrumentChange(track.id, e.target.value)}
                 onClick={(e) => e.stopPropagation()}
