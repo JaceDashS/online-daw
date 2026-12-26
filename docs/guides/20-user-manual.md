@@ -257,6 +257,8 @@ MIDI 에디터가 열려있을 때 사용 가능한 단축키입니다.
 1. 트랙 리스트 아래의 `+` 버튼을 클릭하고 **Instrument** 또는 **Audio**를 고릅니다 (최대 10개)
 2. 트랙 이름을 두 번 눌러 바꿉니다. 악기 트랙은 Inst에서 악기를 고르고, 오디오 트랙은 Import로 파일을 가져옵니다
 
+악기는 Keys(Piano, Electric Piano, Organ, Mallet), Percussion(Drum), Guitar and Pluck(Acoustic Guitar, Electric Guitar, Pluck), Bass(Bass, Synth Bass), Orchestra(Strings, Brass, Woodwind, Choir), Synth(Pad, Lead)로 나뉩니다. MIDI 파일을 가져오면 음색에 가장 가까운 악기가 골라집니다. 더 새로운 버전에서 만든 곡의 모르는 악기는 `Unknown (plays as Piano)`로 보이며 피아노로 들립니다. 새 악기를 모르는 이전 버전에서는 그 트랙이 재생되지 않습니다.
+
 10개가 넘는 트랙을 가진 MIDI 파일을 열면 가져올 트랙을 고르는 창이 뜹니다.
 
 ### 트랙 선택

@@ -339,9 +339,9 @@ graph LR
 
 #### 3.1.1 Program
 
-- 악기는 program으로 추정하고(베이스·리드·패드 대역, 채널 10은 드럼, 나머지와 여러 음색이 섞인 트랙은 피아노), 원래 번호와 bank는 채널마다 따로 보관합니다.
-- 악기 선택 칸의 툴팁이 General MIDI 이름을 알려 줍니다. 예: 바이올린은 여기서 피아노로 들리지만 파일에는 바이올린으로 남습니다.
-- 사용자가 다른 악기를 고르면 program과 bank를 버리고 그 악기의 기본 번호(piano 0, bass 33, lead 80, pad 89)를 씁니다. 원래 악기를 다시 골라도 돌아오지 않으며, 실행 취소로는 돌아옵니다.
+- 악기는 program에 가장 가까운 것을 고르고([Instrument List](../audio/50-instruments.md#instrument-list)), 채널 10은 드럼입니다. 맞는 악기가 없거나 서로 다른 악기의 음색이 섞인 트랙은 피아노입니다. 원래 번호와 bank는 채널마다 따로 보관합니다.
+- 악기 선택 칸의 툴팁이 General MIDI 이름을 알려 줍니다. 예: 바이올린은 여기서 Strings로 들리지만 파일에는 바이올린으로 남습니다.
+- 사용자가 다른 악기를 고르면 program과 bank를 버리고 [Instrument List](../audio/50-instruments.md#instrument-list)에 있는 그 악기의 기본 번호를 씁니다. 원래 악기를 다시 골라도 돌아오지 않으며, 실행 취소로는 돌아옵니다.
 - 음색이 없는 트랙은 악기의 기본 번호를 씁니다.
 
 #### 3.1.2 Volume and Pan
@@ -373,7 +373,7 @@ graph LR
 
 - Input: 채널 3에 bank 1/3, program 40(Violin), CC7=90, CC10=20이 있고 음 사이에 피치 벤드가 있는 파일
 - Steps: 불러와 재생한 뒤 다시 내보낸다.
-- Result: 볼륨 페이더는 90, 패닝은 L69이고 피아노로 들리며 벤드가 들린다. 내보낸 파일의 bank, program, CC7, CC10, 벤드는 원본과 같다.
+- Result: 볼륨 페이더는 90, 패닝은 L69이고 Strings로 들리며 벤드가 들린다. 내보낸 파일의 bank, program, CC7, CC10, 벤드는 원본과 같다.
 
 ### 3.2 System Events (시스템 이벤트)
 

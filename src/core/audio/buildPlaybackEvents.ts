@@ -14,7 +14,7 @@ import { getCompiledTempoMap } from '../../domain/timing/timingCache';
 import { getPpqn } from '../../domain/timing/timingUtils';
 import type { Project, MidiNote, MidiControlChange, MidiPitchBend, Track } from '../../types/project';
 import { buildBendCurve, readPitchBends, type BendPoint } from '../../domain/pitchBend';
-import { isPlayableInstrument } from './instruments';
+import { resolveInstrument } from './instruments';
 import { clipNoteTicks } from '../../domain/timing/clipNoteTicks';
 
 const SUSTAIN_CONTROLLER = 64; // CC64 = Sustain Pedal
@@ -105,7 +105,7 @@ export function buildPlaybackEvents(project: Project): NoteEvent[] {
     if (!isTrackAudible(track, hasSolo)) {
       continue;
     }
-    if (!isPlayableInstrument(track.instrument)) {
+    if (!resolveInstrument(track.instrument)) {
       continue;
     }
 

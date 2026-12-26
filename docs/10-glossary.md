@@ -78,12 +78,13 @@ Pulses per quarter note (PPQN) specifies how many MIDI ticks make up one quarter
 
 ## Instrument
 
-- Definition: The sound assigned to a track. The project stores a string ID: `piano` and `drum` select recorded samples; `bass`, `pad` and `lead` select synthesizer presets.
-- Code: `Track.instrument`, `INSTRUMENTS` in `src/core/audio/instruments.ts`.
+- Definition: The sound assigned to a track. The project stores a string ID: `piano` and `drum` select recorded samples; the other IDs in the instrument table select synthesizer presets. An ID this version does not know plays as Piano and is saved unchanged; `audio` marks a silent audio track.
+- Code: `Track.instrument`, `INSTRUMENTS` and `resolveInstrument` in `src/core/audio/instruments.ts`.
+- Related documentation: [Instruments](specs/audio/50-instruments.md).
 
 ## Synth Voice
 
-- Definition: The oscillators, low-pass filter and volume envelope created for one synthesized note. A chord creates a separate voice for each note.
+- Definition: The oscillators, low-pass filter and volume envelope, plus any FM modulator, vibrato LFO or noise source, created for one synthesized note. A chord creates a separate voice for each note.
 - Code: `startSynthVoice` in `src/core/audio/synthVoice.ts`.
 - Related documentation: [Instrument Scenarios](testing/test-cases/audio/50-instruments.md).
 

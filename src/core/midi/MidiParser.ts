@@ -9,6 +9,7 @@
  */
 
 import type { Project, MidiNote, MidiPart, Track, TempoEvent, TimeSigEvent, MidiProjectTiming, MidiControlChange, MidiPitchBend, MidiProgramSetting } from '../../types/project';
+import { instrumentForGmProgram } from '../audio/instruments';
 import { cc10ToPan, cc7ToVolume, DEFAULT_CC10, DEFAULT_CC7 } from './channelSetup';
 import type { SmfFile, SmfTrack, MidiEvent } from './smfTypes';
 
@@ -854,12 +855,10 @@ function inferTrackInstrument(events: MidiEvent[]): string {
     }
   }
   if (hasDrums && !melodicPrograms.size) return 'drum';
-  if (hasDrums || melodicPrograms.size !== 1) return 'piano';
-  const [program] = melodicPrograms;
-  if (program >= 32 && program <= 39) return 'bass';
-  if (program >= 80 && program <= 87) return 'lead';
-  if (program >= 88 && program <= 95) return 'pad';
-  return 'piano';
+  if (hasDrums) return 'piano';
+  // program이 여럿이어도 모두 같은 악기에 가까우면 그 악기를 씁니다.
+  const instruments = new Set([...melodicPrograms].map(instrumentForGmProgram));
+  return instruments.size === 1 ? [...instruments][0] : 'piano';
 }
 
 export function importSmfToProject(smfFile: SmfFile): Project {

@@ -8,6 +8,7 @@ import { importMidiFileToProject, parseSmfFromBinary } from '../../src/core/midi
 import { exportProjectToMidiFile } from '../../src/core/midi/MidiExporter';
 import { planMidiMerge, selectImportTracks } from '../../src/core/midi/importPlan';
 import { cc10ToPan, cc7ToVolume, panToCc10, volumeToCc7 } from '../../src/core/midi/channelSetup';
+import { INSTRUMENTS, instrumentForGmProgram } from '../../src/core/audio/instruments';
 import { describeMidiProgram } from '../../src/core/midi/describeMidiProgram';
 import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
 import { fromRecoveryRecords, toRecoveryRecords } from '../../src/core/recovery/recoveryRecords';
@@ -122,7 +123,7 @@ test('different channel mixes of one track are kept until the slider moves', () 
 
 test('choosing an instrument drops the program and undo brings it back', () => {
   const { tracks: [track] } = load(violin);
-  assert.match(describeMidiProgram(track)!, /Violin.*Piano/);
+  assert.match(describeMidiProgram(track)!, /Violin.*Strings/);
   editTrack(track.id, { instrument: 'bass' });
   setEditPointer(false);
   editTrack(track.id, { instrument: 'piano' });
@@ -236,4 +237,58 @@ test('a recovery copy keeps the bends', () => {
   const project = load(bent);
   const restored = fromRecoveryRecords(structuredClone(toRecoveryRecords(project, 'song', 0, 1))).project;
   assert.deepEqual(restored.midiParts[0].pitchBends, project.midiParts[0].pitchBends);
+});
+
+/** 음 하나와 그 앞의 program change만 있는 트랙입니다. */
+const single = (program: number) => smf([[0, 0xc0, program], [0, 0x90, 60, 100], [240, 0x80, 60, 0]]);
+
+test('the instrument table has one entry per ID and each GM program belongs to one instrument', () => {
+  assert.equal(new Set(INSTRUMENTS.map(item => item.id)).size, INSTRUMENTS.length);
+  const owners = new Map<number, string>();
+  for (const { id, gmImport, gmProgram } of INSTRUMENTS) {
+    for (const [from, to] of gmImport) {
+      for (let program = from; program <= to; program++) {
+        assert.equal(owners.get(program), undefined, `program ${program}`);
+        owners.set(program, id);
+      }
+    }
+    if (gmProgram !== undefined) assert.equal(instrumentForGmProgram(gmProgram), id);
+  }
+});
+
+test('GM programs import as the closest instrument and unmatched ones as piano', () => {
+  const expected: Array<[number, string]> = [
+    [0, 'piano'], [3, 'piano'], [4, 'electric-piano'], [7, 'pluck'], [11, 'mallet'], [16, 'organ'], [23, 'organ'],
+    [24, 'acoustic-guitar'], [26, 'electric-guitar'], [30, 'electric-guitar'], [32, 'bass'], [37, 'bass'],
+    [38, 'synth-bass'], [39, 'synth-bass'], [40, 'strings'], [45, 'pluck'], [48, 'strings'], [52, 'choir'],
+    [55, 'brass'], [56, 'brass'], [65, 'woodwind'], [73, 'woodwind'], [80, 'lead'], [88, 'pad'], [99, 'pad'],
+    [105, 'pluck'], [110, 'strings'], [114, 'mallet'], [118, 'piano'], [127, 'piano'],
+  ];
+  for (const [program, instrument] of expected) {
+    assert.equal(importMidiFileToProject(single(program)).tracks[0].instrument, instrument, `program ${program}`);
+  }
+  const sameFamily = smf([[0, 0xc0, 24], [0, 0xc1, 25], [0, 0x90, 60, 100], [0, 0x91, 64, 100], [240, 0x80, 60, 0], [0, 0x81, 64, 0]]);
+  assert.equal(importMidiFileToProject(sameFamily).tracks[0].instrument, 'acoustic-guitar');
+});
+
+test('export writes the chosen instrument program and keeps an imported one', () => {
+  for (const { id, gmProgram } of INSTRUMENTS) {
+    if (gmProgram === undefined) continue;
+    load(smf([[0, 0x90, 60, 100], [240, 0x80, 60, 0]]));
+    editTrack(getProject().tracks[0].id, { instrument: id });
+    assert.deepEqual(starting(0xc0), [[0, 0xc0, gmProgram]], id);
+    assert.equal(importMidiFileToProject(exportProjectToMidiFile(getProject())).tracks[0].instrument, id);
+  }
+  load(single(30));
+  assert.deepEqual(starting(0xc0), [[0, 0xc0, 30]]);
+});
+
+test('an unknown instrument ID is saved as it is and exports without a program', () => {
+  load(smf([[0, 0x90, 60, 100], [240, 0x80, 60, 0]]));
+  editTrack(getProject().tracks[0].id, { instrument: 'future-instrument' });
+  const restored = JSON.parse(JSON.stringify(getProject()));
+  setProject(restored, true);
+  assert.equal(getProject().tracks[0].instrument, 'future-instrument');
+  assert.deepEqual(starting(0xc0), []);
+  assert.equal(buildPlaybackEvents(getProject()).length, 1);
 });

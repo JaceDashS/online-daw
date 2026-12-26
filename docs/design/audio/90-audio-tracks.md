@@ -6,7 +6,7 @@
 
 ## Data
 
-조각의 위치는 `startTick`(음악 위치), 내용은 `offsetSeconds`와 `durationSeconds`(실제 시간)이다. 초 값은 `clipStartSeconds`가 템포맵으로 구한다. 오디오 트랙의 `instrument`는 `audio`이며 악기 목록에 없으므로 노트를 내지 않는다. 박자 변경은 `startTick`을 마디 위치에 맞춰 다시 구한다.
+조각의 위치는 `startTick`(음악 위치), 내용은 `offsetSeconds`와 `durationSeconds`(실제 시간)이다. 초 값은 `clipStartSeconds`가 템포맵으로 구한다. 오디오 트랙의 `instrument`는 `audio`이며 [`resolveInstrument`](50-instruments.md#instrument-table)가 걸러 노트를 내지 않는다. 박자 변경은 `startTick`을 마디 위치에 맞춰 다시 구한다.
 
 `repairAudioClips`는 읽을 때 형식이 어긋난 항목, 오디오 트랙에 없는 항목, 겹치는 ID를 버린다. 소리 목록에 없는 ID는 남긴다. `setSoundUsage`는 프로젝트의 조각, 조각 클립보드, 실행 취소와 다시 실행 스택에서 `soundId`를 모은다.
 

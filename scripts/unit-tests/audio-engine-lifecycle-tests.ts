@@ -7,6 +7,7 @@ import { parse } from 'node:path';
 import '../../src/core/audio/playbackAudioEngine';
 import { AudioEngine, DRUM_SAMPLE_MAP } from '../../src/core/audio/AudioEngine';
 import type { NoteEvent } from '../../src/core/audio/buildPlaybackEvents';
+import { INSTRUMENTS } from '../../src/core/audio/instruments';
 import { toastStore } from '../../src/utils/toastStore';
 
 // AudioEngine preview and sample-retry lifecycle, run against fake Web Audio nodes
@@ -72,6 +73,7 @@ const fakeOscillator = () => ({
   stopTime: -1,
   start(time: number) { this.startTime = time; },
   stop(time = 0) { this.stopTime = time; },
+  setPeriodicWave() {},
 });
 
 const SAMPLE_URL = 'test://piano/C4.flac';
@@ -101,7 +103,7 @@ function createHarness(): Harness {
       oscillators.push(oscillator);
       return oscillator;
     },
-    createBiquadFilter: () => ({ ...fakeNode(), frequency: fakeParam() }),
+    createBiquadFilter: () => ({ ...fakeNode(), frequency: fakeParam(), Q: fakeParam() }),
     createBufferSource(): FakeSource {
       const source: FakeSource = {
         ...fakeNode(),
@@ -123,6 +125,8 @@ function createHarness(): Harness {
     },
     createGain: fakeNode,
     createStereoPanner: fakeNode,
+    createPeriodicWave: () => ({}),
+    createBuffer: () => ({ getChannelData: () => new Float32Array(8) }),
   };
   const pianoKeyMap = new Map<number, unknown>();
   for (let midi = 21; midi <= 108; midi += 1) {
@@ -478,7 +482,7 @@ test('track mixer targets survive duplicate changes, rapid reversals and notes w
     createGain: fakeNode, createStereoPanner: fakeNode,
     createChannelSplitter: fakeNode, createAnalyser: fakeNode,
     createOscillator: fakeOscillator,
-    createBiquadFilter: () => ({ ...fakeNode(), frequency: fakeParam() }),
+    createBiquadFilter: () => ({ ...fakeNode(), frequency: fakeParam(), Q: fakeParam() }),
   };
   Object.assign(engine, { context, masterGain: fakeNode(), masterEffectChain: { getInput: fakeNode } });
   const { trackNodes } = engine as unknown as {
@@ -537,6 +541,49 @@ test('tom fills use the SFZ recording and tuning in previews and playback', asyn
     await preview;
     assert.equal(sources.at(-1)?.playbackRate.value, 2 ** (semitones / 12));
   }
+});
+
+test('every synth instrument bends each pitched oscillator and leaves its vibrato LFO alone', async () => {
+  for (const { id, kind } of INSTRUMENTS) {
+    if (kind !== 'synth') continue;
+    const { engine, oscillators } = createHarness();
+    engine.scheduleNote({ ...scheduledNote, instrument: id, bend: [{ offset: 0, cents: 200 }] });
+    const audible = oscillators.filter(osc => osc.frequency.value >= 20);
+    assert.ok(audible.length > 0, id);
+    for (const osc of audible) assert.deepEqual(osc.detune.points.map(point => point[1]), [osc.detune.value + 200], id);
+    for (const osc of oscillators.filter(item => !audible.includes(item))) assert.deepEqual(osc.detune.points, [], id);
+    assert.ok(oscillators.every(osc => osc.stopTime > 0), id);
+  }
+});
+
+test('releasing a held key of a new instrument ramps from a known gain on a separate stage', async () => {
+  const { engine, setTime } = createHarness();
+  const gains: ReturnType<typeof fakeNode>[] = [];
+  Object.assign((engine as unknown as { context: object }).context, {
+    createGain: () => { const node = fakeNode(); gains.push(node); return node; },
+  });
+  const voice = engine.playLiveNote({
+    midi: 60, velocity: 100, instrument: 'electric-piano', trackId: 't', trackVolume: 1, trackPan: 0,
+  });
+  setTime(0.5);
+  voice!.release();
+  const released = gains.filter(node => node.gain.points.some(([, value, time]) => value === 1 && time === 0.5));
+  assert.equal(released.length, 1);
+  assert.deepEqual(released[0].gain.points, [['set', 1, 0.5], ['set', 1, 0.5], ['ramp', 0, 0.62]]);
+});
+
+test('an unknown instrument ID plays as piano, and the audio track ID stays silent', async () => {
+  const { engine, sources, oscillators } = createHarness();
+  (engine as unknown as { sampleBuffers: Map<string, unknown> }).sampleBuffers.set(SAMPLE_URL, BUFFER);
+  const live = { midi: 60, velocity: 100, trackId: 't', trackVolume: 1, trackPan: 0 };
+  engine.scheduleNote({ ...scheduledNote, instrument: 'future-instrument' });
+  assert.ok(engine.playLiveNote({ ...live, instrument: 'future-instrument' }));
+  assert.equal(startedCount(sources), 2);
+  engine.scheduleNote({ ...scheduledNote, instrument: 'audio' });
+  assert.equal(engine.playLiveNote({ ...live, instrument: 'audio' }), null);
+  await engine.previewNote(60, 100, 'audio');
+  assert.equal(startedCount(sources), 2);
+  assert.equal(oscillators.length, 0);
 });
 
 test('unknown instrument previews piano', async () => {

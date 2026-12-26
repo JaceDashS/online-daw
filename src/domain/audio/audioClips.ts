@@ -5,7 +5,7 @@ import type { AudioClip, Project, ProjectAudioFile, TempoEvent, Track } from '..
 import { getCompiledTempoMap } from '../timing/timingCache';
 import { getPpqn } from '../timing/timingUtils';
 
-/** 값을 알 수 없는 트랙의 `instrument`입니다. 악기 목록에 없으므로 노트를 내지 않습니다. */
+/** 오디오 트랙의 `instrument`입니다. `resolveInstrument`가 걸러서 노트를 내지 않습니다. */
 export const AUDIO_TRACK_INSTRUMENT = 'audio';
 /** 이보다 짧은 조각은 만들지 않습니다. */
 export const MIN_CLIP_SECONDS = 0.01;

@@ -122,7 +122,7 @@ import { EffectChain } from '../effects/EffectChain';
 import { beginAudioLoading, endAudioLoading } from '../../utils/audioLoadingStore';
 import { showWarning } from '../../utils/toastStore';
 import { buildPlaybackEvents, type NoteEvent } from './buildPlaybackEvents';
-import { getInstrument } from './instruments';
+import { resolveInstrument } from './instruments';
 import { startSynthVoice } from './synthVoice';
 import type { LiveNoteRequest, LiveVoice } from '../midi-input/livePlayer';
 import type { ClipOutput } from './audioClipPlayer';
@@ -163,6 +163,8 @@ function readPeakDb(analyser: AnalyserNode, data: Float32Array<ArrayBuffer>): nu
 
 type PreviewVoice = AudioVoice & {
   gain: GainNode;
+  /** 값이 정해진 릴리스 게인이면 그 값부터 램프합니다. */
+  hold?: number;
   releaseSeconds: number;
 };
 
@@ -715,7 +717,7 @@ export class AudioEngine {
     const baseAudioStartTime = note.audioStartTime + playbackWindow.skipTime;
     const velocityGain = clamp(note.velocity / 127, 0, 1);
 
-    const instrument = getInstrument(note.instrument);
+    const instrument = resolveInstrument(note.instrument);
     if (!instrument) {
       return;
     }
@@ -726,9 +728,9 @@ export class AudioEngine {
       interrupt.connect(trackNodes.gain);
       const synth = startSynthVoice(
         this.context, interrupt, instrument.id, note.midi,
-        velocityGain, baseAudioStartTime, outputDuration,
+        velocityGain, baseAudioStartTime, outputDuration, playbackWindow.skipTime,
       );
-      scheduleBend(synth.sources, note);
+      scheduleBend(synth.pitched, note);
       const voice = { ...synth, interrupt, start: baseAudioStartTime, trackId: note.trackId };
       const finish = trackVoice(this.activeVoices, voice);
       return () => {
@@ -848,7 +850,7 @@ export class AudioEngine {
    */
   playLiveNote(request: LiveNoteRequest): LiveVoice | null {
     const context = this.context;
-    const instrument = getInstrument(request.instrument);
+    const instrument = resolveInstrument(request.instrument);
     if (!context || !this.masterGain || !instrument) return null;
     if (context.state === 'suspended') void context.resume().catch(() => {});
     const sample = instrument.kind === 'sample' ? this.getSampleForNote(request.midi, instrument.id) : null;
@@ -863,7 +865,7 @@ export class AudioEngine {
     interrupt.connect(nodes.gain);
     const start = context.currentTime;
     const velocityGain = clamp(request.velocity / 127, 0, 1);
-    let voice: AudioVoice & { releaseSeconds: number };
+    let voice: AudioVoice & { releaseSeconds: number; hold?: number };
     let envelope: GainNode;
     if (instrument.kind === 'synth') {
       const synth = startSynthVoice(context, interrupt, instrument.id, request.midi, velocityGain, start, Infinity);
@@ -900,6 +902,7 @@ export class AudioEngine {
           gain.cancelScheduledValues(now);
           gain.setValueAtTime(value, now);
         }
+        if (voice.hold !== undefined) gain.setValueAtTime(voice.hold, now);
         voice.end = Math.min(voice.end, now + voice.releaseSeconds);
         gain.linearRampToValueAtTime(0, voice.end);
         for (const source of voice.sources) source.stop(voice.end);
@@ -935,7 +938,8 @@ export class AudioEngine {
   /** 트랙의 악기를 누르는 즉시 울릴 수 있게 그 악기의 샘플을 미리 읽습니다. */
   async prepareInstrument(instrumentId: string): Promise<void> {
     await this.ensureReady();
-    const map = instrumentId === 'piano' ? this.pianoKeyMap : instrumentId === 'drum' ? this.drumSampleMap : null;
+    const id = resolveInstrument(instrumentId)?.id;
+    const map = id === 'piano' ? this.pianoKeyMap : id === 'drum' ? this.drumSampleMap : null;
     if (!map) return;
     await this.prefetchSampleUrls([...new Set([...map.values()].map(sample => sample.sampleUrl))], 6, true);
   }
@@ -1040,9 +1044,10 @@ export class AudioEngine {
       return;
     }
 
-    const preset = getInstrument(instrument);
+    const preset = resolveInstrument(instrument);
+    if (!preset) return;
     const gainValue = clamp(velocity / 127, 0, 1) * 0.7;
-    if (preset?.kind === 'synth') {
+    if (preset.kind === 'synth') {
       this.fadeOutPreviewSource(midi, 10);
       const interrupt = this.context.createGain();
       interrupt.connect(this.masterGain);
@@ -1053,7 +1058,7 @@ export class AudioEngine {
       this.trackPreviewVoice(midi, { ...voice, interrupt, start });
       return;
     }
-    const keySample = this.getSampleForNote(midi, preset?.id ?? 'piano');
+    const keySample = this.getSampleForNote(midi, preset.id);
     if (!keySample) {
       return;
     }
@@ -1147,6 +1152,7 @@ export class AudioEngine {
       gain.cancelScheduledValues(now);
       gain.setValueAtTime(currentGain, now);
     }
+    if (voice.hold !== undefined) gain.setValueAtTime(voice.hold, now);
     gain.linearRampToValueAtTime(0, end);
     for (const source of voice.sources) source.stop(end);
   }
@@ -1256,7 +1262,7 @@ export class AudioEngine {
     }
     const uniqueSamples = new Set<string>();
     for (const event of events) {
-      const keySample = this.getSampleForNote(event.note.note, event.track.instrument);
+      const keySample = this.getSampleForNote(event.note.note, resolveInstrument(event.track.instrument)?.id ?? '');
       if (keySample) {
         uniqueSamples.add(keySample.sampleUrl);
       }

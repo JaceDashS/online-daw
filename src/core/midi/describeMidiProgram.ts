@@ -1,5 +1,5 @@
 import type { Track } from '../../types/project';
-import { getInstrument } from '../audio/instruments';
+import { resolveInstrument } from '../audio/instruments';
 import { readMidiPrograms } from './channelSetup';
 import { GM_PROGRAM_NAMES } from './gmProgramNames';
 
@@ -10,6 +10,6 @@ export function describeMidiProgram(track: Track): string | undefined {
   const names = [...new Set([...readMidiPrograms(track).values()].map(({ channel, program }) =>
     channel === DRUM_CHANNEL ? `drum kit ${program + 1}` : GM_PROGRAM_NAMES[program]))];
   if (!names.length) return undefined;
-  const label = getInstrument(track.instrument)?.label ?? track.instrument;
+  const label = resolveInstrument(track.instrument)?.label ?? track.instrument;
   return `MIDI: ${names.join(', ')}. Plays as ${label} here; the MIDI file keeps the original.`;
 }

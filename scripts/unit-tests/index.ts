@@ -1130,7 +1130,7 @@ test('running-status ProgramChange stops at the track chunk boundary', () => {
 });
 
 test('SMF track roles preserve channels and use the program sounding at each note', () => {
-  for (const [channel, program, expected] of [[9, 33, 'drum'], [0, 35, 'bass'], [1, 83, 'lead'], [2, 94, 'pad'], [1, 23, 'piano']] as const) {
+  for (const [channel, program, expected] of [[9, 33, 'drum'], [0, 35, 'bass'], [1, 83, 'lead'], [2, 94, 'pad'], [1, 23, 'organ'], [1, 119, 'piano']] as const) {
     const music = [0, 0xc0 + channel, 0, 4, program, 3, 0x90 + channel, 60, 80, 96, 0x80 + channel, 60, 0, 0, 255, 47, 0];
     const bytes = makeSmfBinary({ format: 1, tracks: 2, timeDivision: 96,
       trackData: [Uint8Array.from([0,255,81,3,7,161,32,0,255,47,0]), Uint8Array.from(music)] });
@@ -1451,9 +1451,10 @@ test('buildPlaybackEvents isolates sustain by track and MIDI channel', () => {
   approxEqual(otherChannel.duration, 0.125);
   approxEqual(otherTrack.duration, 0.125);
 
-  for (const instrument of ['pad', 'lead', 'legacy']) {
+  // 모르는 ID는 대체 악기로 소리 내고, 오디오 트랙의 ID만 노트를 내지 않는다.
+  for (const instrument of ['pad', 'lead', 'future-instrument', 'audio']) {
     project.tracks[1].instrument = instrument;
-    assert.equal(buildPlaybackEvents(project).some(event => event.track.id === 'other-track'), instrument !== 'legacy');
+    assert.equal(buildPlaybackEvents(project).some(event => event.track.id === 'other-track'), instrument !== 'audio');
   }
 });
 

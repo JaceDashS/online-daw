@@ -3,7 +3,7 @@ import { getProject, updateTrack, subscribeToProjectChanges, subscribeToTrackCha
 import { editTrack, addTracksByUser, removeTrackByUser } from '../../store/actions/userEdits';
 import { showInfo } from '../../utils/toastStore';
 import type { Track } from '../../types/project';
-import { INSTRUMENTS } from '../../core/audio/instruments';
+import { getInstrument, INSTRUMENT_GROUPS } from '../../core/audio/instruments';
 import { describeMidiProgram } from '../../core/midi/describeMidiProgram';
 import styles from './TrackList.module.css';
 import { AddTrackButton, type NewTrackKind } from './AddTrackButton';
@@ -634,9 +634,14 @@ const TrackList = forwardRef<TrackListRef, TrackListProps>(({ onTrackHeightsChan
                   onChange={(e) => handleInstrumentChange(track.id, e.target.value)}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  {INSTRUMENTS.map(({ id, label }) => (
-                    <option key={id} value={id}>{label}</option>
+                  {INSTRUMENT_GROUPS.map(group => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.instruments.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                    </optgroup>
                   ))}
+                  {!getInstrument(track.instrument) && (
+                    <option value={track.instrument}>Unknown (plays as Piano)</option>
+                  )}
                 </select>
               </div>
             )}

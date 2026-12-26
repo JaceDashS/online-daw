@@ -1,8 +1,8 @@
 import type { MidiEvent, SmfTrack } from './smfTypes';
 import type { ChannelSetup } from './channelSetup';
+import { getInstrument } from '../audio/instruments';
 
 const DRUM_CHANNEL = 9;
-const programs = new Map([['piano', 0], ['bass', 33], ['lead', 80], ['pad', 89]]);
 const melodicChannels = Array.from({ length: 16 }, (_, i) => i).filter(ch => ch !== DRUM_CHANNEL);
 type Route = { source: number; target: number; setup: ChannelSetup; key: string; controls: boolean; pitches: Set<number> };
 
@@ -30,7 +30,7 @@ export function applyGmExportRouting(lanes: ExportLane[]): void {
       if (!route) {
         const percussion = instrument === 'drum' || (preserveDrumChannel && source === DRUM_CHANNEL);
         const stored = setup(source, sounding.has(source));
-        const channelSetup = { ...stored, program: stored.program ?? (percussion ? undefined : programs.get(instrument)) };
+        const channelSetup = { ...stored, program: stored.program ?? (percussion ? undefined : getInstrument(instrument)?.gmProgram) };
         route = { source, target: percussion ? DRUM_CHANNEL : -1, setup: channelSetup, key: JSON.stringify(channelSetup),
           controls: false, pitches: new Set() };
         routes.set(source, route);

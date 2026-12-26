@@ -169,7 +169,7 @@ test('an imported violin with a pitch bend names its program, sets the volume an
     buffer: Buffer.from(`4d546864000000060001000101e0${lane}`, 'hex') });
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await expect(trackHeader(page, 'Track 1')).toBeVisible();
-  await expect(page.locator('select[title^="MIDI:"]')).toHaveAttribute('title', /MIDI: Violin\. Plays as Piano here/);
+  await expect(page.locator('select[title^="MIDI:"]')).toHaveAttribute('title', /MIDI: Violin\. Plays as Strings here/);
   await expect(page.locator('input[type="range"][data-track-id]').first()).toHaveValue('60');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.waitForTimeout(800);

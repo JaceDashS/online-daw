@@ -1,5 +1,59 @@
 # Instrument Scenarios
 
+- Spec: [Instruments](../../../specs/audio/50-instruments.md)
+- Design: [Instruments](../../../design/audio/50-instruments.md)
+
+`e2e/instrument-sound.spec.ts`는 실제 `AudioEngine`을 `OfflineAudioContext`에 연결해 확인한다. 측정값은 [Instrument Voice Cost](../../../benchmarks/60-instrument-voice-cost.md)에 있다.
+
+## Pitch Over The Key Range
+
+- Input: 새 악기마다 음 21, 36, 60, 84, 108과, 음 60에 +200 cent 벤드
+- Steps: 렌더링해 기본 주파수를 잰다.
+- Result: 기대 음에서 20 cent 안이다. Choir의 음 21은 기본음 부분음의 위치로 잰다.
+- Test: `e2e/instrument-sound.spec.ts` → "every synth instrument plays in tune over the key range and follows pitch bend"
+
+## Level And Chord Headroom
+
+- Input: velocity 100의 1초 음과 velocity 127의 6음 화음, 기본 트랙 볼륨
+- Steps: 최대 진폭과 integrated loudness를 Lead, Pad와 비교한다.
+- Result: 최대 진폭은 둘 모두와 3 dB 안, loudness는 둘 중 하나와 3 dB 안이다(Lead와 Pad가 약 7 dB 다르다). 화음은 1.0을 넘지 않는다.
+- Test: `e2e/instrument-sound.spec.ts` → "new instruments are as loud as Lead or Pad and a six note chord does not clip"
+
+## No Sample Jumps
+
+- Input: 새 악기마다 예약한 음, 2 ms 음, 음 중간에서 시작한 음, 건반 떼기, 정지, 반복 끝
+- Steps: 끊는 구간의 최대 표본 차이를 끊지 않은 같은 음과 비교한다.
+- Result: 비율이 1.3 미만이고 릴리스 뒤에는 소리가 없다. 시작은 0에서 올라간다.
+- Test: `e2e/instrument-sound.spec.ts` → "notes start, release and are cut without sample jumps"
+
+## Held Key Decay And Distinct Spectra
+
+- Input: 3초 동안 누른 건반, 그리고 음 60의 1초 음
+- Steps: 처음과 3초 무렵의 크기를 비교하고, 합성 악기끼리 1/3 옥타브 대역을 비교한다.
+- Result: 감쇠 악기는 8 dB 넘게 작아지고 나머지는 4 dB 안이다. 모든 쌍의 대역 차이 평균은 3 dB를 넘는다.
+- Test: `e2e/instrument-sound.spec.ts` → "struck and plucked instruments decay while a key is held, the others keep sounding", "the synth instruments have different spectra"
+
+## Bend And Release Stages
+
+- Input: 합성 악기마다 벤드가 있는 음, Electric Piano의 건반 떼기
+- Steps: 예약한 detune과 게인 값을 확인한다.
+- Result: 발진기와 FM 변조기는 벤드를 따르고 비브라토 LFO는 그대로다. 릴리스는 별도 게인에서 값 1부터 시작한다.
+- Test: `scripts/unit-tests/audio-engine-lifecycle-tests.ts` → "every synth instrument bends each pitched oscillator and leaves its vibrato LFO alone", "releasing a held key of a new instrument ramps from a known gain on a separate stage"
+
+## Unknown And Audio IDs
+
+- Input: `future-instrument`와 `audio`인 트랙
+- Steps: 저장하고 다시 열어 재생, 건반 연주, 미리듣기, MIDI 내보내기를 한다.
+- Result: 모르는 ID는 그대로 저장되고 피아노로 들리며 program 없이 나간다. `audio`는 어떤 경로에서도 소리가 나지 않는다.
+- Test: `scripts/unit-tests/audio-engine-lifecycle-tests.ts` → "an unknown instrument ID plays as piano, and the audio track ID stays silent"; `scripts/unit-tests/midi-roundtrip-tests.ts` → "an unknown instrument ID is saved as it is and exports without a program"
+
+## GM Program Mapping
+
+- Input: program 하나를 쓰는 SMF와, 악기를 고른 트랙
+- Steps: 가져오고, 내보낸 뒤 다시 가져온다.
+- Result: [Instrument List](../../../specs/audio/50-instruments.md#instrument-list)의 악기가 되고, 고른 악기의 program이 나가며 다시 같은 악기가 된다. 가져온 원래 program은 유지한다.
+- Test: `scripts/unit-tests/midi-roundtrip-tests.ts` → "GM programs import as the closest instrument and unmatched ones as piano", "export writes the chosen instrument program and keeps an imported one", "the instrument table has one entry per ID and each GM program belongs to one instrument"
+
 ## Track Selection and Mixing
 
 - Input: Three tracks with MIDI notes and different velocities.
@@ -37,7 +91,7 @@
 
 - Input: A shared project with a pad track and a track with an unrecognized instrument ID.
 - Steps: Sync the project, preview a middle C on both tracks and start playback.
-- Result: The pad ID survives sync. The unrecognized ID previews piano and produces no playback events.
+- Result: The pad ID survives sync. The unrecognized ID previews and plays as piano.
 - Test: `scripts/sync-tests/index.ts` (initial state), `scripts/unit-tests/index.ts` (event building), `scripts/unit-tests/audio-engine-lifecycle-tests.ts` (preview fallback).
 ## General MIDI import
 
