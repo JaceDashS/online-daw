@@ -48,6 +48,11 @@ import type { Project, Track } from '../../src/types/project';
 import { getMidiPartHistory } from '../../src/store/history/noteHistory';
 import { getPartLevelHistory, getHistoryGeneration } from '../../src/store/history/partHistory';
 
+import {
+  audibleNoteIndices, clearClipboardForTests, copyNotes, copyParts, cutNotes, cutParts, duplicateNotes,
+  duplicateParts, pasteNotes, pasteParts,
+} from '../../src/store/actions/clipboardActions';
+
 type TestFn = () => void;
 
 let testCount = 0;
@@ -571,6 +576,97 @@ test('projectMigration: migrateProjectAtLoad migrates legacy project timing', ()
   assert.ok(migrated.timing);
   assert.ok(migrated.timing.tempoMap.length > 0);
   assert.ok(migrated.timing.timeSigMap.length > 0);
+});
+
+// ---------------------------------------------------------------------------
+// クリップボード (E-05)
+// ---------------------------------------------------------------------------
+
+function clipboardProject() {
+  const project = createTestProject();
+  project.tracks = [createTrack('a'), createTrack('b'), createTrack('c')];
+  project.midiParts = [
+    { id: 'p1', trackId: 'a', startTick: 960, durationTicks: 1920,
+      notes: [{ note: 60, velocity: 90, startTick: 0, durationTicks: 480 }, { note: 64, velocity: 70, startTick: 480, durationTicks: 480 }],
+      controlChanges: [{ tick: 120, controller: 64, value: 127 }] },
+    { id: 'p2', trackId: 'b', startTick: 1920, durationTicks: 1920, notes: [] },
+  ];
+  setProject(project, true);
+}
+const partOf = (id: string) => findMidiPartById(id)!;
+const content = (id: string) => {
+  const { trackId, startTick, durationTicks, notes, controlChanges } = partOf(id);
+  return { trackId, startTick, durationTicks, notes, controlChanges };
+};
+
+test('paste keeps tracks, distances and controllers, holds a copy and is one undo step', () => {
+  clipboardProject();
+  clearClipboardForTests();
+  assert.deepEqual(pasteParts(0, null), []);
+  assert.equal(copyParts(['p1', 'p2']), true);
+  partOf('p1').notes[0].velocity = 1;
+  const depth = getPartLevelHistory().undoStack.length;
+  const [first, second] = pasteParts(7680, 'c');
+  assert.deepEqual([content(first).startTick, content(second).startTick], [7680, 8640]);
+  assert.deepEqual([content(first).trackId, content(second).trackId], ['a', 'b']);
+  assert.equal(partOf(first).notes[0].velocity, 90, 'the clipboard holds a copy');
+  assert.deepEqual(partOf(first).controlChanges, [{ tick: 120, controller: 64, value: 127 }]);
+  assert.notEqual(partOf(first).notes, partOf(second).notes);
+  assert.equal(getPartLevelHistory().undoStack.length, depth + 1);
+  undoMidiPartLevel();
+  assert.equal(getProject().midiParts.length, 2);
+  redoMidiPartLevel();
+  assert.equal(getProject().midiParts.length, 4);
+});
+
+test('parts whose track is gone go to the selected track, or the first one', () => {
+  clipboardProject();
+  copyParts(['p1', 'p2']);
+  removeTrack('a');
+  removeTrack('b');
+  assert.deepEqual(pasteParts(0, 'c').map(id => partOf(id).trackId), ['c', 'c']);
+  getProject().tracks.unshift(createTrack('d'));
+  assert.equal(partOf(pasteParts(0, 'master')[0]).trackId, 'd');
+});
+
+test('duplicate places the group after its own end; cut is one step', () => {
+  clipboardProject();
+  const copies = duplicateParts(['p1', 'p2']);
+  // 960..3840 묶음은 2880 뒤에 놓인다.
+  assert.deepEqual(copies.map(id => partOf(id).startTick), [3840, 4800]);
+  assert.equal(cutParts(copies), true);
+  assert.equal(getProject().midiParts.length, 2);
+  undoMidiPartLevel();
+  assert.equal(getProject().midiParts.length, 4);
+});
+
+test('note paste stays inside the part and reports what does not fit', () => {
+  clipboardProject();
+  clearClipboardForTests();
+  assert.equal(copyNotes('p1', [0, 1]), true);
+  const inserted = pasteNotes('p1', 1800);
+  assert.deepEqual(inserted.notes.map(note => note.startTick), [960, 1440]);
+  assert.deepEqual([inserted.indices, inserted.skipped], [[2, 3], 0]);
+  undoMidiPart('p1');
+  assert.equal(partOf('p1').notes.length, 2);
+
+  addMidiPart({ id: 'short', trackId: 'c', startTick: 0, durationTicks: 480, notes: [] }, true);
+  const partial = pasteNotes('short', 240);
+  assert.deepEqual([partial.notes.map(note => note.startTick), partial.skipped], [[0], 1]);
+});
+
+test('note duplicate follows the group, never loses notes silently and cut skips hidden notes', () => {
+  clipboardProject();
+  const doubled = duplicateNotes('p1', [0, 1]);
+  assert.deepEqual(doubled.notes.map(note => note.startTick), [960, 1440]);
+  const none = duplicateNotes('p1', doubled.indices);
+  assert.deepEqual([none.indices, none.skipped], [[], 2]);
+  partOf('p1').notes.push({ note: 50, velocity: 80, startTick: -960, durationTicks: 480 });
+  const hidden = partOf('p1').notes.length - 1;
+  assert.equal(audibleNoteIndices('p1').includes(hidden), false);
+  cutNotes('p1', [0, hidden]);
+  assert.equal(partOf('p1').notes.some(note => note.startTick === -960), true);
+  assert.equal(partOf('p1').notes.length, hidden);
 });
 
 console.log('\n' + '='.repeat(60));

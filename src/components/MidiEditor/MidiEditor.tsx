@@ -609,8 +609,38 @@ const MidiEditor: React.FC<MidiEditorProps> = ({ partId, onClose, bpm, timeSigna
     }
   }, [ui.cursorMode]);
 
+  /** 붙여 넣거나 복제한 노트 묶음의 왼쪽 위가 화면 밖이면 그곳으로 스크롤한다. */
+  const revealNotes = (notes: MidiNote[]) => {
+    requestAnimationFrame(() => {
+      const container = pianoRollContainerRef.current;
+      const roll = pianoRollRef.current;
+      if (!container || !roll || !notes.length) return;
+      releaseMomentumBlock();
+      const x = mapper.tickToLocal(Math.min(...notes.map(note => note.startTick))) * effectivePixelsPerSecond;
+      if (x < container.scrollLeft || x > container.scrollLeft + container.clientWidth - 40) {
+        container.scrollLeft = Math.max(0, x - 40);
+      }
+      const top = Math.max(...notes.map(note => note.note));
+      const lane = calculateLanePositionsPure().find(item => item.index === top);
+      if (!lane) return;
+      const y = (lane.top / 100) * roll.clientHeight;
+      const height = (lane.height / 100) * roll.clientHeight;
+      if (y < container.scrollTop || y + height > container.scrollTop + container.clientHeight) {
+        container.scrollTop = Math.max(0, y - height);
+      }
+    });
+  };
+
+  const visibleStartTick = () => {
+    const scrollLeft = pianoRollContainerRef.current?.scrollLeft ?? 0;
+    const tick = mapper.localToTick(scrollLeft / effectivePixelsPerSecond);
+    return ui.isQuantizeEnabled ? mapper.snapTick(tick) : tick;
+  };
+
   // Step 7.9.1: 키보드 단축키 핸들러를 훅으로 추출
   useMidiEditorKeyboardShortcuts({
+    revealNotes,
+    visibleStartTick,
     mapper,
     partId,
     selectedNotes,

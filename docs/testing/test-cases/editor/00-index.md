@@ -29,6 +29,7 @@
 - [Inspector](20-inspector.md) — Reference for this topic
 - [Midieditor](30-midieditor.md) — Reference for this topic
 - [Mixer](40-mixer.md) — Reference for this topic
+- [Clipboard](50-clipboard.md) — Parts, notes, text fields and new items in view.
 - [Ruler](60-ruler.md) — Reference for this topic
 - [Shortcuts](70-shortcuts.md) — Reference for this topic
 - [Toolbar](80-toolbar.md) — Reference for this topic

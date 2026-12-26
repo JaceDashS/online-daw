@@ -9,11 +9,10 @@ import {
   redoMidiPartLevel, 
   undoMidiPart, 
   redoMidiPart,
-  updateTrack,
-  cloneMidiPart
+  updateTrack
 } from '../store/projectStore';
-import { ticksToMeasurePure, getTimeSignature, getPpqn } from '../utils/midiTickUtils';
 import { toggleLoop } from '../store/loopActions';
+import { usePartClipboard } from './usePartClipboard';
 
 /**
  * 전역 키보드 단축키를 처리하는 훅
@@ -25,6 +24,7 @@ import { toggleLoop } from '../store/loopActions';
  */
 export const useKeyboardShortcuts = (): void => {
   const ui = useUIState();
+  const clipboard = usePartClipboard();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -235,38 +235,18 @@ export const useKeyboardShortcuts = (): void => {
         return;
       }
       
-      // Ctrl+D: 선택된 MIDI 파트 복제 (파트가 끝나는 지점에 생성)
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'D')) {
-        if (ui.selectedClipIds.size === 1) {
+      // 파트의 전체 선택·복사·잘라내기·붙여넣기·복제. 에디터가 열려 있으면 노트 단축키의 몫이다.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+        const key = e.key.toLowerCase();
+        const action = ({ a: clipboard.selectAll, c: clipboard.copy, x: clipboard.cut, v: clipboard.paste, d: clipboard.duplicate } as
+          Record<string, () => unknown>)[key];
+        if (action && !ui.editingPartId) {
+          // 화면의 글자를 골라 둔 복사는 브라우저에 맡긴다.
+          if ((key === 'c' || key === 'x') && window.getSelection()?.toString()) return;
           e.preventDefault();
-          const project = getProject();
-          const partId = Array.from(ui.selectedClipIds)[0];
-          const part = project.midiParts.find(p => p.id === partId);
-          
-          if (part) {
-            // 파트가 끝나는 지점 계산: startTick + durationTicks
-            const endTick = part.startTick + part.durationTicks;
-            
-            // tick을 measure로 변환
-            const timeSignature = getTimeSignature(project);
-            const ppqn = getPpqn(project);
-            const { measureStart: endMeasureStart } = ticksToMeasurePure(endTick, 0, timeSignature, ppqn);
-            
-            // 파트 복제 (파트가 끝나는 지점에 생성)
-            const newPartId = cloneMidiPart(partId, endMeasureStart, part.trackId);
-            
-            if (newPartId) {
-              // 복제된 파트를 선택 상태로 설정
-              ui.setSelectedClipIds(new Set([newPartId]));
-              // 복제 플래시 효과
-              ui.setDuplicateFlashActive(true);
-              setTimeout(() => {
-                ui.setDuplicateFlashActive(false);
-              }, 200);
-            }
-          }
+          action();
+          return;
         }
-        return;
       }
       
       // Enter 키로 선택된 클립 병합 (같은 트랙에 2개 이상 선택된 경우)
@@ -304,6 +284,6 @@ export const useKeyboardShortcuts = (): void => {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [ui]);
+  }, [ui, clipboard]);
 };
 

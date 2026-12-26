@@ -1,7 +1,12 @@
 import { ownsKeyboard } from '../utils/keyboardScope';
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useEffect } from 'react';
-import { getProject, getMidiPartNotes, removeMultipleNotesFromMidiPart, updateMultipleNotesInMidiPart, clampNoteGroupOffset, undoMidiPart, redoMidiPart, mergeNotes, addMultipleNotesToMidiPart } from '../store/projectStore';
+import { getProject, getMidiPartNotes, removeMultipleNotesFromMidiPart, updateMultipleNotesInMidiPart, clampNoteGroupOffset, undoMidiPart, redoMidiPart, mergeNotes, } from '../store/projectStore';
+import {
+  audibleNoteIndices, copyNotes, cutNotes, duplicateNotes, pasteNotes, skippedNotesMessage, type NoteInsert,
+} from '../store/actions/clipboardActions';
+import { getPlaybackTime } from '../utils/playbackTimeStore';
+import { showWarning } from '../utils/toastStore';
 import { isSplitByKey3Mode, useUIState } from '../store/uiStore';
 import { getPpqn } from '../utils/midiTickUtils';
 import { setDrawTool } from '../store/noteToolStore';
@@ -57,6 +62,10 @@ export interface UseMidiEditorKeyboardShortcutsProps {
   bpm: number;
   /** 선택된 서스테인 범위 설정 함수 */
   setSelectedSustainRange: (indices: Set<number>) => void;
+  /** 붙여 넣거나 복제한 노트가 보이도록 스크롤한다 */
+  revealNotes: (notes: MidiNote[]) => void;
+  /** 재생 위치가 파트 밖일 때 붙여 넣을, 보이는 영역의 시작 tick */
+  visibleStartTick: () => number;
 }
 
 /**
@@ -86,14 +95,58 @@ export const useMidiEditorKeyboardShortcuts = ({
   partStartTime,
   bpm,
   setSelectedSustainRange,
+  revealNotes,
+  visibleStartTick,
 }: UseMidiEditorKeyboardShortcutsProps) => {
   useEffect(() => {
+    /** 새로 추가한 노트를 선택해 보여 주고, 들어가지 못한 수를 알린다. */
+    const showInserted = ({ indices, notes, skipped }: NoteInsert) => {
+      if (skipped) showWarning(skippedNotesMessage(skipped));
+      if (!indices.length) return false;
+      setPartNotes(getMidiPartNotes(partId));
+      setSelectedNotes(new Set(indices));
+      setSelectedSustainRange(new Set());
+      revealNotes(notes);
+      return true;
+    };
+
+    const handleClipboardKey = (key: string) => {
+      if (key === 'a') {
+        setSelectedSustainRange(new Set());
+        setSelectedNotes(new Set(audibleNoteIndices(partId)));
+      } else if (key === 'c') {
+        copyNotes(partId, selectedNotes);
+      } else if (key === 'x') {
+        if (!cutNotes(partId, selectedNotes)) return;
+        setPartNotes(getMidiPartNotes(partId));
+        setSelectedNotes(new Set());
+      } else {
+        const part = getProject().midiParts.find(p => p.id === partId);
+        if (!part) return;
+        const playhead = mapper.localToTick(getPlaybackTime() - mapper.partStartSeconds);
+        showInserted(pasteNotes(partId,
+          playhead >= 0 && playhead < part.durationTicks ? playhead : visibleStartTick()));
+      }
+    };
+
     const handleKeyPress = (e: KeyboardEvent) => {
       // 입력 필드, 버튼, select 등에 포커스가 있으면 키보드 이벤트 무시
       if (!(e.target instanceof HTMLElement)) return;
       const target = e.target;
       if (ownsKeyboard(target)) return;
       
+      // 클립보드 단축키는 버튼에 포커스가 있어도 동작하고, 글자 입력에는 손대지 않는다.
+      const typing = (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range')
+        || target.tagName === 'TEXTAREA' || target.isContentEditable;
+      const key = e.key.toLowerCase();
+      if (!typing && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && ['a', 'c', 'x', 'v'].includes(key)) {
+        if ((key === 'c' || key === 'x') && window.getSelection()?.toString()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        handleClipboardKey(key);
+        return;
+      }
+
       // 입력 필드, textarea, select, contentEditable에 포커스가 있으면 무시
       // Delete/Backspace 키는 서스테인 범위가 선택되어 있을 때는 BUTTON에서도 처리
       const isDeleteKey = e.key === 'Delete' || e.key === 'Backspace';
@@ -190,77 +243,21 @@ export const useMidiEditorKeyboardShortcuts = ({
           return;
         }
         
-        // 노트 복제 (각 노트가 끝나는 지점에 생성)
-        if (selectedNotes.size > 0 && velocityTabSelection !== 'sustain') {
-          
+        // 노트 복제 (선택한 묶음의 끝 뒤에 생성)
+        const inserted = duplicateNotes(partId, selectedNotes);
+        if (showInserted(inserted)) {
+          // 복제 플래시 효과
+          ui.setDuplicateFlashActive(true);
+          setTimeout(() => {
+            ui.setDuplicateFlashActive(false);
+          }, 200);
+
+          // 첫 번째 복제된 노트 사운드 피드백
           const project = getProject();
-          const part = project.midiParts.find(p => p.id === partId);
-          if (!part) return;
-          
-          const currentNotes = getMidiPartNotes(partId);
-          const selectedNoteIndices = Array.from(selectedNotes)
-            .filter(index => index >= 0 && index < currentNotes.length)
-            .sort((a, b) => a - b);
-          
-          if (selectedNoteIndices.length === 0) return;
-          
-          // 각 선택된 노트를 복제하여 노트가 끝나는 지점에 생성
-          const clonedNotes: MidiNote[] = [];
-          const newSelectedIndices: number[] = [];
-          
-          // 노트를 추가하기 전에 현재 노트 개수를 저장
-          const currentNoteCount = currentNotes.length;
-          
-          selectedNoteIndices.forEach((noteIndex) => {
-            const originalNote = currentNotes[noteIndex];
-            if (!originalNote) return;
-            
-            // 노트가 끝나는 지점 계산: startTick + durationTicks
-            const originalStartTick = originalNote.startTick ?? 0;
-            const originalDurationTicks = originalNote.durationTicks ?? 0;
-            const endTick = originalStartTick + originalDurationTicks;
-            
-            // 파트 범위 내에 있는지 확인
-            if (endTick + originalDurationTicks <= part.durationTicks) {
-              const clonedNote: MidiNote = {
-                note: originalNote.note,
-                velocity: originalNote.velocity ?? 100,
-                channel: originalNote.channel,
-                releaseVelocity: originalNote.releaseVelocity,
-                startTick: endTick,
-                durationTicks: originalDurationTicks,
-              };
-              
-              clonedNotes.push(clonedNote);
-            }
-          });
-          
-          // 복제된 노트들을 추가
-          if (clonedNotes.length > 0) {
-            addMultipleNotesToMidiPart(partId, clonedNotes);
-            setPartNotes(getMidiPartNotes(partId));
-            
-            // 복제된 노트들을 선택 상태로 설정 (추가된 노트들의 인덱스 계산)
-            const clonedNoteStartIndex = currentNoteCount;
-            for (let i = 0; i < clonedNotes.length; i++) {
-              newSelectedIndices.push(clonedNoteStartIndex + i);
-            }
-            setSelectedNotes(new Set(newSelectedIndices));
-            
-            // 복제 플래시 효과
-            ui.setDuplicateFlashActive(true);
-            setTimeout(() => {
-              ui.setDuplicateFlashActive(false);
-            }, 200);
-            
-            // 첫 번째 복제된 노트 사운드 피드백
-            if (audioEngineRef.current && clonedNotes.length > 0) {
-              const track = project.tracks.find(t => t.id === part.trackId);
-              const instrument = track?.instrument || 'piano';
-              const firstClonedNote = clonedNotes[0];
-              void audioEngineRef.current.previewNote(firstClonedNote.note, firstClonedNote.velocity ?? 100, instrument);
-            }
-          }
+          const trackId = project.midiParts.find(p => p.id === partId)?.trackId;
+          const instrument = project.tracks.find(t => t.id === trackId)?.instrument || 'piano';
+          const [first] = inserted.notes;
+          void audioEngineRef.current?.previewNote(first.note, first.velocity ?? 100, instrument);
         }
         return;
       }
@@ -513,5 +510,5 @@ export const useMidiEditorKeyboardShortcuts = ({
       window.removeEventListener('keydown', handleKeyPress, true);
       window.removeEventListener('keyup', handleKeyUp, true);
     };
-  }, [mapper, partId, selectedNotes, timeSignature, velocityTabSelection, selectedSustainRange, sustainRanges, ui, onClose, updateSustainControlChanges, setPartNotes, clampPianoPitch, audioEngineRef, lastPreviewedPitchesRef, setSplitPreviewX, setSplitPreviewNoteIndex, setSelectedNotes, setIsRedThemeActive, isRedThemeActive, bpm, partStartTime, setSelectedSustainRange]);
+  }, [mapper, partId, selectedNotes, timeSignature, velocityTabSelection, selectedSustainRange, sustainRanges, ui, onClose, updateSustainControlChanges, setPartNotes, clampPianoPitch, audioEngineRef, lastPreviewedPitchesRef, setSplitPreviewX, setSplitPreviewNoteIndex, setSelectedNotes, setIsRedThemeActive, isRedThemeActive, bpm, partStartTime, setSelectedSustainRange, revealNotes, visibleStartTick]);
 };

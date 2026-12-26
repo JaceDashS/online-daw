@@ -14,8 +14,7 @@ import { useUIState } from '../../store/uiStore';
 import { useIsHoveringPart } from '../../store/partHoverStore';
 import { setDrawTool, useNoteTool } from '../../store/noteToolStore';
 import ShortcutsHelp from '../Help/ShortcutsHelp';
-import { getProject, cloneMidiPart } from '../../store/projectStore';
-import { ticksToMeasurePure, getTimeSignature, getPpqn } from '../../utils/midiTickUtils';
+import { usePartClipboard } from '../../hooks/usePartClipboard';
 
 /**
  * 툴바 컴포넌트 Props
@@ -70,38 +69,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
   // 호버 여부만 구독한다 (호버 ID는 전역 UI 상태가 아닌 partHoverStore에 있음)
   const isHoveringPart = useIsHoveringPart();
   
-  const handleDuplicate = React.useCallback(() => {
-    const selectedPartIds = Array.from(ui.selectedClipIds);
-    if (selectedPartIds.length === 0) return;
-    
-    const project = getProject();
-    const newPartIds: string[] = [];
-    
-    selectedPartIds.forEach(partId => {
-      const part = project.midiParts.find(p => p.id === partId);
-      if (part) {
-        // 원본 파트 바로 뒤에 복제 (파트 길이만큼 오프셋)
-        // Tick 기반으로 계산 (SMF 표준 정합)
-        const projectTimeSignature = getTimeSignature(project);
-        const ppqn = getPpqn(project);
-        const { measureStart: partMeasureStart, measureDuration: partMeasureDuration } = ticksToMeasurePure(
-          part.startTick,
-          part.durationTicks,
-          projectTimeSignature,
-          ppqn
-        );
-        const newMeasureStart = partMeasureStart + partMeasureDuration;
-        const newPartId = cloneMidiPart(partId, newMeasureStart, part.trackId);
-        if (newPartId) {
-          newPartIds.push(newPartId);
-        }
-      }
-    });
-    
-    if (newPartIds.length > 0) {
-      ui.setSelectedClipIds(new Set(newPartIds));
-    }
-  }, [ui]);
+  const { duplicate: handleDuplicate } = usePartClipboard();
   
   return (
     <div className={styles.toolbar}>
