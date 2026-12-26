@@ -202,9 +202,9 @@ const snapshot = (page: Page) => meters(page).evaluateAll((canvases) => (canvase
 test('a change of the pixel ratio alone measures and draws the meters again', async ({ page }) => {
   await openMixer(page);
   await setLevels(page, 0.45);
-  // 트랙의 분석기는 마스터보다 늦게 생길 수 있어, 트랙 미터가 켜진 뒤에 비교를 시작한다.
+  // 트랙의 분석기는 마스터보다 늦게 생길 수 있어, 트랙 미터가 켜진 뒤에 비교를 시작한다. 첫 재생은 샘플을 불러온 뒤에 시작하므로 느린 실행에서는 5초가 모자란다.
   const track = page.locator('[data-mixer-channel] [data-level-meter="left"]').first();
-  await expect(track).toHaveAttribute('data-bars', '9');
+  await expect(track).toHaveAttribute('data-bars', '9', { timeout: 15_000 });
   const cdp = await page.context().newCDPSession(page);
   const setRatio = (deviceScaleFactor: number) => cdp.send('Emulation.setDeviceMetricsOverride', {
     ...page.viewportSize()!, deviceScaleFactor, mobile: false,
