@@ -1,11 +1,11 @@
 import { expect } from '@playwright/test';
 import { importQaProject, test, trackHeader } from './fixtures/sequencer';
 
-test('loads the bundled demo and keeps Record disabled', async ({ page }) => {
+test('loads the bundled demo and offers Record', async ({ page }) => {
   await page.goto('/');
   await expect(trackHeader(page, 'Jace - Glassy Snow')).toBeVisible();
   await expect(page.locator('[data-part-id]').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Recording unavailable' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Record', exact: true })).toBeEnabled();
 });
 
 test('drags a note one snap step and undoes it', async ({ page }) => {

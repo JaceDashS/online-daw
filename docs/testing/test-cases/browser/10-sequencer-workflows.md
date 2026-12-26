@@ -4,7 +4,7 @@
 
 - Input — A fresh browser profile and the QA project JSON.
 - Steps — Check the loaded demo and Record button. Import the fixture through the file picker, enable snap and move the pitch 60 note one beat, then undo.
-- Result — The demo has clips and Record is disabled. The note advances 480 ticks and undo restores it, with pitch, duration and count preserved.
+- Result — The demo has clips and Record is enabled. The note advances 480 ticks and undo restores it, with pitch, duration and count preserved.
 - Test — `e2e/sequencer.spec.ts`.
 
 ## Piano Preview

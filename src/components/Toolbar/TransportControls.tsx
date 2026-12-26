@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
+﻿import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
 import styles from './TransportControls.module.css';
 import { handleTransportKey } from './transportKey';
 import { useUIState } from '../../store/uiStore';
@@ -16,6 +16,14 @@ import { subscribeCollaborationManager } from '../../core/sync/collaborationSess
 import { isPartyTimeEnabled, subscribePartyTime } from '../../utils/partyTime';
 import { generateUUID } from '../../core/sync/utils/uuid';
 import { getAnchorStartDelaySeconds, type PlaybackAnchor } from '../../core/audio/playbackTimeline';
+import MidiInputControl from './MidiInputControl';
+import { getLiveTrack, recordingSession, setRecordingQuantize } from '../../core/midi-input/midiSession';
+import { getCompiledTempoMap } from '../../domain/timing/timingCache';
+import { getPpqn, getTimeSignature } from '../../domain/timing/timingUtils';
+import { getMeasureTicks } from '../../domain/songRange';
+import { isModalOpen, ownsKeyboard } from '../../utils/keyboardScope';
+import { showWarning } from '../../utils/toastStore';
+import type { Project } from '../../types/project';
 
 /**
  * 오디오 기준점에 맞춰 화면 클럭을 돌린다. 재생 준비 중의 시킹은 처음의 시작 요청을 취소하므로,
@@ -28,6 +36,23 @@ function runClockFrom(time: number, anchor: PlaybackAnchor): void {
   // 시작 명령이 알리는 기준점을 저장소가 받도록 먼저 재생 상태로 둔다.
   setPlaybackRunning(true);
   startPlaybackClock(time, delaySeconds, loop);
+}
+
+/** 시작 위치의 템포로 센 한 마디의 예비 박 */
+function getCountIn(project: Project, startTime: number) {
+  const tempo = getCompiledTempoMap(project.timing?.tempoMap ?? [], getPpqn(project));
+  const startTick = tempo.secondsToTick(startTime);
+  const [beats] = getTimeSignature(project);
+  const seconds = tempo.tickToSeconds(startTick + getMeasureTicks(project)) - tempo.tickToSeconds(startTick);
+  return { beats, beatSeconds: seconds / beats };
+}
+
+/** 지금 들리는 위치에서 녹음을 시작한다. 재생이 아직 준비 중이면 시작할 때 이어진다. */
+function beginRecordingNow(): void {
+  const engine = playbackController.getEngine();
+  const { outputLatency, baseLatency } = engine.getLatencyInfo();
+  const position = playbackController.locateAudioTime(engine.getCurrentTime() - (outputLatency || baseLatency || 0));
+  if (position) recordingSession.begin(position.time);
 }
 
 /** Playback transport. Space toggles playback except in text-entry controls. */
@@ -48,6 +73,14 @@ const TransportControls: React.FC = () => {
   const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const collaborationManagerRef = useRef<CollaborationManager | null>(null);
   const pendingLatencyHintRef = useRef<number | null>(null);
+  const countInRef = useRef(false);
+  const countInTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recordingState = useSyncExternalStore(recordingSession.subscribe, recordingSession.getState, recordingSession.getState);
+  const isRecordActive = recordingState !== 'idle';
+  const { setIsRecording } = ui;
+
+  useEffect(() => setIsRecording(isRecordActive), [isRecordActive, setIsRecording]);
+  useEffect(() => setRecordingQuantize(ui.isQuantizeEnabled), [ui.isQuantizeEnabled]);
   
   // 현재 재생 시간을 ref에 보관해 불필요한 effect 재실행을 피합니다.
   useEffect(() => {
@@ -286,6 +319,7 @@ const TransportControls: React.FC = () => {
           void playbackController.seek(effectiveTime, project).then((anchor) => {
             if (!anchor || !isPlayingRef.current) return;
             runClockFrom(effectiveTime, anchor);
+            recordingSession.begin(effectiveTime);
           }).catch((error) => {
             console.error('[TransportControls] Failed to apply remote seek', error);
           });
@@ -336,13 +370,19 @@ const TransportControls: React.FC = () => {
       setPlaybackRunning(false);
       const playbackStartTime = currentTimeRef.current;
       const project = selectProject();
+      const countIn = countInRef.current ? getCountIn(project, playbackStartTime) : null;
+      countInRef.current = false;
 
-      void playbackController.start(playbackStartTime, project).then((anchor) => {
+      void playbackController.start(playbackStartTime, project, countIn).then((anchor) => {
         if (cancelled || !anchor || !isPlayingRef.current) {
           return;
         }
 
         runClockFrom(playbackStartTime, anchor);
+        const countInSeconds = countIn ? countIn.beats * countIn.beatSeconds : 0;
+        recordingSession.begin(playbackStartTime, countInSeconds);
+        // 상대의 곡은 예비 박이 끝난 뒤에 함께 시작한다.
+        if (countIn) countInTimerRef.current = setTimeout(() => sendTransport('play', playbackStartTime), countInSeconds * 1000);
       }).catch((error) => {
         console.error('[TransportControls] Failed to start playback', error);
         if (!cancelled && isPlayingRef.current) {
@@ -351,6 +391,10 @@ const TransportControls: React.FC = () => {
       });
     } else {
       clearScheduledPause();
+      countInRef.current = false;
+      if (countInTimerRef.current !== null) clearTimeout(countInTimerRef.current);
+      // 시작을 기다리던 녹음은 여기서 끝낸다. 진행 중이던 녹음은 일시정지·정지가 끝낸다.
+      recordingSession.stop();
       // 일시정지 직전에 최신 재생 시간을 가져옵니다.
       const useRemoteTime = skipLocalPauseRef.current;
       const currentPlaybackTime = useRemoteTime ? currentTimeRef.current : getPlaybackTime();
@@ -371,7 +415,7 @@ const TransportControls: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [isPlaying, clearScheduledPause, setCurrentPlaybackTime]);
+  }, [isPlaying, clearScheduledPause, setCurrentPlaybackTime, sendTransport]);
 
   const togglePlayPause = useCallback(() => {
     // 파티타임 모드일 때는 재생 불가
@@ -386,6 +430,47 @@ const TransportControls: React.FC = () => {
       return next;
     });
   }, [sendTransport]);
+
+  const toggleRecord = useCallback(() => {
+    if (recordingSession.getState() !== 'idle') {
+      // 예비 박 중에 끄면 곡을 시작하지 않는다.
+      const countingIn = recordingSession.getState() === 'countIn';
+      recordingSession.stop();
+      if (countingIn) setIsPlaying(false);
+      return;
+    }
+    if (isPartyTimeEnabled()) return;
+    const problem = recordingSession.unavailableReason();
+    const track = getLiveTrack();
+    if (problem || !track) {
+      showWarning(problem ?? 'Add a track to record.');
+      return;
+    }
+    recordingSession.arm(track.id);
+    if (isPlayingRef.current) {
+      beginRecordingNow();
+      return;
+    }
+    countInRef.current = ui.isMetronomeOn;
+    lastLocalActionRef.current = { action: 'play', at: Date.now() };
+    if (!ui.isMetronomeOn) sendTransport('play', currentTimeRef.current);
+    setIsPlaying(true);
+  }, [sendTransport, ui.isMetronomeOn]);
+
+  useEffect(() => {
+    const handleRecordKey = (event: KeyboardEvent) => {
+      if ((event.key !== 'r' && event.key !== 'R') || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || ownsKeyboard(target) || isModalOpen()) return;
+      const typing = (target instanceof HTMLInputElement && target.type !== 'range')
+        || target.tagName === 'TEXTAREA' || target.isContentEditable;
+      if (typing) return;
+      event.preventDefault();
+      if (!event.repeat) toggleRecord();
+    };
+    window.addEventListener('keydown', handleRecordKey);
+    return () => window.removeEventListener('keydown', handleRecordKey);
+  }, [toggleRecord]);
 
   const handleStop = () => {
     lastLocalActionRef.current = { action: 'stop', at: Date.now() };
@@ -416,6 +501,7 @@ const TransportControls: React.FC = () => {
       void playbackController.seek(seekTime, project).then((anchor) => {
         if (!anchor || !isPlayingRef.current) return;
         runClockFrom(seekTime, anchor);
+        recordingSession.begin(seekTime);
       }).catch((error) => {
         console.error('[TransportControls] Failed to seek playback', error);
       });
@@ -491,16 +577,19 @@ const TransportControls: React.FC = () => {
               <path d="M17 2l4 4-4 4M3 11V10a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/>
             </svg>
           </button>
-          <button 
-            className={styles.recordButton}
-            disabled
-            aria-label="Recording unavailable"
-            title="Recording unavailable"
+          <button
+            className={`${styles.recordButton} ${isRecordActive ? styles.recordActive : ''} ${recordingState === 'countIn' ? styles.recordCountIn : ''}`}
+            aria-label={isRecordActive ? 'Stop recording' : 'Record'}
+            aria-pressed={isRecordActive}
+            title={recordingState === 'countIn' ? 'Counting in (R)' : isRecordActive ? 'Stop recording (R)' : 'Record (R)'}
+            data-recording-state={recordingState}
+            onClick={toggleRecord}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
               <circle cx="12" cy="12" r="6" fill="currentColor"/>
             </svg>
           </button>
+          <MidiInputControl />
         </div>
       </div>
     </div>

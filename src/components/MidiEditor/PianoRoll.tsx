@@ -6,6 +6,7 @@ import { MIDI_EDITOR_CONSTANTS } from '../../constants/ui';
 import { useUIState } from '../../store/uiStore';
 import type { MidiPart } from '../../types/project';
 import { PlaybackPlayhead } from './PlaybackPlayhead';
+import { RecordingNotes } from './RecordingNotes';
 import { useSongRange } from '../../hooks/useSongRange';
 import { useNonPassiveWheel } from '../../hooks/useNonPassiveWheel';
 
@@ -427,6 +428,9 @@ export const PianoRoll: React.FC<PianoRollProps> = React.memo(({
           {...noteLayerProps}
           lanes={lanes}
         />
+        {part && (
+          <RecordingNotes part={part} mapper={noteLayerProps.mapper} lanes={lanes} pixelsPerSecond={noteLayerProps.pixelsPerSecond} />
+        )}
         {/* Playhead overlay (full lane height) */}
         {part && (
           <PlaybackPlayhead

@@ -24,7 +24,10 @@ const presets: Record<SynthId, SynthPreset> = {
   },
 };
 
-/** Start a filtered oscillator voice; duration is the remaining time until note-off. */
+/**
+ * Start a filtered oscillator voice; duration is the remaining time until note-off.
+ * With `Infinity` the voice sounds until `release` is called (a held key).
+ */
 export function startSynthVoice(
   context: AudioContext, destination: AudioNode, id: SynthId, midi: number,
   velocityGain: number, start: number, duration: number,
@@ -48,11 +51,11 @@ export function startSynthVoice(
   if (decay > 0) {
     const level = peak * (1 - (1 - preset.sustain) * decay / preset.decay);
     gain.gain.linearRampToValueAtTime(level, start + attack + decay);
-    if (duration > preset.attack + preset.decay) {
+    if (Number.isFinite(end) && duration > preset.attack + preset.decay) {
       gain.gain.setValueAtTime(level, end);
     }
   }
-  gain.gain.linearRampToValueAtTime(0, end + preset.release);
+  if (Number.isFinite(end)) gain.gain.linearRampToValueAtTime(0, end + preset.release);
 
   const frequency = 440 * 2 ** ((midi - 69) / 12);
   const sources = preset.oscillators.map(({ type, cents }) => {
@@ -62,7 +65,7 @@ export function startSynthVoice(
     oscillator.detune.value = cents;
     oscillator.connect(filter);
     oscillator.start(start);
-    oscillator.stop(end + preset.release);
+    if (Number.isFinite(end)) oscillator.stop(end + preset.release);
     return oscillator;
   });
   return { sources, gain, releaseSeconds: preset.release, end: end + preset.release };

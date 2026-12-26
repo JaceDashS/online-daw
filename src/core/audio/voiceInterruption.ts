@@ -5,6 +5,8 @@ export type AudioVoice = {
   end: number;
   interrupted?: boolean;
   trackId?: string;
+  /** 건반을 누르고 있는 음. 예약한 길이가 없으므로 반복 끝에서 끊지 않는다. */
+  live?: boolean;
   finish?: () => void;
 };
 

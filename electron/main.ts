@@ -1,11 +1,12 @@
 import { decodeSelectedFile } from './loadedFile.js';
 import { atomicWriteFile } from './atomicWrite.js';
 import { createSongFolders } from './songFolders.js';
+import { decidePermission } from './midiPermission.js';
 import { app, BrowserWindow, ipcMain, dialog, Menu } from 'electron';
 import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
 import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { WebSocket } from 'ws';
 import { HttpRequestRegistry, type HttpRequestOptions } from './httpRequest.js';
 import dotenv from 'dotenv';
@@ -92,6 +93,11 @@ function createWindow() {
     // 메뉴 완전히 제거 (Alt 키로도 나타나지 않음)
     Menu.setApplicationMenu(null);
   }
+
+  const appUrl = isDev ? 'http://localhost:5173' : pathToFileURL(join(app.getAppPath(), 'dist', 'index.html')).href;
+  mainWindow.webContents.session.setPermissionRequestHandler((_contents, permission, callback, details) => {
+    callback(decidePermission(permission, details.requestingUrl, appUrl));
+  });
 
   // 개발 모드에서는 Vite dev server 사용 (HMR 지원)
   if (isDev) {

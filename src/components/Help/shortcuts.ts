@@ -12,6 +12,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     title: 'General',
     items: [
       ['Space', 'Play or pause'],
+      ['R', 'Start or stop recording'],
       ['L', 'Turn the loop on or off'],
       ['?', 'Show this list'],
       ['Escape', 'Close an open menu or window'],

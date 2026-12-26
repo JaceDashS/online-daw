@@ -182,3 +182,25 @@ One ordered transport message carrying a byte slice of a logical collaboration m
 - Definition: The copy of parts or notes kept inside the app. It is separate from the system clipboard used by text fields.
 - Code: `src/store/actions/clipboardActions.ts`.
 - Related documentation: [Clipboard](specs/editor/50-clipboard.md).
+
+## Take
+
+- Definition: The notes and sustain ranges collected during one recording, stored in the project when the recording ends.
+- Code: `NoteTake`, `commitTake`.
+- Related documentation: [MIDI Keyboard and Recording](specs/audio/70-midi-keyboard-recording.md).
+
+## Count In
+
+- Definition: One bar of metronome clicks before the song starts for a recording.
+- Code: `CountIn` in `PlaybackController.start`.
+
+## Live Voice
+
+- Definition: A track voice that lasts while a MIDI key or the sustain pedal holds it.
+- Code: `AudioEngine.playLiveNote`, `LivePlayer`.
+- Avoid: "preview", which is the short sound of the editor keyboard.
+
+## Recording Source
+
+- Definition: What a recording captures, behind the start and finish steps shared by every kind of recording. MIDI notes are the only source today.
+- Code: `RecordingSource`, `MidiRecorder`.

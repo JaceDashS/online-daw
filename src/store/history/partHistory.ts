@@ -20,6 +20,8 @@ export type TimeSignatureAction =
 export interface EditAction {
   type: 'edit';
   data: unknown;
+  /** 피아노 롤에서 이 편집을 되돌릴 수 있는 파트와, 그때의 노트 기록 위치 */
+  editorPart?: { partId: string; noteDepth: number };
   /** false이면 대상이 사라졌거나 그 뒤에 다른 곳에서 바뀐 것이므로 건너뛴다. */
   canApply(undo: boolean): boolean;
   apply(undo: boolean): void;

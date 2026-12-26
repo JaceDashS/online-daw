@@ -74,9 +74,19 @@
   color: var(--accent-action);
 }
 
-.recordButton:disabled {
-  opacity: 0.55;
-  cursor: default;
+.recordButton:hover,
+.recordActive {
+  color: var(--recording);
+}
+
+.recordCountIn {
+  animation: countInBlink 0.5s steps(2, start) infinite;
+}
+
+@keyframes countInBlink {
+  to {
+    opacity: 0.25;
+  }
 }
 
 .timeDisplay {

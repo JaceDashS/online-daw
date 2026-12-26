@@ -540,7 +540,7 @@ const CollaborationButtons: React.FC = () => {
               <path d="M2 12L12 17L22 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
             </svg>
             {!isNarrowScreen && <span>{windowWidth <= BREAKPOINTS.TEXT_SHORT ? 'Collab' : 'Collaboration'}</span>}
-            {!isNarrowScreen && (
+            {windowWidth > BREAKPOINTS.HIDE_ARROW && (
               <svg 
                 width="12" 
                 height="12" 

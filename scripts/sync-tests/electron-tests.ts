@@ -12,6 +12,9 @@ import { WebSocketServer, type WebSocket as ServerSocket } from 'ws';
 
 type Handler = (event: { sender: FakeContents }, args?: unknown) => Promise<unknown>;
 
+type PermissionHandler = (contents: unknown, permission: string, callback: (granted: boolean) => void,
+  details: { requestingUrl: string }) => void;
+
 class FakeContents extends EventEmitter {
   destroyed = false;
   sent: string[] = [];
@@ -21,6 +24,8 @@ class FakeContents extends EventEmitter {
     this.sent.push(channel);
   }
   openDevTools() {}
+  permissionHandler: PermissionHandler | null = null;
+  session = { setPermissionRequestHandler: (handler: PermissionHandler) => { this.permissionHandler = handler; } };
 }
 
 const handlers = new Map<string, Handler>();
@@ -75,6 +80,7 @@ const url = `ws://127.0.0.1:${(server.address() as { port: number }).port}`;
 after(() => { for (const client of server.clients) client.terminate(); server.close(); });
 
 const contents = windows[0].webContents;
+const { decidePermission } = await import('../../electron/midiPermission');
 const call = (name: string, args?: unknown, sender = contents) => handlers.get(name)!({ sender }, args);
 const nextPeer = () => new Promise<ServerSocket>(resolve => server.once('connection', resolve));
 const closes = (peer: ServerSocket) => Promise.race([
@@ -184,4 +190,23 @@ test('a socket that closes before the listeners are set is not reported as open'
     const socket = await new ElectronTransport().connectWebSocket(url);
     assert.equal(socket.readyState, 3);
   } finally { Reflect.deleteProperty(globalThis, 'window'); }
+});
+
+test('grants MIDI to the app page only and leaves other permissions at the default', () => {
+  const decide = (permission: string, requestingUrl: string) => {
+    let granted: boolean | undefined;
+    contents.permissionHandler!(contents, permission, value => { granted = value; }, { requestingUrl });
+    return granted;
+  };
+  assert.equal(decide('midi', 'http://localhost:5173/'), true);
+  assert.equal(decide('midi', 'https://example.com/'), false);
+  assert.equal(decide('midi', ''), false);
+  // Electron은 SysEx 없는 요청도 midiSysex로 묻는다.
+  assert.equal(decide('midiSysex', 'http://localhost:5173/'), true);
+  assert.equal(decide('midiSysex', 'https://example.com/'), false);
+  for (const other of ['media', 'clipboard-read', 'notifications']) assert.equal(decide(other, 'https://example.com/'), true);
+  const packaged = 'file:///C:/app/resources/app.asar/dist/index.html';
+  assert.equal(decidePermission('midi', `${packaged}#/qa`, packaged), true);
+  assert.equal(decidePermission('midi', 'file:///C:/Users/other.html', packaged), false);
+  assert.equal(decidePermission('midi', 'http://localhost:5173/', packaged), false);
 });

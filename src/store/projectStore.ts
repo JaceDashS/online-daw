@@ -7,7 +7,8 @@ import {
 } from './history/noteHistory';
 import {
   addPartLevelHistoryEntry,
-  setFlushPendingHistoryCallback
+  setFlushPendingHistoryCallback,
+  getPartLevelHistory
 } from './history/partHistory';
 import {
   undoNoteLevel,
@@ -296,8 +297,18 @@ function replayPartNotes(partId: string, undo: boolean): void {
   });
 }
 
-export const undoMidiPart = (partId: string): void => replayPartNotes(partId, true);
-export const redoMidiPart = (partId: string): void => replayPartNotes(partId, false);
+/** 마지막 파트 기록이 이 파트에 넣은 녹음이고 그 뒤에 노트를 고치지 않았는가 */
+function isRecordingOnTop(partId: string, undo: boolean): boolean {
+  const { undoStack, redoStack } = getPartLevelHistory();
+  const top = (undo ? undoStack : redoStack).at(-1);
+  return top?.type === 'edit' && top.editorPart?.partId === partId
+    && top.editorPart.noteDepth === getMidiPartHistory(partId).undoStack.length;
+}
+
+export const undoMidiPart = (partId: string): void =>
+  isRecordingOnTop(partId, true) ? undoMidiPartLevel() : replayPartNotes(partId, true);
+export const redoMidiPart = (partId: string): void =>
+  isRecordingOnTop(partId, false) ? redoMidiPartLevel() : replayPartNotes(partId, false);
 
 // setExportRangeMeasure와 getExportRangeMeasure는 projectActions.ts에서 re-export됩니다.
 

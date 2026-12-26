@@ -2,7 +2,7 @@ import { subscribeToTrackChanges, getProject, subscribeToProjectChanges } from '
 import { subscribeToMidiPartChanges, subscribeToMidiNoteChanges } from '../../store/projectEvents';
 import { getPlaybackTime } from '../../utils/playbackTimeStore';
 import { getBpm, getTimeSignature } from '../../utils/midiTickUtils';
-import type { Project } from '../../types/project';
+import type { MidiPart, Project } from '../../types/project';
 import type { AudioEngine } from './AudioEngine';
 import { playbackAudioEngine } from './playbackAudioEngine';
 import { buildPlaybackEvents, isTrackAudible, type NoteEvent } from './buildPlaybackEvents';
@@ -78,6 +78,9 @@ type LoopConfig = {
 
 type TransportListener = (time: number, anchor: PlaybackAnchor) => void;
 
+/** 메트로놈이 켜진 녹음의 예비 박. 곡은 이 시간이 지난 뒤에 진행합니다. */
+export type CountIn = { beats: number; beatSeconds: number };
+
 export class PlaybackController {
   private engine = playbackAudioEngine;
   private metronome = new Metronome();
@@ -118,11 +121,50 @@ export class PlaybackController {
     return () => this.transportListeners.delete(listener);
   }
 
-  private createAnchor(playbackTime: number): PlaybackAnchor {
+  /** 재생 중에 `audioTime`에 들리는 곡 위치. 시작 전(예비 박)이면 시작 위치보다 앞의 값입니다. */
+  locateAudioTime(audioTime: number): LoopPosition | null {
+    if (!this.playbackAnchor) return null;
+    return locateInLoop(this.loop, this.playbackAnchor.timelineTime + (audioTime - this.playbackAnchor.audioTime));
+  }
+
+  /** 기준점이 사라지기 직전(일시정지·정지·시킹)에 알립니다. 녹음이 여기서 위치를 마지막으로 읽습니다. */
+  subscribeHalt(listener: () => void): () => void {
+    this.haltListeners.add(listener);
+    return () => this.haltListeners.delete(listener);
+  }
+
+  private notifyHalt(): void {
+    if (!this.playbackAnchor) return;
+    for (const listener of this.haltListeners) listener();
+  }
+
+  /** 아직 프로젝트에 넣지 않은 녹음을 재생에 함께 들려줍니다(반복 녹음의 앞 회차). */
+  setRecordingOverlay(part: MidiPart | null): void {
+    if (this.recordingOverlay === part) return;
+    this.recordingOverlay = part;
+    this.projectRevision += 1;
+    this.queueEventRefresh();
+  }
+
+  private buildEvents(project: Project): NoteEvent[] {
+    const overlay = this.recordingOverlay;
+    return buildPlaybackEvents(overlay ? { ...project, midiParts: [...project.midiParts, overlay] } : project);
+  }
+
+  /** 건반 연주 전에 믹서·이펙터 상태를 엔진에 맞춥니다. 재생 중이면 이미 맞춰져 있습니다. */
+  async prepareLive(): Promise<void> {
+    await this.engine.ensureReady();
+    if (this.isPlaying) return;
+    const project = getProject();
+    this.syncProjectTracks(project);
+    this.applyProjectSettings(project);
+  }
+
+  private createAnchor(playbackTime: number, leadSeconds = STARTUP_LEAD_SECONDS): PlaybackAnchor {
     const anchor = createPlaybackAnchor(
       playbackTime,
       this.engine.getCurrentTime(),
-      STARTUP_LEAD_SECONDS
+      leadSeconds
     );
     this.playbackAnchor = anchor;
     this.loop = null;
@@ -182,6 +224,8 @@ export class PlaybackController {
   private loop: LoopSpan | null = null;
   private loopConfig: LoopConfig | null = null;
   private transportListeners = new Set<TransportListener>();
+  private haltListeners = new Set<() => void>();
+  private recordingOverlay: MidiPart | null = null;
   private scheduleLookaheadSeconds = DEFAULT_SCHEDULE_LOOKAHEAD_SECONDS;
   private autoLookaheadEnabled = true;
   private autoLookahead: AutoLookaheadState = INITIAL_AUTO_LOOKAHEAD;
@@ -426,7 +470,7 @@ export class PlaybackController {
    * @param playbackTime - 시작할 재생 시간 (초)
    * @param project - 프로젝트 스냅샷
    */
-  async start(playbackTime: number, project: Project): Promise<PlaybackAnchor | null> {
+  async start(playbackTime: number, project: Project, countIn?: CountIn | null): Promise<PlaybackAnchor | null> {
     this.syncProjectTracks(project);
     this.projectSnapshot = project;
     this.playbackAnchor = null;
@@ -442,7 +486,7 @@ export class PlaybackController {
     // 재생 이벤트를 한 번만 만들어 프리페치와 스케줄링에 함께 쓴다.
     // 프리페치를 기다리는 동안 프로젝트가 바뀌면(리비전 변경) 스케줄링 직전에 다시 만든다.
     const prefetchProject = this.projectSnapshot ?? project;
-    const prebuiltEvents = buildPlaybackEvents(prefetchProject);
+    const prebuiltEvents = this.buildEvents(prefetchProject);
     const prebuiltRevision = this.projectRevision;
     await this.engine.prefetchSamplesForEvents(prebuiltEvents);
     if (!this.isPlaying || token !== this.startToken) {
@@ -476,7 +520,13 @@ export class PlaybackController {
     }
 
     const currentPlaybackTime = Number.isFinite(playbackTime) ? playbackTime : getPlaybackTime();
-    const anchor = this.createAnchor(currentPlaybackTime);
+    const countInSeconds = countIn ? countIn.beats * countIn.beatSeconds : 0;
+    const anchor = this.createAnchor(currentPlaybackTime, STARTUP_LEAD_SECONDS + countInSeconds);
+    if (countIn) {
+      for (let beat = 0; beat < countIn.beats; beat++) {
+        this.metronome.playTick(anchor.audioTime - (countIn.beats - beat) * countIn.beatSeconds, 0, beat === 0);
+      }
+    }
     const canReuseEvents = currentProject === prefetchProject && this.projectRevision === prebuiltRevision;
     this.resetSchedule(currentPlaybackTime, canReuseEvents ? prebuiltEvents : undefined);
     return anchor;
@@ -486,6 +536,7 @@ export class PlaybackController {
    * 재생을 일시 정지합니다
    */
   pause(): void {
+    this.notifyHalt();
     this.futureVoices = [];
     this.isPlaying = false;
     this.startToken += 1;
@@ -500,6 +551,7 @@ export class PlaybackController {
    * 재생을 중지합니다
    */
   stop(): void {
+    this.notifyHalt();
     this.futureVoices = [];
     this.isPlaying = false;
     this.startToken += 1;
@@ -521,6 +573,7 @@ export class PlaybackController {
       return null;
     }
 
+    this.notifyHalt();
     this.projectSnapshot = project;
     const token = ++this.startToken;
     this.playbackAnchor = null;
@@ -558,7 +611,7 @@ export class PlaybackController {
     this.projectReplaced = false;
     this.clickTimingDirty = false;
     // prebuiltEvents는 start()에서 리비전이 바뀌지 않았음을 확인한 경우에만 전달된다.
-    this.events = prebuiltEvents ?? buildPlaybackEvents(this.projectSnapshot);
+    this.events = prebuiltEvents ?? this.buildEvents(this.projectSnapshot);
     this.loopConfig = this.readLoopConfig(this.projectSnapshot);
     // 구간 끝이나 그 뒤에서 시작하면 반복하지 않고 그대로 재생한다.
     const span = this.loopConfig?.span;
@@ -625,7 +678,7 @@ export class PlaybackController {
     }
     this.eventsDirty = false;
     this.updateTrackGates(this.projectSnapshot);
-    this.events = buildPlaybackEvents(this.projectSnapshot);
+    this.events = this.buildEvents(this.projectSnapshot);
     const moved = this.applyLoopChange(this.projectSnapshot);
     this.reconcileFutureVoices();
     if ((this.clickTimingDirty || moved) && this.isMetronomeEnabled) {

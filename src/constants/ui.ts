@@ -182,8 +182,11 @@ export const BREAKPOINTS = {
   MOBILE_NOT_SUPPORTED: 1120, // px
   
   // 아이콘만 표시: 이 값 이하일 때 File과 Collab 버튼의 텍스트와 드롭다운 화살표 숨김
-  ICON_ONLY: 1400, // px
+  ICON_ONLY: 1435, // px
+  
+  // 화살표 숨김: 이 값 이하일 때 File과 Collab 버튼의 드롭다운 화살표만 숨겨 툴바를 한 줄로 유지
+  HIDE_ARROW: 1479, // px
   
   // 텍스트 단축: 이 값 이하일 때 Collab 버튼 텍스트를 "Collab"으로 표시
-  TEXT_SHORT: 1500, // px
+  TEXT_SHORT: 1535, // px
 } as const;

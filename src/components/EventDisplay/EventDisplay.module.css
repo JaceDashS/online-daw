@@ -202,3 +202,14 @@
 .tailSpacer {
   height: 96px;
 }
+
+.recordingClip {
+  position: absolute;
+  top: 1px;
+  box-sizing: border-box;
+  border: 1px solid var(--recording);
+  border-radius: 2px;
+  background-color: color-mix(in srgb, var(--recording) 25%, transparent);
+  pointer-events: none;
+  z-index: 12;
+}

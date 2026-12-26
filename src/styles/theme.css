@@ -79,6 +79,7 @@
   /* 状態 */
   --color-warning: #ff9800;
   --danger: #ff4d4d;
+  --recording: #ff4444;
   --danger-muted: #aa5a5a;
   --danger-muted-hover: #cc7a7a;
   --mute-active-bg: #aa8a5a;
@@ -200,6 +201,7 @@
   /* 状態 */
   --color-warning: #8f4a00;
   --danger: #b71c1c;
+  --recording: #ff4444;
   --danger-muted: #b71c1c;
   --danger-muted-hover: #8a1515;
   --mute-active-bg: #8a6a3a;

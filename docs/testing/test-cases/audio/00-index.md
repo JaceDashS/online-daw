@@ -7,3 +7,4 @@
 - [Playback Lifecycle](40-playback-lifecycle.md) — Preview, sample loading, metronome and live edits.
 - [Instruments](50-instruments.md) — Instrument selection, synth voices and General MIDI drum keys.
 - [Loop Playback](60-loop-playback.md) — Repeat timing, live changes and range controls.
+- [MIDI Keyboard and Recording](70-midi-keyboard-recording.md) — Devices, live play, recording, loop and undo.

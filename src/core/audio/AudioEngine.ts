@@ -108,6 +108,7 @@ import { showWarning } from '../../utils/toastStore';
 import { buildPlaybackEvents, type NoteEvent } from './buildPlaybackEvents';
 import { getInstrument } from './instruments';
 import { startSynthVoice } from './synthVoice';
+import type { LiveNoteRequest, LiveVoice } from '../midi-input/livePlayer';
 import { interruptVoice, releaseVoiceAt, trackVoice, type AudioVoice } from './voiceInterruption';
 import {
   getBoundedPitchOffsetSeconds,
@@ -281,7 +282,7 @@ export class AudioEngine {
     const now = this.getCurrentTime();
     for (const voice of this.activeVoices) {
       const release = (voice as AudioVoice & { releaseSeconds?: number }).releaseSeconds ?? 0;
-      if (voice.trackId !== undefined && voice.start <= now && voice.end - release > audioTime) {
+      if (!voice.live && voice.trackId !== undefined && voice.start <= now && voice.end - release > audioTime) {
         releaseVoiceAt(voice, audioTime);
       }
     }
@@ -792,6 +793,79 @@ export class AudioEngine {
     }
   }
 
+  /**
+   * 건반을 누르는 동안 울리는 음을 지금 시각에 시작합니다. 트랙의 볼륨·패닝·이펙터를 거칩니다.
+   * 샘플이 아직 없으면 읽기만 시작하고 null을 돌려줍니다(늦게 울리지 않게 한다).
+   */
+  playLiveNote(request: LiveNoteRequest): LiveVoice | null {
+    const context = this.context;
+    const instrument = getInstrument(request.instrument);
+    if (!context || !this.masterGain || !instrument) return null;
+    if (context.state === 'suspended') void context.resume().catch(() => {});
+    const sample = instrument.kind === 'sample' ? this.getSampleForNote(request.midi, instrument.id) : null;
+    const buffer = sample && this.sampleBuffers.get(sample.sampleUrl);
+    if (instrument.kind === 'sample' && !buffer) {
+      if (sample) void this.ensureSampleLoaded(sample.sampleUrl);
+      return null;
+    }
+    const nodes = this.getOrCreateTrackNodes(request.trackId, request.trackVolume, request.trackPan);
+    if (!nodes) return null;
+    const interrupt = context.createGain();
+    interrupt.connect(nodes.gain);
+    const start = context.currentTime;
+    const velocityGain = clamp(request.velocity / 127, 0, 1);
+    let voice: AudioVoice & { releaseSeconds: number };
+    let envelope: GainNode;
+    if (instrument.kind === 'synth') {
+      const synth = startSynthVoice(context, interrupt, instrument.id, request.midi, velocityGain, start, Infinity);
+      envelope = synth.gain;
+      voice = { ...synth, interrupt, start, trackId: request.trackId, live: true };
+    } else {
+      const source = context.createBufferSource();
+      const rate = getSamplePlaybackRate(sample!, request.midi);
+      source.buffer = buffer!;
+      source.playbackRate.value = rate;
+      envelope = context.createGain();
+      source.connect(envelope);
+      envelope.connect(interrupt);
+      envelope.gain.setValueAtTime(0, start);
+      envelope.gain.linearRampToValueAtTime(velocityGain, start + 0.005);
+      source.start(start);
+      voice = {
+        sources: [source], interrupt, start, end: start + buffer!.duration / rate,
+        releaseSeconds: 0.02, trackId: request.trackId, live: true,
+      };
+    }
+    trackVoice(this.activeVoices, voice);
+    let released = false;
+    return {
+      release: () => {
+        const now = this.getCurrentTime();
+        if (released || voice.interrupted || voice.end <= now) return;
+        released = true;
+        const gain = envelope.gain;
+        if (typeof gain.cancelAndHoldAtTime === 'function') {
+          gain.cancelAndHoldAtTime(now);
+        } else {
+          const value = gain.value;
+          gain.cancelScheduledValues(now);
+          gain.setValueAtTime(value, now);
+        }
+        voice.end = Math.min(voice.end, now + voice.releaseSeconds);
+        gain.linearRampToValueAtTime(0, voice.end);
+        for (const source of voice.sources) source.stop(voice.end);
+      },
+    };
+  }
+
+  /** 트랙의 악기를 누르는 즉시 울릴 수 있게 그 악기의 샘플을 미리 읽습니다. */
+  async prepareInstrument(instrumentId: string): Promise<void> {
+    await this.ensureReady();
+    const map = instrumentId === 'piano' ? this.pianoKeyMap : instrumentId === 'drum' ? this.drumSampleMap : null;
+    if (!map) return;
+    await this.prefetchSampleUrls([...new Set([...map.values()].map(sample => sample.sampleUrl))], 6, true);
+  }
+
   private getScheduledTrackNodes(note: ScheduledNote): TrackAudioNodes | null {
     return this.getOrCreateTrackNodes(note.trackId, note.trackVolume, note.trackPan);
   }
@@ -1035,7 +1109,8 @@ export class AudioEngine {
     return this.pianoKeyMap.get(midi) || null;
   }
 
-  private async ensureSampleLoaded(sampleUrl: string): Promise<AudioBuffer | null> {
+  /** `quiet`이면 불러오는 동안 화면을 가리는 표시를 띄우지 않습니다. */
+  private async ensureSampleLoaded(sampleUrl: string, quiet = false): Promise<AudioBuffer | null> {
     if (this.sampleBuffers.has(sampleUrl)) {
       return this.sampleBuffers.get(sampleUrl) ?? null;
     }
@@ -1051,7 +1126,7 @@ export class AudioEngine {
     const ownsLoad = (): boolean => this.context === context && context.state !== 'closed'
       && this.pendingSampleBuffers.get(sampleUrl) === loadPromise;
     const loadPromise: Promise<AudioBuffer | null> = Promise.resolve().then(async () => {
-      beginAudioLoading();
+      if (!quiet) beginAudioLoading();
       try {
         const response = await fetch(sampleUrl);
         if (!response.ok) {
@@ -1076,7 +1151,7 @@ export class AudioEngine {
         console.error('[AudioEngine] Failed to load sample', sampleUrl, error);
         return null;
       } finally {
-        endAudioLoading();
+        if (!quiet) endAudioLoading();
         if (this.pendingSampleBuffers.get(sampleUrl) === loadPromise) {
           this.pendingSampleBuffers.delete(sampleUrl);
         }
@@ -1087,13 +1162,13 @@ export class AudioEngine {
     return loadPromise;
   }
 
-  private async prefetchSampleUrls(sampleUrls: string[], batchSize: number = 6): Promise<void> {
+  private async prefetchSampleUrls(sampleUrls: string[], batchSize: number = 6, quiet = false): Promise<void> {
     if (!this.context) {
       return;
     }
     for (let i = 0; i < sampleUrls.length; i += batchSize) {
       const batch = sampleUrls.slice(i, i + batchSize);
-      await Promise.allSettled(batch.map((url) => this.ensureSampleLoaded(url)));
+      await Promise.allSettled(batch.map((url) => this.ensureSampleLoaded(url, quiet)));
       if (i + batchSize < sampleUrls.length) {
         await new Promise((resolve) => setTimeout(resolve, 0));
       }

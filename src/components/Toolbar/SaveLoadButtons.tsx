@@ -892,7 +892,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
             <path d="M7 3V8H15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
           </svg>
           {!isNarrowScreen && <span>File</span>}
-          {!isNarrowScreen && (
+          {windowWidth > BREAKPOINTS.HIDE_ARROW && (
             <svg 
               width="12" 
               height="12" 

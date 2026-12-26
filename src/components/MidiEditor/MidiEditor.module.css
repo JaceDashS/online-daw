@@ -720,3 +720,13 @@
   margin-left: 16px;
   flex-shrink: 0;
 }
+
+.recordingNote {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--recording);
+  border-radius: 2px;
+  background-color: color-mix(in srgb, var(--recording) 60%, transparent);
+  pointer-events: none;
+  z-index: 12;
+}

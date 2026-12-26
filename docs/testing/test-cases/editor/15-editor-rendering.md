@@ -102,11 +102,11 @@
 - Steps: Merge the clips, export MIDI, undo and redo.
 - Result: Playback and exported note events stay identical. Undo restores hidden source data.
 
-## Unavailable recording control
+## Recording control without MIDI
 
-- Input: The transport is visible and playback is stopped.
-- Steps: Inspect Record, press R or Shift+R, then press Space outside a text field.
-- Result: Record is disabled with an accessible explanation. R is available for typing and Space still toggles playback.
+- Input: The transport is visible, playback is stopped and the environment has no MIDI input.
+- Steps: Inspect Record and the MIDI control.
+- Result: Record is enabled and titled with its R shortcut. The MIDI control reports that MIDI input is not supported.
 - Test: `scripts/unit-tests/transport-control-tests.ts`
 
 ## Lane Lookup By Pitch

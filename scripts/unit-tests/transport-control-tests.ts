@@ -13,12 +13,13 @@ register('data:text/javascript,' + encodeURIComponent(`
   }
 `));
 
-test('Record renders disabled with an accessible explanation', async () => {
+test('Record renders enabled with its shortcut and the MIDI input control beside it', async () => {
   const { default: Transport } = await import('../../src/components/Toolbar/TransportControls');
   const { UIProvider } = await import('../../src/store/uiStore');
   const markup = renderToStaticMarkup(createElement(UIProvider, { children: createElement(Transport) }));
-  const button = markup.match(/<button[^>]*aria-label="Recording unavailable"[^>]*>/)?.[0];
-  assert.ok(button && button.includes('disabled=""'));
+  const button = markup.match(/<button[^>]*aria-label="Record"[^>]*>/)?.[0];
+  assert.ok(button && !button.includes('disabled') && button.includes('title="Record (R)"'));
+  assert.ok(markup.includes('data-midi-status="unsupported"'));
 });
 
 test('transport releases R and Shift+R and keeps Space playback', () => {

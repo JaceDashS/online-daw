@@ -21,3 +21,7 @@ The app opens feedback locally and retains the existing comments API and authent
 - Result: 관리자 패널 청크는 요청하지 않는다.
 
 [Data flow](20-data-flow.md)
+
+## MIDI Input And Recording
+
+`src/core/midi-input/` reads Web MIDI and plays held keys through the audio engine. `src/core/recording/` turns the same messages into notes and writes them to the store when the recording ends, so playback, history and collaboration see one ordinary part change. See [MIDI Keyboard and Recording Design](../design/audio/70-midi-keyboard-recording.md).
