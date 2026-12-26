@@ -52,6 +52,9 @@ async function openMixer(page: Page): Promise<void> {
 test('meters show fixed levels per side in both themes', async ({ page }) => {
   await openMixer(page);
   const first = page.locator('[data-mixer-channel] [data-level-meter="left"]').first();
+  // 트랙의 분석기는 그 트랙의 샘플을 불러온 뒤에 생기므로 마스터보다 늦을 수 있다.
+  await setLevels(page, 1);
+  await expect(first).toHaveAttribute('data-bars', '20', { timeout: 15_000 });
   for (const [amplitude, bars] of LEVELS) {
     await setLevels(page, amplitude);
     for (const meter of [first, master(page, 'left'), master(page, 'right')]) {
