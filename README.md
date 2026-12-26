@@ -17,6 +17,7 @@ It provides MIDI editing and client-side real-time collaboration.
 - **Instruments**: sampled piano and GM drums, plus oscillator-based synth bass, pad and lead. All five use the track mixer and effect chain during playback.
 - **Audio effects**: EQ, delay, compressor, reverb and more on tracks and the master channel
 - **Project files**: save and load projects as JSON and MIDI
+- **Project Todo list**: an Inspector tab for a per-song task list, saved in the project JSON and not shared with collaboration rooms
 - **History**: undo / redo for notes and parts
 - **Service notices and sign-in**: jace-s service notice toasts and optional jace-s sign-in on `online-sequencer.jace-s.com`
 - **Desktop-first UI**: timeline zoom and resizable tracks; screens 1120px wide or narrower show a not-supported notice

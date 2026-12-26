@@ -184,6 +184,8 @@ export class PlaybackController {
 
     // 프로젝트 변경을 구독하여 BPM/time signature 변경 시 타이밍 업데이트
     subscribeToProjectChanges((event) => {
+      // Todo는 소리에 영향이 없다.
+      if (event.type === 'todos') return;
       bumpProjectRevision();
       const project = getProject();
       this.syncProjectTracks(project);

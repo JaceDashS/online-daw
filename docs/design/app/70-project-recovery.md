@@ -35,7 +35,7 @@ flowchart LR
 
 ## Change Detection
 
-An edit is any project, track, part or note event except:
+An edit is any project, track, part or note event, including [`todos`](80-project-todo.md), except:
 
 - Events published inside `setProject` (`isReplacingProject()`). A new document generation is reported as a replacement instead.
 - `locator` events.

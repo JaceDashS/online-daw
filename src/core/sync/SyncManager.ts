@@ -66,6 +66,8 @@ export class SyncManager {
   private maxHistorySize: number = 1000;
   private suppressOutgoing: boolean = false;
   private awaitingBaseline = false;
+  /** 이 세션에서 호스트 프로젝트를 한 번이라도 적용했는지 */
+  private hasHostBaseline = false;
   private baselineFailures = 0;
   private legacyPeers = new Set<string>();
   private waitingParts = new Map<string, { trackId: string; messages: ChangeMessage[] }>();
@@ -306,7 +308,12 @@ export class SyncManager {
       this.waitingParts.clear();
       this.waitingCount = 0;
       this.removedTracks.clear();
+      // Todo는 공유하지 않습니다. 받은 목록은 버리고, 처음에는 빈 목록으로, 다시 받을 때는 게스트가 쓴 것을 둡니다.
+      const localTodos = this.hasHostBaseline ? getProject().todos : undefined;
+      delete project.todos;
+      if (localTodos) project.todos = localTodos;
       setProject(project);
+      this.hasHostBaseline = true;
       return true;
     } catch (error) {
       console.error('[SyncManager] Failed to apply project state:', error);
@@ -936,6 +943,10 @@ export class SyncManager {
         return null;
       }
 
+      case 'todos':
+        // 공유하지 않으므로 메시지도 '공유할 수 없었다'는 경고도 만들지 않는다.
+        return null;
+
       default:
         return null;
     }
@@ -1094,6 +1105,7 @@ export class SyncManager {
     }
 
     delete serialized.masterVolume;
+    delete serialized.todos;
     if (Array.isArray(serialized.tracks)) {
       for (const track of serialized.tracks) {
         if (!this.isSerializableRecord(track)) continue;

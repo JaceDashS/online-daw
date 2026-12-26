@@ -92,7 +92,7 @@ sequenceDiagram
 2. `GET /online-sequencer/rooms/{code}`로 방을 조회합니다. `allowJoin`이 false이면 "Room is not accepting new participants"를 표시합니다. 강퇴된 클라이언트는 403 `KICKED`를 받습니다.
 3. WebSocket `join`을 보내고 `joined`로 호스트 ID를 받습니다(5초 제한).
 4. 게스트가 offer를 만들어 `signaling`으로 보내고, 호스트가 answer를 돌려줍니다. ICE candidate도 `signaling`으로 주고받습니다.
-5. DataChannel이 열리면 게스트가 `state-request`를 보내고 호스트가 `initial-state`로 응답합니다. 게스트는 호스트 상태로 프로젝트를 교체합니다(기존 작업 덮어쓰기).
+5. DataChannel이 열리면 게스트가 `state-request`를 보내고 호스트가 `initial-state`로 응답합니다. 게스트는 호스트 상태로 프로젝트를 교체합니다(기존 작업 덮어쓰기). 마스터 볼륨과 트랙의 뮤트·솔로, [프로젝트 Todo](../app/80-project-todo.md#collaboration)는 `initial-state`에 넣지 않습니다. Todo는 세션의 첫 상태에서 빈 목록이 되고, 같은 세션에서 다시 받을 때는 게스트의 것을 유지합니다.
 6. 이후 변경은 P2P `change`로 오갑니다(게스트 → 호스트 → 다른 게스트).
 
 시그널링 메시지 형식: `{action:"signaling", roomCode, clientId, data:{type, to, sdp?, candidate?}}`. 수신 측에는 `data.to` 대신 `data.from`이 들어옵니다.

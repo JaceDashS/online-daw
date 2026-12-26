@@ -10,6 +10,7 @@
 - 트랙 선택에 따른 인스펙터 패널 동기화
 - 이펙트 추가/삭제 및 토글
 - 패널 표시 및 리사이즈
+- Todo 탭은 [Project Todo](../app/80-project-todo.md)에서 다룹니다.
 
 ## 환경
 - 브라우저: Chromium 계열, Firefox

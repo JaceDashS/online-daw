@@ -48,6 +48,8 @@ export type ProjectChangeEvent =
   | { type: 'master'; changes: { volume?: number; pan?: number; effects?: Effect[] } }
   | { type: 'track'; trackId?: string }
   | { type: 'midiPart'; partId?: string }
+  /** Todo 목록이 바뀌었다. 음악 데이터는 그대로이므로 재생과 화면은 다시 만들 것이 없다. */
+  | { type: 'todos' }
   /** 프로젝트 전체가 바뀌었다. 파트에 의존하는 구독자는 모두 다시 읽는다. */
   | { type: 'replace' };
 

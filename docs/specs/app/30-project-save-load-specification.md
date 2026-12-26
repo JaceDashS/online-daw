@@ -101,6 +101,14 @@ interface Track {
 }
 ```
 
+#### 5. 프로젝트 Todo
+```typescript
+{
+  todos?: ProjectTodo[];   // 선택 필드. 없으면 빈 목록
+}
+```
+항목의 형식, 상한, 깨진 데이터 처리는 [Project Todo](80-project-todo.md)를 따른다. MIDI 파일에는 저장하지 않으며, 깨진 `todos`는 로드를 거절하는 사유가 아니다.
+
 ### MIDI에 저장되는 데이터
 
 #### 1. 음악 데이터
@@ -127,6 +135,7 @@ erDiagram
     
     SavedProject {
         string midiFileName
+        array todos
     }
     Track {
         string id

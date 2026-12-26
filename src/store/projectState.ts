@@ -9,6 +9,9 @@ import { notifyProjectChange, notifyTrackChange } from './projectEvents';
 import { checkAndUpdatePartyTime } from '../utils/partyTime';
 import { clearProjectNoteHistory } from './history/noteHistory';
 import { clearProjectPartHistory } from './history/partHistory';
+import { repairTodos } from '../domain/todos';
+import { generateUUID } from '../core/sync/utils/uuid';
+import { showWarning } from '../utils/toastStore';
 // import { preloadPlaybackSamples } from '../utils/audioPreload';
 
 /**
@@ -106,6 +109,8 @@ export const getProject = (): Project => {
 export const setProject = (project: Project, skipMigration = false): void => {
   const projectToLoad = prepareProjectForLoad(project, skipMigration);
 
+  const droppedTodos = repairProjectTodos(projectToLoad);
+
   // 프로젝트 설정은 검증이 끝난 후에만 수행합니다.
   const replaced = projectToLoad !== currentProject;
   currentProject = projectToLoad;
@@ -130,12 +135,32 @@ export const setProject = (project: Project, skipMigration = false): void => {
   } finally {
     replacing = false;
   }
+  if (droppedTodos !== 0) {
+    showWarning(droppedTodos === null
+      ? 'The Todo list in this project could not be read and was left empty.'
+      : `${droppedTodos} unreadable Todo ${droppedTodos === 1 ? 'item was' : 'items were'} left out of this project.`, 10000);
+  }
   // AudioContext 자동 재생 정책 위반 방지를 위해 자동 프리로드 제거
   // void preloadPlaybackSamples(projectToLoad);
   
   // 파티타임 확인 (프로젝트 로드 시)
   void Promise.resolve().then(checkAndUpdatePartyTime);
 };
+
+/**
+ * 깨진 Todo가 곡을 여는 것을 막지 않도록 검증과 따로 고칩니다.
+ * 확인만 하는 checkLoadableProject에서 고치면 버린 수를 알릴 수 없으므로 setProject에서만 부릅니다.
+ */
+function repairProjectTodos(project: Project): number | null {
+  const value: unknown = project.todos;
+  if (value === undefined || value === null) {
+    delete project.todos;
+    return 0;
+  }
+  const { todos, dropped } = repairTodos(value, generateUUID, new Date().toISOString());
+  project.todos = todos;
+  return dropped;
+}
 
 /** setProject가 쓰는 마이그레이션과 검증입니다. 입력 객체를 고칠 수 있습니다. */
 function prepareProjectForLoad(project: Project, skipMigration: boolean): Project {

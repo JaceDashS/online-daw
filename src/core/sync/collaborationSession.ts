@@ -1,13 +1,27 @@
-import { CollaborationManager } from './CollaborationManager';
+import type { CollaborationManager } from './CollaborationManager';
 
 type ManagerListener = (manager: CollaborationManager | null) => void;
 
 let currentManager: CollaborationManager | null = null;
 const listeners = new Set<ManagerListener>();
+const roomListeners = new Set<() => void>();
 
 export function setCollaborationManager(manager: CollaborationManager | null): void {
   currentManager = manager;
   listeners.forEach((listener) => listener(currentManager));
+  notifyRoomChange();
+}
+
+export function notifyRoomChange(): void {
+  roomListeners.forEach((listener) => listener());
+}
+
+/** 방 참가 여부가 바뀔 수 있을 때 알립니다. */
+export function subscribeRoom(listener: () => void): () => void {
+  roomListeners.add(listener);
+  return () => {
+    roomListeners.delete(listener);
+  };
 }
 
 export function getCollaborationManager(): CollaborationManager | null {

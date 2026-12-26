@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import styles from './Inspector.module.css';
 import EffectItem from './EffectItem';
+import InspectorTabs from './InspectorTabs';
+import TodoPanel from './TodoPanel';
 import { getProject, addEffectToTrack, removeEffectFromTrack, updateEffectInTrack, reorderEffectsInTrack, addEffectToMaster, removeEffectFromMaster, updateEffectInMaster, reorderEffectsInMaster, subscribeToTrackChanges, subscribeToProjectChanges } from '../../store/projectStore';
 import { findTrackById } from '../../store/projectState';
 import { getBpm, getTimeSignature } from '../../utils/midiTickUtils';
@@ -174,114 +176,108 @@ const Inspector: React.FC<InspectorProps> = ({ selectedTrackId }) => {
     handleDragEnd();
   }, [draggedIndex, trackId, handleReorderEffects, handleDragEnd]);
 
-  if (!trackId) {
-    return (
-      <div className={styles.inspector}>
-        <div className={styles.inspectorHeader}>
-          <h3 className={styles.inspectorTitle}>Inspector</h3>
+  const effectsContent = !trackId ? (
+    <div className={styles.emptyState}>No track selected</div>
+  ) : (
+    <div className={styles.effectsSection}>
+      <div className={styles.sectionHeader}>
+        <div className={styles.sectionTitle}>Effects</div>
+        <button
+          className={styles.addEffectButton}
+          onClick={() => handleAddEffect('eq')}
+          title={effects.length >= 4 ? "Maximum 4 effects allowed" : "Add Effect"}
+          disabled={!trackId || effects.length >= 4}
+        >
+          +
+        </button>
+      </div>
+      <div className={styles.effectsChain}>
+        {/* Input 컨테이너 */}
+        <div className={styles.chainNode}>
+          <div className={styles.chainItem}>
+            <div className={styles.ioLabel}>
+              {isMaster ? 'MASTER' : (track ? track.name.toUpperCase() : 'INPUT')}
+            </div>
+          </div>
         </div>
-        <div className={styles.inspectorContent}>
-          <div className={styles.emptyState}>No track selected</div>
+        {/* 이펙트 리스트 */}
+        {effects.length === 0 ? (
+          <div className={styles.chainConnector}></div>
+        ) : (
+          effects.map((effect, index) => (
+            <React.Fragment key={`effect-${trackId}-${index}`}>
+              {/* 드롭 가이드 - 위쪽 (첫 번째 이펙트만 또는 드래그 중일 때) */}
+              <div 
+                className={`${styles.dropGuide} ${dropTargetIndex === index && dropPosition === 'above' && draggedIndex !== null && draggedIndex !== index ? styles.dropGuideActive : ''}`}
+                onDragOver={(e) => {
+                  if (draggedIndex !== null && draggedIndex !== index) {
+                    handleDragOver(index, 'above', e);
+                  }
+                }}
+                onDrop={() => {
+                  if (draggedIndex !== null && draggedIndex !== index) {
+                    handleDrop(index, 'above');
+                  }
+                }}
+              />
+              <div className={styles.chainConnector}></div>
+              <div className={styles.chainNode}>
+                <div className={styles.chainItemWrapper}>
+                  <EffectItem
+                    effect={effect}
+                    effectIndex={index}
+                    trackId={trackId!}
+                    onUpdate={handleUpdateEffect}
+                    onRemove={handleRemoveEffect}
+                    onReorder={handleReorderEffects}
+                    isDraggable={true}
+                    onDragStart={() => handleDragStart(index)}
+                    onDragEnd={handleDragEnd}
+                    isDragging={draggedIndex === index}
+                    bpm={bpm}
+                    timeSignature={timeSignature}
+                  />
+                </div>
+              </div>
+              {/* 드롭 가이드 - 아래쪽 (모든 이펙트 뒤) */}
+              <div 
+                className={`${styles.dropGuide} ${dropTargetIndex === index && dropPosition === 'below' && draggedIndex !== null && draggedIndex !== index ? styles.dropGuideActive : ''}`}
+                onDragOver={(e) => {
+                  if (draggedIndex !== null && draggedIndex !== index) {
+                    handleDragOver(index, 'below', e);
+                  }
+                }}
+                onDrop={() => {
+                  if (draggedIndex !== null && draggedIndex !== index) {
+                    handleDrop(index, 'below');
+                  }
+                }}
+              />
+            </React.Fragment>
+          ))
+        )}
+        {/* Output 컨테이너 */}
+        {effects.length > 0 && <div className={styles.chainConnector}></div>}
+        <div className={styles.chainNode}>
+          <div className={styles.chainItem}>
+            <div className={styles.ioLabel}>
+              {isMaster ? 'OUTPUT' : 'MASTER CHANNEL'}
+            </div>
+          </div>
         </div>
       </div>
-    );
-  }
+    </div>
+  );
 
   return (
     <div className={styles.inspector}>
       <div className={styles.inspectorHeader}>
         <h3 className={styles.inspectorTitle}>Inspector</h3>
       </div>
-      <div className={styles.inspectorContent}>
-        <div className={styles.effectsSection}>
-          <div className={styles.sectionHeader}>
-            <div className={styles.sectionTitle}>Effects</div>
-            <button
-              className={styles.addEffectButton}
-              onClick={() => handleAddEffect('eq')}
-              title={effects.length >= 4 ? "Maximum 4 effects allowed" : "Add Effect"}
-              disabled={!trackId || effects.length >= 4}
-            >
-              +
-            </button>
-          </div>
-          <div className={styles.effectsChain}>
-            {/* Input 컨테이너 */}
-            <div className={styles.chainNode}>
-              <div className={styles.chainItem}>
-                <div className={styles.ioLabel}>
-                  {isMaster ? 'MASTER' : (track ? track.name.toUpperCase() : 'INPUT')}
-                </div>
-              </div>
-            </div>
-            {/* 이펙트 리스트 */}
-            {effects.length === 0 ? (
-              <div className={styles.chainConnector}></div>
-            ) : (
-              effects.map((effect, index) => (
-                <React.Fragment key={`effect-${trackId}-${index}`}>
-                  {/* 드롭 가이드 - 위쪽 (첫 번째 이펙트만 또는 드래그 중일 때) */}
-                  <div 
-                    className={`${styles.dropGuide} ${dropTargetIndex === index && dropPosition === 'above' && draggedIndex !== null && draggedIndex !== index ? styles.dropGuideActive : ''}`}
-                    onDragOver={(e) => {
-                      if (draggedIndex !== null && draggedIndex !== index) {
-                        handleDragOver(index, 'above', e);
-                      }
-                    }}
-                    onDrop={() => {
-                      if (draggedIndex !== null && draggedIndex !== index) {
-                        handleDrop(index, 'above');
-                      }
-                    }}
-                  />
-                  <div className={styles.chainConnector}></div>
-                  <div className={styles.chainNode}>
-                    <div className={styles.chainItemWrapper}>
-                      <EffectItem
-                        effect={effect}
-                        effectIndex={index}
-                        trackId={trackId!}
-                        onUpdate={handleUpdateEffect}
-                        onRemove={handleRemoveEffect}
-                        onReorder={handleReorderEffects}
-                        isDraggable={true}
-                        onDragStart={() => handleDragStart(index)}
-                        onDragEnd={handleDragEnd}
-                        isDragging={draggedIndex === index}
-                        bpm={bpm}
-                        timeSignature={timeSignature}
-                      />
-                    </div>
-                  </div>
-                  {/* 드롭 가이드 - 아래쪽 (모든 이펙트 뒤) */}
-                  <div 
-                    className={`${styles.dropGuide} ${dropTargetIndex === index && dropPosition === 'below' && draggedIndex !== null && draggedIndex !== index ? styles.dropGuideActive : ''}`}
-                    onDragOver={(e) => {
-                      if (draggedIndex !== null && draggedIndex !== index) {
-                        handleDragOver(index, 'below', e);
-                      }
-                    }}
-                    onDrop={() => {
-                      if (draggedIndex !== null && draggedIndex !== index) {
-                        handleDrop(index, 'below');
-                      }
-                    }}
-                  />
-                </React.Fragment>
-              ))
-            )}
-            {/* Output 컨테이너 */}
-            {effects.length > 0 && <div className={styles.chainConnector}></div>}
-            <div className={styles.chainNode}>
-              <div className={styles.chainItem}>
-                <div className={styles.ioLabel}>
-                  {isMaster ? 'OUTPUT' : 'MASTER CHANNEL'}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <InspectorTabs
+        effects={<div className={styles.inspectorContent}>{effectsContent}</div>}
+        todo={<TodoPanel />}
+      />
     </div>
   );
 };

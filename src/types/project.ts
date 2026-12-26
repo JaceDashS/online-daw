@@ -68,6 +68,17 @@ export interface Project {
   exportRangeMeasureStart?: number | null;
   /** Export 범위 끝 (마디 기준) */
   exportRangeMeasureEnd?: number | null;
+  /** 프로젝트 Todo. 배열 순서가 사용자가 정한 순서입니다. 협업에서 공유하지 않습니다. */
+  todos?: ProjectTodo[];
+}
+
+export interface ProjectTodo {
+  id: string;
+  title: string;
+  completed: boolean;
+  /** ISO 8601 UTC 문자열 */
+  createdAt: string;
+  updatedAt: string;
 }
 
 /**

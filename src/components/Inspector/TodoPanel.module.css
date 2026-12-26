@@ -1,0 +1,166 @@
+.panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  font-size: 12px;
+}
+
+.note {
+  color: var(--color-warning);
+  font-size: 11px;
+}
+
+.addRow {
+  display: flex;
+  gap: 4px;
+}
+
+.textInput {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  font: inherit;
+  color: var(--text-primary);
+  background-color: var(--bg-quaternary);
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+}
+
+.textInput[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.addButton,
+.filterButton,
+.iconButton {
+  color: var(--text-control);
+  background-color: var(--control-bg);
+  border: 1px solid var(--border-hover);
+  border-radius: 3px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.addButton:hover,
+.filterButton:hover,
+.iconButton:hover {
+  color: var(--control-text-hover);
+  background-color: var(--control-bg-hover);
+  border-color: var(--control-border-hover);
+}
+
+.addButton:focus-visible,
+.filterButton:focus-visible,
+.iconButton:focus-visible,
+.textInput:focus-visible,
+.checkbox:focus-visible {
+  outline: 1px solid var(--accent-action);
+  outline-offset: 0;
+}
+
+.addButton {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.addButton[aria-disabled='true'],
+.iconButton[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.message {
+  color: var(--danger);
+  font-size: 11px;
+}
+
+.filters {
+  display: flex;
+  gap: 2px;
+}
+
+.filterButton {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 2px;
+  font-size: 10px;
+}
+
+.filterButton[aria-pressed='true'] {
+  color: var(--text-control-active);
+  border-color: var(--accent-green);
+}
+
+.emptyState {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-empty);
+  text-align: center;
+  padding: 4px;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+/* 좁은 패널에서는 버튼이 다음 줄로 내려갑니다. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px 2px;
+  border-bottom: 1px solid var(--border-color);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 28px;
+}
+
+.checkbox {
+  margin: 2px 0 0;
+  flex-shrink: 0;
+}
+
+.title,
+.titleDone {
+  flex: 1 1 80px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.titleDone {
+  text-decoration: line-through;
+  color: var(--text-control-muted);
+}
+
+.editor {
+  flex: 1;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.iconButton {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1;
+}

@@ -1,3 +1,4 @@
+import { ownsKeyboard } from '../utils/keyboardScope';
 import type { PartTimeMapper } from '../domain/timing/partTimeMapper';
 import { useEffect } from 'react';
 import { getProject, getMidiPartNotes, removeMultipleNotesFromMidiPart, updateMultipleNotesInMidiPart, clampNoteGroupOffset, undoMidiPart, redoMidiPart, mergeNotes, addMultipleNotesToMidiPart } from '../store/projectStore';
@@ -90,6 +91,7 @@ export const useMidiEditorKeyboardShortcuts = ({
       // 입력 필드, 버튼, select 등에 포커스가 있으면 키보드 이벤트 무시
       if (!(e.target instanceof HTMLElement)) return;
       const target = e.target;
+      if (ownsKeyboard(target)) return;
       
       // 입력 필드, textarea, select, contentEditable에 포커스가 있으면 무시
       // Delete/Backspace 키는 서스테인 범위가 선택되어 있을 때는 BUTTON에서도 처리

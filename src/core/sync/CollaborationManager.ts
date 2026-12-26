@@ -10,6 +10,7 @@ import {
 } from './SignalingClient';
 import { WebRTCManager } from './WebRTCManager';
 import { SyncManager } from './SyncManager';
+import { notifyRoomChange } from './collaborationSession';
 import { getP2PMessageIdentity } from './messageIdentity';
 import { generateUUID, getOrCreateClientId } from './utils/uuid';
 import { RoomApiError } from './roomApiErrors';
@@ -29,7 +30,7 @@ export class CollaborationManager {
   private syncManager: SyncManager | null = null;
   private clientId: string;
   private isHost: boolean = false;
-  private roomCode: string | null = null;
+  private currentRoomCode: string | null = null;
   private hostId: string | null = null;
   /** 서버가 방 복원을 거절해 룸 코드로 참가할 수 없는 상태. P2P 세션은 유지합니다. */
   private roomUnavailable = false;
@@ -60,6 +61,17 @@ export class CollaborationManager {
   private disconnectGraceTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly disconnectGraceMs = 5000;
   private kickedParticipants = new Set<string>();
+
+  private get roomCode(): string | null {
+    return this.currentRoomCode;
+  }
+
+  /** 방에 들어가고 나오는 모든 경로가 이 대입을 거칩니다. */
+  private set roomCode(value: string | null) {
+    if (value === this.currentRoomCode) return;
+    this.currentRoomCode = value;
+    notifyRoomChange();
+  }
 
   private dispatchP2PMessage(message: P2PMessage): void {
     const messageId = getP2PMessageIdentity(message);

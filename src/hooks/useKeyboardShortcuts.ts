@@ -1,3 +1,4 @@
+import { ownsKeyboard } from '../utils/keyboardScope';
 import { useEffect } from 'react';
 import { useUIState } from '../store/uiStore';
 import { 
@@ -28,6 +29,7 @@ export const useKeyboardShortcuts = (): void => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!(e.target instanceof HTMLElement)) return;
       const target = e.target;
+      if (ownsKeyboard(target)) return;
       
       // 버튼/select에서 스페이스바/엔터 기본 동작 방지 (먼저 체크)
       // contentEditable은 제외 (실제 입력이 필요)

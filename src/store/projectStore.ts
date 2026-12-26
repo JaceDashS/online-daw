@@ -56,6 +56,7 @@ export type ProjectChangeEvent =
   | { type: 'midiPart'; partId?: string };
 
 export { subscribeToTrackChanges, subscribeToProjectChanges } from './projectEvents';
+export { addTodo, getTodos, moveTodo, removeTodo, renameTodo, setTodoCompleted } from './actions/todoActions';
 
 // ============================================================================
 // 트랙 관련 함수들 (trackActions.ts로 이동됨)

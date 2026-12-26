@@ -15,7 +15,8 @@ export const usePruneStaleSelection = (): void => {
     uiRef.current = ui;
   }, [ui]);
 
-  useEffect(() => subscribeToProjectChanges(() => {
+  useEffect(() => subscribeToProjectChanges((event) => {
+    if (event.type === 'todos') return;
     const { selectedTrackId, selectedClipIds, editingPartId, setSelectedTrackId, setSelectedClipIds, setEditingPartId } = uiRef.current;
     if (selectedTrackId && selectedTrackId !== 'master' && !findTrackById(selectedTrackId)) {
       setSelectedTrackId(null);

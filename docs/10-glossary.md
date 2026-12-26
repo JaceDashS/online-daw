@@ -25,6 +25,13 @@ Pulses per quarter note (PPQN) specifies how many MIDI ticks make up one quarter
 - Definition: The editor's bidirectional conversion between ticks relative to a MIDI part and elapsed seconds since its absolute start.
 - Code: `createPartTimeMapper` in `src/domain/timing/partTimeMapper.ts`.
 
+## Project Todo
+
+- Definition: One item of the task list stored in a project file. The list is never shared with a collaboration room.
+- Code: `Project.todos`, `ProjectTodo`, `src/store/actions/todoActions.ts`.
+- Related documentation: [Project Todo](specs/app/80-project-todo.md).
+- Avoid: "task" and "note" for this item. A note is a MIDI note.
+
 ## Recovery Copy
 
 - Definition: The automatic local copy of unsaved project content, offered at a later start after the page that wrote it is closed. It is not a saved file or a cloud save.

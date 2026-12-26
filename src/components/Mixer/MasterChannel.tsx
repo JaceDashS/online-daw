@@ -22,7 +22,8 @@ const MasterChannel: React.FC<MasterChannelProps> = ({ isSelected, onClick }) =>
   // 프로젝트 변경 감지 (pub-sub 패턴)
   useEffect(() => {
     // 프로젝트 교체는 master 이벤트 없이 bpm 등만 알리므로 모든 이벤트에서 다시 읽는다.
-    const unsubscribe = subscribeToProjectChanges(() => {
+    const unsubscribe = subscribeToProjectChanges((event) => {
+      if (event.type === 'todos') return;
       setUpdateCounter(prev => prev + 1);
     });
     return unsubscribe;
