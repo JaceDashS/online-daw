@@ -20,6 +20,20 @@ Pulses per quarter note (PPQN) specifies how many MIDI ticks make up one quarter
 - Code: Project state, MIDI import and export modules under `src/core/midi/`.
 - Related documentation: [Project Save and Load](specs/app/30-project-save-load-specification.md).
 
+## Project Folder
+
+- Definition: The folder that holds one saved project: `project.json`, `song.mid` and the sound files under `audio/`. A zip file with the same content is its form in browsers that cannot save to a folder.
+- Code: `SongFolder`, `writeSong` in `src/core/songStorage/`.
+- Related documentation: [Project Save and Load](specs/app/30-project-save-load-specification.md#song-folder).
+- Avoid: "song folder" in user interface text; the interface says "project".
+
+## Sound Asset
+
+- Definition: One sound file of a project, with a fixed ID. It is never rewritten. A listed asset without data is missing.
+- Code: `ProjectAudioFile`, `Project.audioFiles`, `src/core/sounds/soundStore.ts`.
+- Related documentation: [Sound Files](specs/app/30-project-save-load-specification.md#sound-files).
+- Avoid: "sample" for this file. Samples are the recorded instrument sounds bundled with the app.
+
 ## Part Time Mapper
 
 - Definition: The editor's bidirectional conversion between ticks relative to a MIDI part and elapsed seconds since its absolute start.

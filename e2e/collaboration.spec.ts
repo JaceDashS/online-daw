@@ -72,7 +72,7 @@ test('shares snapshots and live edits over native WebRTC while keeping mute and 
     await expect(trackHeader(guest, 'QA Piano').getByTitle('Mute (Manual)', { exact: true })).toBeVisible();
     await expect(trackHeader(guest, 'Guest live track').getByTitle('Mute', { exact: true })).toBeVisible();
     for (const page of [host, guest]) {
-      await page.locator('input[accept=".json"]').setInputFiles(qaProject);
+      await page.locator('input[accept=".json,.zip"]').setInputFiles(qaProject);
       await expect(page.getByText(/leave.*session/i)).toBeVisible();
       await expect(trackHeader(page, 'Guest live track')).toBeVisible();
     }
@@ -95,7 +95,7 @@ test('shares snapshots and live edits over native WebRTC while keeping mute and 
 
     await guest.getByTitle('Room participants', { exact: true }).click();
     await guest.getByTitle('Leave session', { exact: true }).click();
-    await guest.locator('input[accept=".json"]').setInputFiles(qaProject);
+    await guest.locator('input[accept=".json,.zip"]').setInputFiles(qaProject);
     await expect(trackHeader(guest, 'Duet')).toHaveCount(0);
     await expect(trackHeader(host, 'Duet')).toBeVisible();
     await guest.getByTitle('Collaboration', { exact: true }).hover();
@@ -167,7 +167,7 @@ test('keeps the toolbars consistent after a link drop and after the host ends th
 
     await host.getByTitle('Stop hosting', { exact: true }).click();
     await expect(guest.getByText('The host has ended the session', { exact: true })).toBeVisible();
-    await guest.locator('input[accept=".json"]').setInputFiles(qaProject);
+    await guest.locator('input[accept=".json,.zip"]').setInputFiles(qaProject);
     await expect(trackHeader(guest, 'QA Piano')).toBeVisible();
   } finally {
     await Promise.all([guestContext.close(), hostContext.close()]);
@@ -229,7 +229,7 @@ test('keeps a guest session through a peer retry and ends it when retries are us
     await failPeer();
     await expect(guest.getByText('Host disconnected', { exact: true })).toBeVisible({ timeout: 20_000 });
     await guest.evaluate(() => (window as unknown as TestWindow).failOffers(false));
-    await guest.locator('input[accept=".json"]').setInputFiles(qaProject);
+    await guest.locator('input[accept=".json,.zip"]').setInputFiles(qaProject);
     await expect(trackHeader(guest, 'QA Piano')).toBeVisible();
     await guest.getByTitle('Collaboration', { exact: true }).hover();
     await guest.getByTitle('Join an existing session', { exact: true }).click();

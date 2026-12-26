@@ -54,7 +54,7 @@ test('a stored volume above 1.0 shows the loudest level and steps down from the 
   project.tracks[0].volume = 400 / 120;
   project.masterVolume = 400 / 120;
   await importQaProject(page);
-  await page.locator('input[type=file][accept=".json"]').setInputFiles({
+  await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({
     name: 'loud.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project)),
   });
 

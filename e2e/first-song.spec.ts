@@ -238,7 +238,7 @@ test('the bottom buttons never cover the track list', async ({ page }) => {
   project.tracks = Array.from({ length: 10 }, (_, index) => ({ ...project.tracks[0], id: `t${index}`, name: `Track ${index + 1}` }));
   project.midiParts = [];
   await openApp(page);
-  await page.locator('input[type=file][accept=".json"]').setInputFiles({ name: 'ten.json', mimeType: 'application/json',
+  await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({ name: 'ten.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(project)) });
   const viewport = page.locator('[class*="trackViewport"]');
   const bar = page.locator('[data-bottom-bar]');

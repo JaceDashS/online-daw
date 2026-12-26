@@ -70,6 +70,22 @@ export interface Project {
   exportRangeMeasureEnd?: number | null;
   /** 프로젝트 Todo. 배열 순서가 사용자가 정한 순서입니다. 협업에서 공유하지 않습니다. */
   todos?: ProjectTodo[];
+  /** 곡에 딸린 소리 파일의 목록입니다. 소리 데이터는 담지 않습니다. 소리가 없으면 필드가 없습니다. */
+  audioFiles?: ProjectAudioFile[];
+}
+
+/** 노래 폴더의 audio/ 에 있는 소리 파일 하나. 파일은 한 번 쓰면 고치지 않습니다. */
+export interface ProjectAudioFile {
+  id: string;
+  /** audio/ 안의 파일 이름. 항상 `<id>.<확장자>` 입니다. */
+  file: string;
+  originalName: string;
+  /** Hz */
+  sampleRate: number;
+  channels: number;
+  /** 채널 하나의 샘플 수. 길이(초)는 frames / sampleRate 입니다. */
+  frames: number;
+  byteLength: number;
 }
 
 export interface ProjectTodo {

@@ -1,14 +1,66 @@
 # 프로젝트 세이브/로드 명세서
 
-**Document Version**: 1.0  
+**Document Version**: 2.0  
 **Software Version**: 0.1.0  
-**Last Updated**: 2026-11-03
+**Last Updated**: 2026-12-27
 
 ---
 
 ## 개요
 
-이 문서는 Online DAW의 프로젝트 세이브/로드 기능에 대한 설계 명세서입니다. 프로젝트는 JSON 파일과 MIDI 파일 두 가지 형식으로 저장되며, 각각 다른 목적을 가집니다.
+이 문서는 Online DAW의 프로젝트 세이브/로드 기능에 대한 설계 명세서입니다. 프로젝트는 [노래 폴더](#song-folder) 하나에 JSON, MIDI, 소리 파일로 저장합니다. 폴더를 쓸 수 없는 브라우저는 같은 내용의 [ZIP](#zip-fallback)을 받습니다.
+
+[Design](../../design/app/30-project-save-load-specification.md) · [Test cases](../../testing/test-cases/app/30-project-save-load-specification.md)
+
+## Song Folder
+
+```text
+<song name>/
+  project.json      지금의 프로젝트 형식
+  song.mid          곡 전체 MIDI
+  audio/<id>.<ext>  소리 파일
+```
+
+- 처음 저장할 때 자리를 고르게 하고 그 안에 곡 폴더를 새로 만듭니다. 이후 Save와 Ctrl+S는 묻지 않고 그 폴더에 씁니다.
+- 불러온 폴더의 곡은 그 폴더에 저장합니다.
+- Save As는 새 폴더를 만들고 소리를 모두 복사하며, 곡은 새 폴더에서 이어집니다. 폴더를 쓸 수 있는 환경에만 있습니다.
+- 비어 있지 않은 폴더와 같은 이름의 파일에는 쓰지 않습니다. `이름 (2)`처럼 비어 있는 이름을 씁니다.
+- 소리 파일은 다시 쓰지 않습니다. 새 소리, `project.json`, `song.mid` 순서로 쓰며 파일 하나는 끝까지 써야 바뀝니다. 저장이 중간에 끊겨도 앞 곡을 읽을 수 있습니다.
+- 저장이 모두 성공한 뒤, 앞 `project.json`에 있었고 이제 쓰이지 않는 소리만 지웁니다. 실행 취소로 되살아날 수 있는 소리는 남깁니다. 그 밖의 파일은 지우지 않습니다.
+- 폴더가 옮겨지거나 이름이 바뀌거나 지워졌으면 아무것도 쓰지 않고 알린 뒤 다시 자리를 고르게 합니다. 쓰기 권한이 거절되거나 만료되면 저장하지 않았다고 알립니다.
+- File 메뉴 맨 위에 저장 위치(폴더, 파일, ZIP) 또는 `Not saved yet`을 보여 줍니다.
+
+- Input: 저장한 적 없는 곡과, 내용이 있는 `My Song` 폴더가 이미 있는 자리
+- Steps: Ctrl+S에서 이름을 `My Song`으로 적고 그 자리를 고른 뒤, 편집하고 다시 Ctrl+S를 누른다.
+- Result: `My Song (2)`가 만들어지고 두 번째 저장은 묻지 않고 그 폴더에 쓴다.
+
+### Sound Files
+
+`project.json`의 선택 필드 `audioFiles`가 소리를 나열합니다. 소리가 없으면 필드를 쓰지 않으므로 파일은 이전 버전이 읽는 형식 그대로입니다. 버전은 2를 유지합니다.
+
+| 필드 | 내용 |
+|---|---|
+| `id` | 바뀌지 않는 ID (영문, 숫자, `-`, `_`) |
+| `file` | `audio/` 안의 이름. `<id>.<확장자>` |
+| `originalName` | 가져오거나 녹음한 원래 이름 |
+| `sampleRate` | Hz |
+| `channels` | 채널 수 |
+| `frames` | 채널 하나의 샘플 수 |
+| `byteLength` | 파일 크기 |
+
+형식이 어긋난 항목은 읽을 때 버립니다. 파일이 없는 항목은 목록에 남기고 곡을 열며, 빠진 수를 한 번 알리고 File 메뉴에 표시합니다.
+
+### Unsaved Sound
+
+디스크에 저장하지 않은 소리가 있으면 곡을 바꾸기 전(새 곡, 열기, MIDI를 새 곡으로, 방 참가)과 창을 닫거나 새로고침하기 전에 먼저 묻습니다. 복구 사본에는 소리를 담지 않습니다.
+
+## Zip Fallback
+
+폴더를 고를 수 없는 브라우저(Firefox, Safari)에서 Save는 노래 폴더와 같은 내용을 담은 `<song name>.zip` 하나를 받으며, 저장 창에서 폴더에 저장할 수 없다고 알립니다. Load는 모든 환경에서 이 ZIP을 받습니다. 운영체제가 다시 압축한 ZIP도 받고, 깨졌거나 지원하지 않거나 너무 큰 입력(항목 10,000개, 2 GiB 초과)은 메시지와 함께 거절합니다.
+
+## Single Json Files
+
+예전 `.json` 파일은 그대로 열립니다. 소리가 없으면 Save는 계속 그 파일을 대상으로 합니다(웹은 같은 이름의 다운로드, 데스크톱은 덮어쓰기). 소리가 있으면 폴더가 필요한 이유를 알리고 폴더를 만듭니다.
 
 ## 파일 형식
 
@@ -168,58 +220,15 @@ interface SavedProject extends Project {
 
 ```mermaid
 flowchart TD
-    A[사용자가 Save 클릭] --> B[프로젝트 데이터 수집]
-    B --> B1[getProject: 프로젝트 상태]
-    
-    B1 --> C[파일명 결정]
-    C --> C1[기본 파일명: project<br/>사용자 지정 가능]
-    
-    C1 --> D[JSON 파일 생성]
-    D --> D1[프로젝트 데이터 직렬화]
-    D1 --> D2[전체 프로젝트 데이터 포함<br/>노트 데이터 포함]
-    D2 --> D4[midiFileName 필드 추가<br/>예: project.mid]
-    
-    D4 --> E{MIDI 파일 생성?<br/>선택적}
-    E -->|Yes| E1[exportProjectToMidiFile 호출]
-    E -->|No| F[JSON 파일 다운로드]
-    E1 --> E5[곡 전체 MIDI 생성<br/>project.mid]
-    
-    E5 --> F
-    F --> F1[100ms 지연]
-    F1 --> G[MIDI 파일 다운로드<br/>선택적]
-    
-    style A fill:#e1f5ff
-    style D fill:#c8e6c9
-    style E fill:#fff9c4
-    style F fill:#ffebee
+    A[Save] --> B{저장 대상}
+    B -->|폴더| C[묻지 않고 폴더에 쓰기]
+    B -->|소리 없는 .json| D[그 파일에 저장]
+    B -->|없음 또는 소리 있는 .json| E{폴더를 고를 수 있나}
+    E -->|예| F[자리 선택 후 새 폴더]
+    E -->|아니오| G[ZIP 다운로드]
 ```
 
-1. **프로젝트 데이터 수집**
-   - `getProject()`로 현재 프로젝트 상태 가져오기
-
-2. **파일명 결정**
-   - 기본 파일명: `project` (사용자 지정 가능)
-   - JSON 파일명: `{filename}.json`
-   - MIDI 파일명: `{filename}.mid`
-
-3. **JSON 파일 생성**
-   - 프로젝트 데이터를 JSON 형식으로 직렬화
-   - **전체 프로젝트 데이터 포함** (노트 데이터 포함)
-   - 곡 범위는 프로젝트의 `exportRangeMeasureStart`/`End`로 함께 직렬화
-   - `midiFileName` 필드에 MIDI 파일명 추가 (예: "project.mid")
-   - 파일명: `{filename}.json`
-
-4. **MIDI 파일 생성** (선택적)
-   - `exportProjectToMidiFile()` 사용
-   - Save와 Ctrl+S는 곡 범위와 관계없이 항상 곡 전체를 포함
-   - Save as MIDI에서 범위를 고른 경우, 범위와 겹치는 음은 원래 위치와 길이를 유지하며, 그 음이 재생과 같게 들리도록 서스테인 페달(CC64)은 범위 시작 시점의 상태와 음이 끝날 때까지의 변화, 해제를 함께 내보냄
-   - 파일명: `{filename}.mid` (JSON의 `midiFileName`과 일치)
-   - **참고**: 현재 구현에서는 JSON에 모든 데이터가 포함되므로 MIDI 파일은 선택적
-
-5. **파일 다운로드**
-   - JSON 파일 먼저 다운로드
-   - 100ms 지연 후 MIDI 파일 다운로드 (브라우저 다운로드 제한 고려)
-   - 두 파일은 같은 기본 파일명을 사용하여 함께 저장됨
+Save와 Ctrl+S의 MIDI는 곡 범위와 관계없이 항상 곡 전체다. Save as MIDI에서 범위를 고른 경우, 범위와 겹치는 음은 원래 위치와 길이를 유지하며, 그 음이 재생과 같게 들리도록 서스테인 페달(CC64)은 범위 시작 시점의 상태와 음이 끝날 때까지의 변화, 해제를 함께 내보낸다.
 
 ## 프로젝트 로드 구조
 
@@ -227,42 +236,17 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A[사용자가 Load 클릭] --> B[파일 선택<br/>JSON 파일]
-    B --> C[FileReader로 파일 읽기]
-    C --> D[JSON 파싱]
-    D --> E{파일 구조 검사<br/>isValidProject}
-    
-    E -->|실패| E1[에러 메시지 표시<br/>파일 형식 오류]
-    E -->|성공| F[midiFileName 필드 확인]
-    
-    F --> G[setProject 호출<br/>내부에서 마이그레이션 처리]
-    
-    G --> K{타이밍과 ID 검사}
-    K -->|실패| E1
-    K -->|성공| H[전체 프로젝트 데이터 복원<br/>노트 데이터 포함]
-    
-    H --> I[파일의 곡 범위 적용<br/>없으면 범위 없음]
-    I --> J[로드 완료]
-    
-    style A fill:#e1f5ff
-    style E fill:#fff9c4
-    style G fill:#ffebee
-    style H fill:#c8e6c9
-    style J fill:#e8f5e9
+    A[Load Project Folder] --> C[project.json 읽기]
+    B[Load Project File: json 또는 zip] --> C
+    C --> D{구조와 타이밍, ID 검사}
+    D -->|실패| E[알림, 현재 작업 유지]
+    D -->|성공| F{저장하지 않은 소리}
+    F -->|있음| G[먼저 확인]
+    F -->|없음| H[setProject]
+    G -->|계속| H
 ```
 
-1. **JSON 파일 읽기**
-   - FileReader로 JSON 파일 읽기
-   - JSON 파싱 및 타입 검증
-   - `midiFileName` 필드 확인
-
-2. **프로젝트 복원**
-   - `setProject()`로 프로젝트 상태 복원
-   - 마이그레이션 처리 (버전 호환성)
-   - **참고**: JSON에 모든 프로젝트 데이터(노트 포함)가 포함되어 있으므로 MIDI 파일 자동 로드는 구현되지 않음
-
-3. **곡 범위 복원**
-   - 연 프로젝트의 범위를 쓰고, 없으면 범위 없이 시작함. 이전 곡의 범위는 남지 않음
+폴더를 고를 수 없는 브라우저에는 `Load Project` 하나만 있고 `.json`과 `.zip`을 받는다. 연 프로젝트의 곡 범위를 쓰고, 없으면 범위 없이 시작한다. 이전 곡의 범위는 남지 않는다.
 
 ### JSON 파일 검증
 
@@ -313,8 +297,8 @@ MIDI 내보내기는 기본이 곡 전체다. Save와 Ctrl+S의 `.mid`는 항상
 
 ## 구현 현황
 
-- 저장/로드는 `src/components/Toolbar/SaveLoadButtons.tsx`에서 구현됨 (웹 + Electron).
-- JSON 저장은 메모리상의 `Project`에 `midiFileName`을 추가해 저장함.
+- 화면은 `src/components/Toolbar/SaveLoadButtons.tsx`, 폴더와 ZIP은 `src/core/songStorage/`, 소리 저장소는 `src/core/sounds/`에 있음 (웹 + Electron).
+- JSON 저장은 메모리상의 `Project`에 `midiFileName`을 추가해 저장함. 폴더와 ZIP에서는 `song.mid`.
 - MIDI Export는 `src/core/midi/MidiExporter.ts`의 `exportProjectToMidiFile`을 사용함.
 
 ## 데이터 마이그레이션
@@ -423,13 +407,15 @@ SMF export allocates channels across the project, not per track. Piano/bass/lead
 
 [Desktop save design](../../design/app/30-project-save-load-specification.md#desktop-save) · [Failure tests](../../testing/test-cases/app/30-project-save-load-specification.md#atomic-desktop-saves)
 
-A native destination belongs to the active document. Replacing the document invalidates its destination immediately, including pending dialog results. A MIDI merge retains it. Save As binds the JSON path after the write succeeds and binds an optional MIDI path after its own write succeeds.
+A native destination belongs to the active document. Replacing the document invalidates its destination immediately, including pending dialog results. A MIDI merge retains it.
 
-Desktop Open returns UTF-8 project text or base64 MIDI bytes. After reopening JSON, the first Quick Save asks where to save MIDI. A name from the project can suggest a filename but cannot authorize an overwrite. Cancelling leaves Quick Save in JSON-only mode until a new Save As. Only a successful MIDI save beside the JSON records the actual companion basename. Files in separate directories retain their selected destinations for the current session only.
+Desktop Open returns UTF-8 project text, base64 MIDI bytes or zip bytes. After reopening a single JSON file, the first Quick Save asks where to save MIDI. A name from the project can suggest a filename but cannot authorize an overwrite. Cancelling leaves Quick Save in JSON-only mode. Only a successful MIDI save beside the JSON records the actual companion basename. Files in separate directories retain their selected destinations for the current session only.
+
+데스크톱 앱의 화면은 사용자가 대화상자에서 고른 폴더 밖을 읽거나 쓸 수 없고, 노래 폴더에서는 `project.json`, `song.mid`, `audio/<이름>`만 다룬다. 링크를 따라 밖에 쓰지 않는다.
 
 ## Collaboration
 
-방을 열거나 참여한 동안에는 호스트와 참여자 모두 JSON 열기와 MIDI로 새 프로젝트 시작을 사용할 수 없다. 기존 곡에 MIDI를 추가하거나 저장하고 내보내는 작업은 계속 가능하다.
+방을 열거나 참여한 동안에는 호스트와 참여자 모두 프로젝트 열기(폴더, JSON, ZIP)와 MIDI로 새 프로젝트 시작을 사용할 수 없다. 기존 곡에 MIDI를 추가하거나 저장하고 내보내는 작업은 계속 가능하다. 저장 규칙은 방 밖과 같다. 방에서는 소리 파일을 보내지 않으므로 참여자에게는 빠진 소리로 표시된다.
 
 - Input — 두 사용자가 함께 편집하는 곡과 로컬 MIDI 파일
 - Steps — 참여자가 MIDI를 불러와 새 트랙에 추가한다.
@@ -439,7 +425,7 @@ Desktop Open returns UTF-8 project text or base64 MIDI bytes. After reopening JS
 
 ## Desktop Save Destinations
 
-Electron에서 덮어쓰기 저장은 이번 실행에서 사용자가 열기 또는 저장 대화상자로 고른 경로에만 허용한다. 열기와 Save As 뒤의 빠른 저장, 파생 MIDI 대상의 저장은 그대로 동작한다.
+Electron에서 파일 덮어쓰기는 이번 실행에서 사용자가 열기 또는 MIDI 저장 대화상자로 고른 경로에만 허용한다. 열기 뒤의 빠른 저장과 파생 MIDI 대상의 저장은 그대로 동작한다.
 
 ## Composition Keys In The Save Dialog
 

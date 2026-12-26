@@ -1,4 +1,5 @@
 import type { ElectronAPI } from '../../types/electron';
+import type { SongFolder } from '../../core/songStorage/songFolder';
 
 export interface ProjectFile {
   generation: number;
@@ -8,6 +9,16 @@ export interface ProjectFile {
   midiHandle?: string;
   companionFileName?: string;
   requestMidiDestination?: boolean;
+  /** 없으면 예전 방식의 .json 파일입니다. */
+  kind?: 'folder' | 'zip';
+  folder?: SongFolder;
+}
+
+/** File 메뉴에 보여 줄 저장 위치 */
+export function saveLocationLabel(file: ProjectFile | null): string {
+  if (!file) return 'Not saved yet';
+  if (file.folder) return `Folder: ${file.folder.location}`;
+  return file.kind === 'zip' ? `Zip file: ${file.name}.zip` : `File: ${file.name}.json`;
 }
 
 export function boundFile(file: ProjectFile | null, generation: number): ProjectFile | null {
@@ -54,22 +65,6 @@ async function chooseNativeMidi(
   bind(confirmed);
   if (!confirmed.companionFileName || !isCurrent()) return;
   await api.saveFileHandle({ filePath: file.jsonHandle!, content: nativeJson(json, confirmed.companionFileName) });
-}
-
-export async function saveNativeProjectAs(
-  api: NativeSaveAPI, name: string, json: string, midi: Uint8Array,
-  generation: number, bind: (file: ProjectFile) => void,
-  isCurrent: () => boolean = () => true,
-  onSaved: (name: string) => void = () => {},
-): Promise<void> {
-  const saved = await api.saveFile({ fileName: name + '.json', content: nativeJson(json) });
-  if (saved.canceled || !saved.filePath) return;
-  onSaved(nativePathParts(saved.filePath).name.replace(/\.json$/i, ''));
-  if (!isCurrent()) return;
-  const savedName = nativePathParts(saved.filePath).name.replace(/\.json$/i, '');
-  const file = { generation, name: savedName, midiFileName: savedName + '.mid', jsonHandle: saved.filePath };
-  bind(file);
-  await chooseNativeMidi(api, file, json, midi, bind, isCurrent);
 }
 
 export async function quickSaveNativeProject(

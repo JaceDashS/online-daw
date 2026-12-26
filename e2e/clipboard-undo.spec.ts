@@ -52,7 +52,7 @@ test('brings the copy of a long part into view with the toolbar button', async (
   // 기본 화면에 복사본이 들어오지 않도록 파트를 늘린다.
   const project = JSON.parse(readFileSync(qaProject, 'utf8'));
   project.midiParts.find((part: { id: string }) => part.id === 'qa-long-1').durationTicks = 61440;
-  await page.locator('input[type=file][accept=".json"]').setInputFiles({
+  await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({
     name: 'long.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project)),
   });
   await page.locator('[data-part-id="qa-long-1"]').click();

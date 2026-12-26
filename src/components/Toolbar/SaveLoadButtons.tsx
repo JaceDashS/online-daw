@@ -1,5 +1,14 @@
 import { getDocumentGeneration } from '../../store/projectState';
-import { boundFile, quickSaveNativeProject, saveNativeProjectAs, type ProjectFile } from './projectFiles';
+import { boundFile, quickSaveNativeProject, saveLocationLabel, type ProjectFile } from './projectFiles';
+import SoundLossDialog from './SoundLossDialog';
+import { pickNewSongFolder, pickSongFolder, supportsSongFolders } from '../../core/songStorage/platformFolders';
+import { readSong, SongFolderError, writeSong, type LoadedSong, type SongFolder } from '../../core/songStorage/songFolder';
+import { SONG_MIDI, songFolderName } from '../../core/songStorage/names';
+import { adoptSong, songContent } from '../../core/songStorage/songProject';
+import { openSongZip, zipSong } from '../../core/songStorage/songZip';
+import { hasUnsavedSounds, holdSounds, listSounds, markSoundsSaved, markSoundsUnsaved, missingSounds, startSoundStore } from '../../core/sounds/soundStore';
+import { confirmSoundLoss } from '../../core/sounds/soundLoss';
+import { showSuccess } from '../../utils/toastStore';
 import { MAX_TRACKS, planMidiMerge, selectImportTracks } from '../../core/midi/importPlan';
 import ImportTracksDialog from './ImportTracksDialog';
 import { createBandProject, createEmptyProject } from '../../store/newProject';
@@ -43,6 +52,22 @@ const detectPlatform = (): Platform => {
   return 'web';
 };
 
+/** 저장 창이 하는 일. json은 예전 .json 파일을 다시 받는 웹 저장입니다. */
+type SaveMode = 'json' | 'folder' | 'zip' | 'midi';
+
+const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+function downloadBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 const NEW_PROJECT_ENTRIES = [
   { kind: 'empty', label: 'Empty', title: 'One empty piano track' },
   { kind: 'band', label: 'Drums + Bass + Lead', title: 'Three tracks with an empty 8 bar part each' },
@@ -76,7 +101,11 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   const closeFileMenu = fileMenu.close;
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showSaveNameModal, setShowSaveNameModal] = useState(false);
-  const [saveMode, setSaveMode] = useState<'project' | 'midi'>('project');
+  const [saveMode, setSaveMode] = useState<SaveMode>('folder');
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  /** 폴더 저장은 요청한 순서대로 씁니다. */
+  const folderSaves = useRef<Promise<unknown>>(Promise.resolve());
+  const choosingPlace = useRef(false);
   const [projectName, setProjectName] = useState('project');
   const [exportRangeOnly, setExportRangeOnly] = useState(false);
   const [projectRevision, setProjectRevision] = useState(0);
@@ -174,42 +203,118 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     }
   }, [currentFile, isWeb]);
 
-  const handleSaveProjectAs = useCallback(() => {
-    // Save As: 항상 프로젝트명 입력 모달 표시
-    // 웹에서는 사용되지 않지만, React Native 확장을 위해 유지
-    setSaveMode('project');
+  const openSaveDialog = useCallback((mode: SaveMode, name: string, notice: string | null = null) => {
+    setSaveMode(mode);
+    setSaveNotice(notice);
+    setProjectName(name);
+    if (mode === 'midi') setExportRangeOnly(false);
     setShowSaveNameModal(true);
-    setProjectName(currentFile()?.name || 'project');
     // 모달이 열릴 때 입력 필드에 포커스
     setTimeout(() => {
       projectNameInputRef.current?.focus();
       projectNameInputRef.current?.select();
     }, 0);
-  }, [currentFile]);
+    closeFileMenu();
+  }, [closeFileMenu]);
+
+  /** 새 자리에 저장할 때의 창. 폴더를 쓸 수 없는 브라우저는 zip을 받습니다. */
+  const openNewPlaceDialog = useCallback((notice: string | null = null) => {
+    const file = currentFile();
+    const reason = file && !file.kind && listSounds().length > 0
+      ? `${file.name}.json cannot hold sound, so this project needs a folder.` : null;
+    openSaveDialog(supportsSongFolders() ? 'folder' : 'zip', file?.name || 'project', notice ?? reason);
+  }, [currentFile, openSaveDialog]);
+
+  /** 지금 내용을 폴더에 씁니다. existing은 이미 이 곡을 담은 폴더입니다. */
+  const saveToFolder = useCallback((folder: SongFolder, existing: boolean, generation: number) => {
+    const release = holdSounds();
+    const run = async () => {
+      if (generation !== getDocumentGeneration()) return;
+      const recoverySave = beginRecoverySave();
+      try {
+        const content = await songContent(getProject());
+        const { written } = await writeSong(folder, content, existing);
+        recoverySave.done(folder.name);
+        if (generation !== getDocumentGeneration()) return;
+        markSoundsSaved(written);
+        setLoadedProjectFile({ generation, kind: 'folder', folder, name: folder.name, midiFileName: SONG_MIDI });
+        const missing = content.sounds.length - written.length;
+        if (missing > 0) showWarning(`Saved to folder “${folder.name}” without ${missing} missing ${missing === 1 ? 'sound' : 'sounds'}.`, 10000);
+        else showSuccess(`Saved to folder “${folder.name}”.`, 3000);
+      } catch (error) {
+        console.error('Failed to save the project folder:', error);
+        if (error instanceof SongFolderError && error.problem === 'gone') {
+          if (generation !== getDocumentGeneration()) return;
+          markSoundsUnsaved();
+          setLoadedProjectFile(null);
+          openSaveDialog(supportsSongFolders() ? 'folder' : 'zip', folder.name,
+            `The folder “${folder.name}” was moved, renamed or deleted. Nothing was written. Choose a place to save the project again.`);
+        } else if (error instanceof SongFolderError) {
+          alert('The project was not saved because writing to the folder was not allowed. Press Save again to allow it, or use Save As.');
+        } else {
+          alert(`Failed to save the project. ${errorText(error)}`);
+        }
+      }
+    };
+    const queued = folderSaves.current.then(run).finally(release);
+    folderSaves.current = queued.catch(() => {});
+    return queued;
+  }, [openSaveDialog]);
+
+  const saveToNewFolder = async (name: string) => {
+    if (choosingPlace.current) return;
+    choosingPlace.current = true;
+    const generation = getDocumentGeneration();
+    try {
+      const folder = await pickNewSongFolder(songFolderName(name));
+      if (folder) await saveToFolder(folder, false, generation);
+    } catch (error) {
+      console.error('Failed to create the project folder:', error);
+      alert(error instanceof SongFolderError
+        ? 'The project was not saved because writing to that place was not allowed.'
+        : `Failed to save the project. ${errorText(error)}`);
+    } finally {
+      choosingPlace.current = false;
+    }
+  };
+
+  const saveAsZip = async (name: string) => {
+    const generation = getDocumentGeneration();
+    const release = holdSounds();
+    const recoverySave = beginRecoverySave();
+    try {
+      const content = await songContent(getProject());
+      downloadBlob(await zipSong(name, content), `${name}.zip`);
+      recoverySave.done(name);
+      if (generation !== getDocumentGeneration()) return;
+      markSoundsSaved(content.sounds.filter(sound => sound.data).map(sound => sound.info.id));
+      setLoadedProjectFile({ generation, kind: 'zip', name, midiFileName: SONG_MIDI });
+    } catch (error) {
+      console.error('Failed to save the zip file:', error);
+      alert(`Failed to save the project. ${errorText(error)}`);
+    } finally {
+      release();
+    }
+  };
 
   const handleSaveProject = useCallback(() => {
-    if (isWeb) {
-      // 웹 환경: 항상 파일명 입력 모달 표시 (덮어쓰기 불가능하므로)
-      setSaveMode('project');
-      setShowSaveNameModal(true);
-      setProjectName(currentFile()?.name || 'project');
-      // 모달이 열릴 때 입력 필드에 포커스
-      setTimeout(() => {
-        projectNameInputRef.current?.focus();
-        projectNameInputRef.current?.select();
-      }, 0);
+    const file = currentFile();
+    if (file?.folder) {
       closeFileMenu();
-    } else {
-      // React Native 환경: 로드된 파일이 있으면 바로 저장, 없으면 Save As
-      // TODO: React Native에서 File System Access API 사용하여 덮어쓰기 구현
-      if (currentFile()) {
+      void saveToFolder(file.folder, true, file.generation);
+      return;
+    }
+    // 소리가 없는 예전 .json 파일은 그 파일에 계속 저장합니다.
+    if (file && !file.kind && listSounds().length === 0) {
+      if (isWeb) openSaveDialog('json', file.name);
+      else {
         void handleQuickSave();
         closeFileMenu();
-      } else {
-        handleSaveProjectAs();
       }
+      return;
     }
-  }, [isWeb, currentFile, handleQuickSave, handleSaveProjectAs, closeFileMenu]);
+    openNewPlaceDialog();
+  }, [isWeb, currentFile, saveToFolder, handleQuickSave, openSaveDialog, openNewPlaceDialog, closeFileMenu]);
 
   const handleConfirmSave = async () => {
     const project = getProject();
@@ -229,15 +334,21 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       return;
     }
     
-    // 프로젝트 저장: JSON + MIDI 파일 모두 저장
-    const midiFileName = `${baseFileName}.mid`;
-    
     if (onSave) {
       onSave(project);
       setShowSaveNameModal(false);
       return;
     }
     
+    if (saveMode !== 'json') {
+      setShowSaveNameModal(false);
+      // 폴더 선택은 사용자 동작 안에서 바로 불러야 합니다.
+      await (saveMode === 'folder' ? saveToNewFolder(baseFileName) : saveAsZip(baseFileName));
+      return;
+    }
+    
+    // 예전 .json 파일: JSON + MIDI 파일 모두 받기
+    const midiFileName = `${baseFileName}.mid`;
     const recoverySave = beginRecoverySave();
     // 저장할 프로젝트 데이터 생성 (JSON용)
     const savedProject = {
@@ -246,24 +357,6 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     };
     
     const json = JSON.stringify(savedProject, null, 2);
-    
-    // Electron 환경: 파일 저장 다이얼로그 사용
-    if (!isWeb && window.electronAPI) {
-      try {
-        const generation = getDocumentGeneration();
-        const attempt = ++saveAttempt.current;
-        const midi = exportProjectToMidiFile(project);
-        const isCurrent = () => attempt === saveAttempt.current && generation === getDocumentGeneration();
-        await saveNativeProjectAs(window.electronAPI, baseFileName, json, midi, generation, file => {
-          if (isCurrent()) setLoadedProjectFile(file);
-        }, isCurrent, name => recoverySave.done(name));
-      } catch (error) {
-        console.error('Failed to save file:', error);
-        alert('Failed to save file');
-      }
-      setShowSaveNameModal(false);
-      return;
-    }
     
     // 웹 환경: 다운로드
     const jsonBlob = new Blob([json], { type: 'application/json' });
@@ -313,15 +406,38 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
 
   const handleSaveMidiOnly = () => {
     // MIDI만 저장: 프로젝트명 입력 모달 표시
-    setSaveMode('midi');
-    setExportRangeOnly(false);
-    setShowSaveNameModal(true);
-    setProjectName('project');
-    // 모달이 열릴 때 입력 필드에 포커스
-    setTimeout(() => {
-      projectNameInputRef.current?.focus();
-      projectNameInputRef.current?.select();
-    }, 0);
+    openSaveDialog('midi', 'project');
+  };
+
+  /** 폴더나 zip에서 읽은 곡을 엽니다. */
+  const openSong = async (song: LoadedSong, attempt: number, file: Omit<ProjectFile, 'generation' | 'midiFileName'>) => {
+    const project: unknown = JSON.parse(song.json);
+    if (!isValidProject(project)) throw new Error('Invalid project structure');
+    const isCurrent = () => attempt === loadAttempt.current && !preventCollaborativeReplacement();
+    if (attempt !== loadAttempt.current) return;
+    if (hasUnsavedSounds() && !(await confirmSoundLoss())) return;
+    if (!await adoptSong(song, project, isCurrent, onLoad ?? setProject)) return;
+    nameRecoveryDocument(file.name);
+    setLoadedProjectFile({ ...file, generation: getDocumentGeneration(), midiFileName: SONG_MIDI });
+  };
+
+  const openZipFile = async (data: Blob, fileName: string, attempt: number) => {
+    await openSong(await openSongZip(data), attempt, { kind: 'zip', name: fileName.replace(/\.zip$/i, '') });
+  };
+
+  const handleLoadFolder = async () => {
+    closeFileMenu();
+    if (preventCollaborativeReplacement()) return;
+    const attempt = ++loadAttempt.current;
+    try {
+      const folder = await pickSongFolder();
+      if (!folder || attempt !== loadAttempt.current) return;
+      await openSong(await readSong(folder), attempt, { kind: 'folder', folder, name: folder.name });
+    } catch (error) {
+      console.error('Failed to load project folder:', error);
+      alert(error instanceof SongFolderError
+        ? 'The folder could not be read.' : `Failed to load project folder. ${errorText(error)}`);
+    }
   };
 
   const handleLoadProject = async () => {
@@ -334,13 +450,18 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       try {
         const result = await window.electronAPI.loadFile({
           filters: [
-            { name: 'Project Files', extensions: ['json'] },
+            { name: 'Project Files', extensions: ['json', 'zip'] },
             { name: 'All Files', extensions: ['*'] },
           ],
         });
         
         if (result.canceled) {
           closeFileMenu();
+          return;
+        }
+        if (result.kind === 'zip') {
+          closeFileMenu();
+          await openZipFile(new Blob([result.content]), result.fileName, ++loadAttempt.current);
           return;
         }
         if (result.kind !== 'text') throw new Error('Expected a JSON project');
@@ -353,6 +474,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         
         // 로드된 파일 정보 저장 (파일 핸들 포함)
         const baseFileName = result.fileName?.replace(/\.json$/i, '') || 'project';
+        if (hasUnsavedSounds() && !(await confirmSoundLoss())) return;
         if (preventCollaborativeReplacement()) return;
         if (onLoad) {
           onLoad(project);
@@ -381,7 +503,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
   };
 
   // 읽은 MIDI를 여는 공통 경로. 트랙이 상한을 넘으면 먼저 가져올 트랙을 고르게 한다.
-  const receiveMidi = (project: Project, input: HTMLInputElement | null) => {
+  const receiveMidi = async (project: Project, input: HTMLInputElement | null) => {
     if (project.tracks.length > MAX_TRACKS) {
       setTrackChoice({ project, input });
       closeFileMenu();
@@ -401,6 +523,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       return;
     }
 
+    if (hasUnsavedSounds() && !(await confirmSoundLoss())) return;
     // 프로젝트 로드 (마이그레이션은 setProject 내부에서 자동 처리)
     (onLoad ?? setProject)(project);
   };
@@ -427,7 +550,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     if (preventCollaborativeReplacement()) return;
     // MIDI를 열 때와 같은 기준으로, 잃을 작업이 있으면 먼저 묻는다.
     const currentProject = getProject();
-    if (currentProject.midiParts.length > 0 || currentProject.tracks.length > 1) {
+    if (currentProject.midiParts.length > 0 || currentProject.tracks.length > 1 || hasUnsavedSounds()) {
       setPendingNew(kind);
       return;
     }
@@ -453,7 +576,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         const uint8Array = Uint8Array.from(atob(result.content), byte => byte.charCodeAt(0));
         const project = importMidiFileToProject(uint8Array);
         
-        receiveMidi(project, null);
+        await receiveMidi(project, null);
       } catch (error) {
         console.error('Failed to load MIDI file:', error);
         alert('Failed to load MIDI file');
@@ -505,7 +628,10 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         const uint8Array = new Uint8Array(arrayBuffer);
         const project = importMidiFileToProject(uint8Array);
         
-        receiveMidi(project, e.target);
+        void receiveMidi(project, e.target).catch(error => {
+          console.error('Failed to load MIDI file:', error);
+          alert('Failed to load MIDI file');
+        });
       } catch (error) {
         console.error('Failed to load MIDI file:', error);
         alert('Failed to load MIDI file');
@@ -525,9 +651,18 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       return;
     }
 
-    const reader = new FileReader();
     const attempt = ++loadAttempt.current;
-    reader.onload = (event) => {
+    if (/\.zip$/i.test(file.name)) {
+      e.target.value = '';
+      void openZipFile(file, file.name, attempt).catch(error => {
+        console.error('Failed to load project:', error);
+        alert(`Failed to load project file. ${errorText(error)}`);
+      });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
       if (attempt !== loadAttempt.current) return;
       try {
         // FileReader result 타입 가드
@@ -550,8 +685,9 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         const midiFileName = project.midiFileName || `${baseFileName}.mid`;
 
         
+        if (hasUnsavedSounds() && !(await confirmSoundLoss())) return;
         // 프로젝트 로드 (마이그레이션은 setProject 내부에서 자동 처리)
-        if (preventCollaborativeReplacement()) return;
+        if (attempt !== loadAttempt.current || preventCollaborativeReplacement()) return;
         if (onLoad) {
           onLoad(project);
         } else {
@@ -595,8 +731,9 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     return supportedVersion && hasTracks && hasMidiParts && hasTiming;
   };
 
-  const handleConfirmLoad = () => {
+  const handleConfirmLoad = async () => {
     if (!pendingProject) return;
+    if (startAsNewProject && hasUnsavedSounds() && !(await confirmSoundLoss())) return;
     // A room can be joined while the standalone import dialog is still open.
     if (startAsNewProject && preventCollaborativeReplacement()) {
       setStartAsNewProject(false);
@@ -670,8 +807,8 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         handleSaveProject();
       }
       
-      // Ctrl+Shift+S 또는 Cmd+Shift+S (Save As - React Native용, 웹에서는 사용 안 함)
-      if (!isWeb && (e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 's' || e.key === 'S')) {
+      // Ctrl+Shift+S 또는 Cmd+Shift+S (Save As - 폴더를 쓸 수 있을 때)
+      if (supportsSongFolders() && (e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 's' || e.key === 'S')) {
         // 입력 필드에 포커스가 있으면 기본 동작 허용
         if (e.target instanceof HTMLElement) {
           const target = e.target;
@@ -687,8 +824,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         e.preventDefault();
         e.stopPropagation();
         
-        // Save As: 항상 프로젝트명 입력 모달 표시 (React Native용)
-        handleSaveProjectAs();
+        openNewPlaceDialog();
       }
     };
 
@@ -696,7 +832,19 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [loadedProjectFile, isWeb, handleSaveProject, handleSaveProjectAs]);
+  }, [loadedProjectFile, handleSaveProject, openNewPlaceDialog]);
+
+  // 저장하지 않은 소리가 있으면 창을 닫거나 새로고침하기 전에 묻습니다.
+  useEffect(() => {
+    startSoundStore();
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!hasUnsavedSounds()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
 
   // 저장 창이 열린 동안 바뀐 음표와 범위를 다시 셉니다.
   const midiModalOpen = showSaveNameModal && saveMode === 'midi';
@@ -721,7 +869,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".json"
+        accept=".json,.zip"
         style={{ display: 'none' }}
         onChange={handleFileChange}
       />
@@ -759,6 +907,11 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         </button>
         {fileMenu.open && (
           <div className={styles.fileDropdown}>
+            <div className={styles.saveLocation} data-save-location title={saveLocationLabel(currentFile())}>
+              <span>{saveLocationLabel(currentFile())}</span>
+              {missingSounds().length > 0 && <span>{missingSounds().length} missing {missingSounds().length === 1 ? 'sound' : 'sounds'}</span>}
+            </div>
+            <div className={styles.dropdownDivider}></div>
             <div className={styles.dropdownSection}>
               <div className={styles.dropdownSectionTitle}>New</div>
               {NEW_PROJECT_ENTRIES.map(entry => (
@@ -779,7 +932,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
               <button
                 className={styles.dropdownItem}
                 onClick={handleSaveProject}
-                title={isWeb ? "Save project (Ctrl+S)" : (loadedProjectFile ? "Save project (Ctrl+S)" : "Save project (JSON + MIDI)")}
+                title="Save project (Ctrl+S)"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                   <path d="M19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V5C3 4.46957 3.21071 3.96086 3.58579 3.58579C3.96086 3.21071 4.46957 3 5 3H16L21 8V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
@@ -788,10 +941,10 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
                 </svg>
                 <span>Save</span>
               </button>
-              {!isWeb && (
+              {supportsSongFolders() && (
                 <button
                   className={styles.dropdownItem}
-                  onClick={handleSaveProjectAs}
+                  onClick={() => openNewPlaceDialog()}
                   title="Save project as (Ctrl+Shift+S)"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -818,17 +971,25 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
             <div className={styles.dropdownDivider}></div>
             <div className={styles.dropdownSection}>
               <div className={styles.dropdownSectionTitle}>Load</div>
+              {supportsSongFolders() && (
+                <button className={styles.dropdownItem} onClick={() => void handleLoadFolder()} title="Open a project folder">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M3 7V5C3 4.4 3.4 4 4 4H9L11 7H20C20.6 7 21 7.4 21 8V19C21 19.6 20.6 20 20 20H4C3.4 20 3 19.6 3 19V7Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+                  </svg>
+                  <span>Load Project Folder</span>
+                </button>
+              )}
               <button
                 className={styles.dropdownItem}
                 onClick={handleLoadProject}
-                title="Load project (JSON)"
+                title="Load project (.json or .zip)"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                   <path d="M21 15V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
                   <path d="M7 10L12 15L17 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
                   <path d="M12 15V3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
                 </svg>
-                <span>Load Project</span>
+                <span>{supportsSongFolders() ? 'Load Project File' : 'Load Project'}</span>
               </button>
               <button
                 className={styles.dropdownItem}
@@ -860,6 +1021,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
             <div className={styles.modalHeader}><h3>Start a new project?</h3></div>
             <div className={styles.modalBody}>
               <p>This replaces the current project. Changes you have not saved to a file will be lost.</p>
+              {hasUnsavedSounds() && <p>This project has sound that has not been saved to disk. It will be deleted.</p>}
             </div>
             <div className={styles.modalFooter}>
               <button type="button" className={styles.modalButtonCancel} onClick={() => setPendingNew(null)} autoFocus>
@@ -879,7 +1041,7 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
           onCancel={() => setTrackChoice(null)}
           onImport={(trackIds) => {
             setTrackChoice(null);
-            receiveMidi(selectImportTracks(trackChoice.project, trackIds), trackChoice.input);
+            void receiveMidi(selectImportTracks(trackChoice.project, trackIds), trackChoice.input);
           }}
         />
       )}
@@ -887,14 +1049,14 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
       {/* Save Name Modal */}
       {showSaveNameModal && (
         <div className={styles.modalOverlay} onClick={handleCancelSave}>
-          <div className={styles.modalContent} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+          <div className={styles.modalContent} role="dialog" aria-modal="true" aria-label={saveMode === 'midi' ? 'Save as MIDI' : 'Save Project'} onClick={(e) => e.stopPropagation()}>
             <div className={styles.modalHeader}>
-              <h3>{saveMode === 'project' ? 'Save Project' : 'Save as MIDI'}</h3>
+              <h3>{saveMode === 'midi' ? 'Save as MIDI' : 'Save Project'}</h3>
             </div>
             <div className={styles.modalBody}>
               <div className={styles.modalInputGroup}>
                 <label className={styles.modalInputLabel}>
-                  {saveMode === 'project' ? 'Project Name:' : 'MIDI File Name:'}
+                  {saveMode === 'midi' ? 'MIDI File Name:' : 'Project Name:'}
                   <input
                     ref={projectNameInputRef}
                     type="text"
@@ -914,12 +1076,20 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
                     maxLength={100}
                   />
                 </label>
+                {saveNotice && <p className={styles.modalHint} data-save-notice>{saveNotice}</p>}
                 <p className={styles.modalHint}>
-                  {saveMode === 'project' ? (
+                  {saveMode === 'folder' && (
+                    <>A new folder <strong>{songFolderName(projectName)}</strong> is made in the place you choose next. It holds project.json, song.mid and the sound files.</>
+                  )}
+                  {saveMode === 'zip' && (
+                    <>This browser cannot save to a folder. Save downloads <strong>{songFolderName(projectName)}.zip</strong> with project.json, song.mid and the sound files.</>
+                  )}
+                  {saveMode === 'json' && (
                     <>
                       Files will be saved as: <strong>{projectName.trim() || 'project'}.json</strong> and <strong>{projectName.trim() || 'project'}.mid</strong>
                     </>
-                  ) : (
+                  )}
+                  {saveMode === 'midi' && (
                     <>
                       File will be saved as: <strong>{projectName.trim() || 'project'}.mid</strong>
                     </>
@@ -976,6 +1146,8 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
         </div>
       )}
       
+      <SoundLossDialog />
+
       {/* Confirm Modal */}
       {showConfirmModal && (
         <div className={styles.modalOverlay} onClick={handleCancelLoad}>

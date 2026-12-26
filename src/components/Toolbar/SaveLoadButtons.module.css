@@ -66,6 +66,17 @@
 }
 
 /* Dropdown Menu */
+.saveLocation {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  max-width: 260px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 .fileDropdown {
   position: absolute;
   top: 100%;

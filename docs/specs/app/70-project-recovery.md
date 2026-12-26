@@ -39,6 +39,8 @@
 - 취소하거나 실패한 저장은 아무것도 바꾸지 않는다. MIDI 내보내기만으로는 저장이 아니다.
 - 저장하는 동안의 편집은 계속 사본에 남는다.
 
+The copy holds notes and settings only, never sound files. A recovered project that lists sounds opens with them marked as missing and says so once. See [Project Save and Load](30-project-save-load-specification.md#unsaved-sound).
+
 ## Collaboration
 
 게스트의 화면은 호스트의 프로젝트이므로 저장하지 않는다. 참여하기 전의 게스트 사본은 그대로 남는다. 호스트의 프로젝트는 평소처럼 저장한다. 게스트가 세션을 떠난 뒤에는 그 뒤의 편집부터 새 사본을 만든다. 방 안에서 게스트가 쓴 [Todo](80-project-todo.md)도 사본에 남지 않는다.

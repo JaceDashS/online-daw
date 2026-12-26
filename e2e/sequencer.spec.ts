@@ -173,7 +173,7 @@ test('keeps the track name editor open while an IME composition is confirmed', a
 test('keeps the ruler and the grid aligned with clips across tempo changes and long songs', async ({ page }) => {
   await importQaProject(page);
   const part = (id: string, startTick: number) => ({ id, trackId: 't', startTick, durationTicks: 1920, notes: [] });
-  await page.locator('input[type=file][accept=".json"]').setInputFiles({
+  await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({
     name: 'tempo.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({

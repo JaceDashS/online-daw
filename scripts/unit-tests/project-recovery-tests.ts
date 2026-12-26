@@ -7,7 +7,7 @@ import { createRecoveryWriter } from '../../src/core/recovery/recoveryWriter';
 import { detectProjectChanges } from '../../src/core/recovery/recoveryChangeDetector';
 import { createRecoveryOffers } from '../../src/core/recovery/recoveryOffers';
 import { createPagePresence, type PagePresence } from '../../src/core/recovery/pagePresence';
-import { saveNativeProjectAs } from '../../src/components/Toolbar/projectFiles';
+import { quickSaveNativeProject } from '../../src/components/Toolbar/projectFiles';
 import { checkLoadableProject, getProject, setProject } from '../../src/store/projectState';
 import { setExportRangeMeasure, updateBpm, updateMasterVolume, updateTimeSignature } from '../../src/store/projectActions';
 import { updateTrack, addEffectToTrack } from '../../src/store/actions/trackActions';
@@ -404,14 +404,18 @@ test('with Web Locks a page holding its lock is open and a claimed page is not c
   assert.deepEqual(await second.claim(['closed', 'other']), ['other']);
 });
 
-test('a cancelled desktop save never reports success', async () => {
+test('a desktop save that fails never reports success', async () => {
   const reported: string[] = [];
-  const api = (canceled: boolean) => ({
-    saveFileHandle: async () => ({ success: true }),
-    saveFile: async () => canceled ? { canceled } : { canceled, filePath: '/music/Song.json' },
+  const api = (fails: boolean) => ({
+    saveFileHandle: async () => {
+      if (fails) throw new Error('disk full');
+      return { success: true };
+    },
+    saveFile: async () => ({ canceled: true }),
   });
-  await saveNativeProjectAs(api(true), 'Song', '{}', new Uint8Array(), 1, () => {}, () => true, name => reported.push(name));
+  const file = { generation: 1, name: 'Song', midiFileName: 'Song.mid', jsonHandle: '/music/Song.json' };
+  await assert.rejects(quickSaveNativeProject(api(true), file, '{}', new Uint8Array(), () => {}, () => true, () => reported.push('Song')));
   assert.deepEqual(reported, []);
-  await saveNativeProjectAs(api(false), 'Song', '{}', new Uint8Array(), 1, () => {}, () => true, name => reported.push(name));
+  await quickSaveNativeProject(api(false), file, '{}', new Uint8Array(), () => {}, () => true, () => reported.push('Song'));
   assert.deepEqual(reported, ['Song']);
 });

@@ -176,7 +176,7 @@ test('shows the length and item limits and repairs a broken list with one warnin
   const base = JSON.parse(await readFile(qaProject, 'utf8'));
   const todo = (index: number) => ({ id: `id-${index}`, title: `item ${index}`, completed: false,
     createdAt: '2026-01-02T03:04:05.000Z', updatedAt: '2026-01-02T03:04:05.000Z' });
-  const load = (todos: unknown[]) => page.locator('input[type=file][accept=".json"]').setInputFiles({
+  const load = (todos: unknown[]) => page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({
     name: 'todos.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...base, todos })),
   });
   await openTodos(page);
@@ -232,7 +232,7 @@ test('saves the list in the project file, reopens it and keeps tab and list acro
   expect(stored.todos.map((todo: { title: string; completed: boolean }) => [todo.title, todo.completed]))
     .toEqual([['saved open', false], ['saved done', true]]);
 
-  const picker = page.locator('input[type=file][accept=".json"]');
+  const picker = page.locator('input[type=file][accept=".json,.zip"]');
   await picker.setInputFiles(qaProject);
   await expect(rows(page)).toHaveCount(0);
   await picker.setInputFiles({ name: 'saved.json', mimeType: 'application/json', buffer: await readFile(saved) });

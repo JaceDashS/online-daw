@@ -16,7 +16,7 @@ async function openPart(page: Page, notes: Note[]) {
   project.midiParts = [part];
   await page.goto('/');
   await expect(page.locator('[data-part-id]').first()).toBeVisible();
-  await page.locator('input[type=file][accept=".json"]').setInputFiles({ name: 'narrow.json', mimeType: 'application/json',
+  await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({ name: 'narrow.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(project)) });
   await page.locator('[data-part-id="qa-short-1"]').dblclick();
   await note(page, notes[0].note).first().scrollIntoViewIfNeeded();

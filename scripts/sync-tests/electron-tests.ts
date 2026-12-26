@@ -128,8 +128,9 @@ test('only paths chosen in a dialog can be overwritten', async () => {
     assert.equal(await readFile(chosen, 'utf8'), '{"opened":1}');
 
     chosen = join(directory, 'saved.json');
-    await call('save-file', { fileName: 'saved.json', content: '{}' });
-    await call('save-file-handle', { filePath: chosen, content: '{"saved":1}' });
+    // 저장 대화상자는 MIDI 대상만 만듭니다. 거절한 경로는 덮어쓸 수 없습니다.
+    await assert.rejects(call('save-file', { fileName: 'saved.json', content: '{}' }), /MIDI/);
+    await assert.rejects(call('save-file-handle', { filePath: chosen, content: '{"saved":1}' }), /not chosen/);
     chosen = join(directory, 'derived.mid');
     await call('save-file', { fileName: chosen, content: new ArrayBuffer(4), isBinary: true });
     await call('save-file-handle', { filePath: chosen, content: new ArrayBuffer(2), isBinary: true });

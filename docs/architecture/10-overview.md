@@ -8,6 +8,10 @@ The app opens feedback locally and retains the existing comments API and authent
 
 `src/core/recovery/` listens to the project store events and keeps a local copy of unsaved work in IndexedDB. Playback and collaboration do not depend on it. See [Project Recovery Design](../design/app/70-project-recovery.md).
 
+## Project Storage
+
+`src/core/sounds/` holds the sound files of the current document outside the project object; the project lists only their metadata. `src/core/songStorage/` writes that document to a project folder or a zip file, with one folder interface for the browser and the Electron main process. See [Project Save and Load Design](../design/app/30-project-save-load-specification.md#song-folder-storage).
+
 ## Lazy Loaded Parts
 
 첫 화면에 필요 없는 코드는 따로 받는다. MIDI 에디터는 처음 열 때, 협업 버튼과 협업 코드는 툴바를 그린 직후에, 개발자 패널과 어드민 미리보기 패널은 볼 수 있는 사용자에게만 불러온다.

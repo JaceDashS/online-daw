@@ -10,6 +10,7 @@ import { checkAndUpdatePartyTime } from '../utils/partyTime';
 import { clearProjectNoteHistory } from './history/noteHistory';
 import { clearProjectPartHistory } from './history/partHistory';
 import { repairTodos } from '../domain/todos';
+import { repairAudioFiles } from '../domain/sounds';
 import { generateUUID } from '../core/sync/utils/uuid';
 import { showWarning } from '../utils/toastStore';
 import { normalizeLoadedRange } from '../domain/songRange';
@@ -111,6 +112,7 @@ export const setProject = (project: Project, skipMigration = false): void => {
   const projectToLoad = prepareProjectForLoad(project, skipMigration);
 
   const droppedTodos = repairProjectTodos(projectToLoad);
+  repairProjectAudioFiles(projectToLoad);
 
   // 프로젝트 설정은 검증이 끝난 후에만 수행합니다.
   const replaced = projectToLoad !== currentProject;
@@ -161,6 +163,13 @@ function repairProjectTodos(project: Project): number | null {
   const { todos, dropped } = repairTodos(value, generateUUID, new Date().toISOString());
   project.todos = todos;
   return dropped;
+}
+
+/** 파일 이름으로 쓰이는 값이 있으므로 형식이 어긋난 항목은 버립니다. */
+function repairProjectAudioFiles(project: Project): void {
+  const audioFiles = repairAudioFiles(project.audioFiles);
+  if (audioFiles.length > 0) project.audioFiles = audioFiles;
+  else delete project.audioFiles;
 }
 
 /** setProject가 쓰는 마이그레이션과 검증입니다. 입력 객체를 고칠 수 있습니다. */

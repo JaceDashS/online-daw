@@ -3,8 +3,8 @@ import { expect, type Download, type Page } from '@playwright/test';
 import { pauseButton, playButton, seconds } from './fixtures/clock';
 import { qaProject, test } from './fixtures/sequencer';
 
-async function noteOns(download: Download): Promise<number> {
-  const bytes = await readFile((await download.path())!);
+async function noteOns(source: Download | Buffer): Promise<number> {
+  const bytes = Buffer.isBuffer(source) ? source : await readFile((await source.path())!);
   let at = 14;
   let count = 0;
   // 이 앱이 쓰는 SMF는 running status가 없으므로 상태 바이트만 따라가며 센다.
@@ -38,11 +38,20 @@ async function openDemo(page: Page): Promise<void> {
 const midiDownload = (page: Page) => page.waitForEvent('download', d => d.suggestedFilename().endsWith('.mid'));
 
 test('Ctrl+S writes every note of the demo song to the MIDI file', async ({ page }) => {
+  // 데모는 새 곡이므로 폴더에 저장합니다. 폴더 선택창 대신 OPFS를 씁니다.
+  await page.addInitScript(() => Object.assign(window, {
+    showDirectoryPicker: async () => (await navigator.storage.getDirectory()).getDirectoryHandle('picked', { create: true }),
+  }));
   await openDemo(page);
   await page.keyboard.press('Control+s');
-  const download = midiDownload(page);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  expect(await noteOns(await download)).toBe(398);
+  await expect(page.getByText('Saved to folder “project”.')).toBeVisible();
+  const midi = await page.evaluate(async () => {
+    const picked = await (await navigator.storage.getDirectory()).getDirectoryHandle('picked');
+    const file = await (await picked.getDirectoryHandle('project')).getFileHandle('song.mid');
+    return [...new Uint8Array(await (await file.getFile()).arrayBuffer())];
+  });
+  expect(await noteOns(Buffer.from(midi))).toBe(398);
 });
 
 test('Save as MIDI writes the whole demo song by default', async ({ page }) => {
@@ -60,7 +69,7 @@ async function openQa(page: Page, range: [number, number] | null): Promise<void>
   project.exportRangeMeasureStart = range?.[0] ?? null;
   project.exportRangeMeasureEnd = range?.[1] ?? null;
   await openDemo(page);
-  await page.locator('input[type=file][accept=".json"]').setInputFiles({
+  await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({
     name: 'range.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project)),
   });
   await expect(page.locator('[data-part-id="qa-short-1"]')).toBeVisible();
@@ -157,7 +166,7 @@ test('the range is saved with the project and replaced with the next one', async
   expect([project.version, project.exportRangeMeasureStart, project.exportRangeMeasureEnd]).toEqual([2, 1, 3]);
   expect('locatorStart' in project || 'locatorEnd' in project).toBe(false);
 
-  const open = (buffer: Buffer) => page.locator('input[type=file][accept=".json"]')
+  const open = (buffer: Buffer) => page.locator('input[type=file][accept=".json,.zip"]')
     .setInputFiles({ name: 'next.json', mimeType: 'application/json', buffer });
   await open(Buffer.from(JSON.stringify({ ...project, exportRangeMeasureStart: null, exportRangeMeasureEnd: null })));
   await expect(rangeMark(page)).toHaveCount(0);

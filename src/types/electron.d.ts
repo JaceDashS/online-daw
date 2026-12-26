@@ -5,11 +5,19 @@
 export type LoadedFile =
   | { canceled: true }
   | { canceled: false; kind: 'text'; filePath: string; fileName: string; content: string; midiFileName: string }
-  | { canceled: false; kind: 'binary'; filePath: string; fileName: string; content: string };
+  | { canceled: false; kind: 'binary'; filePath: string; fileName: string; content: string }
+  | { canceled: false; kind: 'zip'; filePath: string; fileName: string; content: Uint8Array<ArrayBuffer> };
+
+/** 대화상자로 고른 노래 폴더. 렌더러는 id로만 접근합니다. */
+export interface SongFolderGrant {
+  id: string;
+  name: string;
+  path: string;
+}
 
 export interface ElectronAPI {
   /**
-   * 파일 저장 다이얼로그를 열고 파일을 저장
+   * 저장 다이얼로그를 열고 MIDI 파일을 저장
    * @param options 파일 저장 옵션
    * @returns 저장 결과 (취소 여부 및 파일 경로)
    */
@@ -18,6 +26,16 @@ export interface ElectronAPI {
     content: string | ArrayBuffer;
     isBinary?: boolean;
   }) => Promise<{ canceled: boolean; filePath?: string }>;
+
+  /** 노래 폴더. create와 open은 취소하면 null입니다. */
+  songFolder?: {
+    create: (name: string) => Promise<SongFolderGrant | null>;
+    open: () => Promise<SongFolderGrant | null>;
+    size: (id: string, file: string) => Promise<number | null>;
+    read: (id: string, file: string) => Promise<Uint8Array<ArrayBuffer> | null>;
+    write: (id: string, file: string, data: ArrayBuffer) => Promise<void>;
+    remove: (id: string, file: string) => Promise<void>;
+  };
   
   /**
    * 파일 열기 다이얼로그를 열고 파일을 로드

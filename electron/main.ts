@@ -1,5 +1,6 @@
 import { decodeSelectedFile } from './loadedFile.js';
 import { atomicWriteFile } from './atomicWrite.js';
+import { createSongFolders } from './songFolders.js';
 import { app, BrowserWindow, ipcMain, dialog, Menu } from 'electron';
 import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
@@ -114,6 +115,20 @@ function createWindow() {
 
   mainWindow.on('closed', () => { mainWindow = null; });
 
+  // 렌더러의 beforeunload는 Electron에서 창을 말없이 붙잡으므로 여기서 묻습니다.
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    const leave = dialog.showMessageBoxSync(mainWindow!, {
+      type: 'warning',
+      buttons: ['Cancel', 'Close anyway'],
+      defaultId: 0,
+      cancelId: 0,
+      message: 'Unsaved sound will be lost',
+      detail: 'This project has sound that has not been saved to disk.',
+    }) === 1;
+    // preventDefault는 렌더러의 막기를 무시하고 닫는다는 뜻입니다.
+    if (leave) event.preventDefault();
+  });
+
   // 로드 실패/크래시 디버깅을 위한 최소 로그
   mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
      
@@ -144,29 +159,44 @@ app.on('window-all-closed', () => {
 // 이번 실행에서 사용자가 열기·저장 대화상자로 고른 경로만 덮어쓸 수 있습니다.
 const chosenPaths = new Set<string>();
 
-// 파일 저장 IPC 핸들러
-ipcMain.handle('save-file', async (event, { fileName, content, isBinary = false }) => {
+// MIDI 저장 대상 선택 IPC 핸들러
+ipcMain.handle('save-file', async (event, { fileName, content }) => {
   const { filePath, canceled } = await dialog.showSaveDialog(mainWindow!, {
     defaultPath: fileName,
-    filters: isBinary
-      ? [{ name: 'MIDI Files', extensions: ['mid', 'midi'] }]
-      : [{ name: 'JSON Files', extensions: ['json'] }],
+    filters: [{ name: 'MIDI Files', extensions: ['mid', 'midi'] }],
   });
 
   if (canceled || !filePath) {
     return { canceled: true };
   }
 
-  if (isBinary) {
-    // ArrayBuffer를 Buffer로 변환
-    const buffer = Buffer.from(content);
-    await atomicWriteFile(filePath, buffer, { format: 'midi' });
-  } else {
-    await atomicWriteFile(filePath, content, { format: 'json' });
-  }
+  await atomicWriteFile(filePath, Buffer.from(content), { format: 'midi' });
   chosenPaths.add(filePath);
   return { canceled: false, filePath };
 });
+
+// 노래 폴더 IPC 핸들러
+const songFolders = createSongFolders();
+const chooseDirectory = async (title: string, buttonLabel: string) => {
+  const { filePaths, canceled } = await dialog.showOpenDialog(mainWindow!, {
+    title,
+    buttonLabel,
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  return canceled ? undefined : filePaths[0];
+};
+ipcMain.handle('song-folder-create', async (event, { name }) => {
+  const parent = await chooseDirectory('Choose where to make the project folder', 'Save here');
+  return parent ? songFolders.create(parent, name) : null;
+});
+ipcMain.handle('song-folder-open', async () => {
+  const folder = await chooseDirectory('Choose a project folder', 'Open');
+  return folder ? songFolders.allow(folder) : null;
+});
+ipcMain.handle('song-folder-size', (event, { id, file }) => songFolders.size(id, file));
+ipcMain.handle('song-folder-read', (event, { id, file }) => songFolders.read(id, file));
+ipcMain.handle('song-folder-write', (event, { id, file, data }) => songFolders.write(id, file, data));
+ipcMain.handle('song-folder-remove', (event, { id, file }) => songFolders.remove(id, file));
 
 // 파일 로드 IPC 핸들러
 ipcMain.handle('load-file', async (event, { filters }) => {

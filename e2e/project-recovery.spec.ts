@@ -371,7 +371,7 @@ test('keeps the demo song from overwriting a project recovered before it arrives
 test('does not put the demo song over a recovered project without clips after the editor is mounted again', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('[data-part-id]').first()).toBeVisible();
-  await page.locator('input[type=file][accept=".json"]').setInputFiles({
+  await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({
     name: 'empty.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({

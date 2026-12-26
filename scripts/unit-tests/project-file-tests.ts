@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { atomicWriteFile } from '../../electron/atomicWrite';
 import { decodeSelectedFile } from '../../electron/loadedFile';
 import { test } from 'node:test';
-import { boundFile, quickSaveNativeProject, saveNativeProjectAs, type ProjectFile } from '../../src/components/Toolbar/projectFiles';
+import { boundFile, quickSaveNativeProject, saveLocationLabel, type ProjectFile } from '../../src/components/Toolbar/projectFiles';
 import { addTrackToProject, getDocumentGeneration, getProject, setProject } from '../../src/store/projectState';
 import assert from 'node:assert/strict';
 
@@ -151,19 +151,16 @@ test('desktop atomic saves follow existing symlinks without replacing the link',
   }
 });
 
-test('native Save As binds successful destinations to the original document', async () => {
+test('a file binding ends when the document is replaced and names its location', () => {
   const original = getProject();
-  const generation = getDocumentGeneration();
-  let binding: ProjectFile | undefined;
-  await saveNativeProjectAs({ saveFileHandle: async () => ({ success: true }), saveFile: async ({ isBinary }) => isBinary
-    ? { canceled: true } : { canceled: false, filePath: 'A.json' } }, 'A', '{}', new Uint8Array(), generation,
-    file => { binding = file; });
-  assert.equal(binding?.jsonHandle, 'A.json');
-  assert.equal(binding?.midiHandle, undefined);
+  const binding: ProjectFile = { generation: getDocumentGeneration(), name: 'A', midiFileName: 'A.mid' };
   setProject(original, true);
-  assert.equal(getDocumentGeneration(), generation);
+  assert.equal(boundFile(binding, getDocumentGeneration()), binding);
   setProject(structuredClone(original), true);
-  assert.notEqual(binding?.generation, getDocumentGeneration());
+  assert.equal(boundFile(binding, getDocumentGeneration()), null);
+  assert.equal(saveLocationLabel(null), 'Not saved yet');
+  assert.equal(saveLocationLabel(binding), 'File: A.json');
+  assert.equal(saveLocationLabel({ ...binding, kind: 'zip' }), 'Zip file: A.zip');
 });
 
 test('native saves reject mismatched selected and resolved extensions while retaining same-format symlinks', async t => {
@@ -235,49 +232,6 @@ test('desktop loads preserve Unicode text and MIDI names without authorizing com
   assert.deepEqual(Buffer.from(midi.content, 'base64'), bytes);
 });
 
-test('native Save As records actual sibling MIDI basename only after both saves succeed', async () => {
-  for (const [jsonPath, midiPath] of [['/music/Renamed.json', '/music/B.mid'], ['C:\\Music\\A.json', 'C:\\Music\\B.midi'], ['/A.json', '/B.mid'], ['A.json', 'B.mid']]) {
-    const writes: Array<{ filePath?: string; content: string | ArrayBuffer; fileName?: string }> = [];
-    let binding: ProjectFile | undefined;
-    await saveNativeProjectAs({
-      saveFile: async options => {
-        writes.push(options);
-        return { canceled: false, filePath: options.isBinary ? midiPath : jsonPath };
-      },
-      saveFileHandle: async options => { writes.push(options); return { success: true }; },
-    }, 'A', '{"midiFileName":"wrong.mid","name":"song"}', new Uint8Array(), 1, file => { binding = file; });
-    assert.equal(JSON.parse(writes[0].content as string).midiFileName, undefined);
-    assert.equal(writes[1].fileName, jsonPath.replace(/\.json$/, '.mid'));
-    assert.equal(writes[2].filePath, jsonPath);
-    assert.equal(JSON.parse(writes[2].content as string).midiFileName, midiPath.endsWith('.midi') ? 'B.midi' : 'B.mid');
-    assert.equal(binding?.midiHandle, midiPath);
-    assert.equal(binding?.name, jsonPath.includes('Renamed') ? 'Renamed' : 'A');
-  }
-});
-
-test('native Save As cancel and cross-directory destinations never invent a sibling reference', async () => {
-  for (const midiPath of [undefined, '/elsewhere/B.mid']) {
-    let binding: ProjectFile | undefined;
-    const writes: string[] = [];
-    const api = {
-      saveFile: async ({ isBinary, content }: { isBinary?: boolean; content: string | ArrayBuffer }) => {
-        if (!isBinary) { writes.push(content as string); return { canceled: false, filePath: '/music/A.json' }; }
-        return { canceled: !midiPath, filePath: midiPath };
-      },
-      saveFileHandle: async ({ filePath, content }: { filePath: string; content: string | ArrayBuffer }) => {
-        if (filePath.endsWith('.json')) writes.push(content as string);
-        return { success: true };
-      },
-    };
-    await saveNativeProjectAs(api, 'A', '{"midiFileName":"A.mid"}', new Uint8Array(), 1, file => { binding = file; });
-    assert.ok(binding);
-    assert.equal(binding.midiHandle, midiPath);
-    assert.equal(binding.companionFileName, undefined);
-    await quickSaveNativeProject(api, binding, '{}', new Uint8Array(), file => { binding = file; }, () => true);
-    assert.ok(writes.every(json => JSON.parse(json).midiFileName === undefined));
-  }
-});
-
 test('first native quick save after reopen requests a safe sibling location and cancel retains JSON-only saving', async () => {
   let file: ProjectFile = { generation: 1, name: 'A', midiFileName: 'untrusted.mid', jsonHandle: '/music/A.json', requestMidiDestination: true };
   const dialogs: string[] = [];
@@ -309,14 +263,14 @@ test('native quick save after reopen binds only the chosen MIDI handle and persi
 });
 
 test('native save follow-ups discard stale dialog bindings and metadata rewrites', async () => {
-  for (const staleAt of ['json', 'midi', 'quick-json']) {
+  for (const staleAt of ['midi', 'quick-json']) {
     let current = true;
     const bindings: ProjectFile[] = [];
     const rewrites: string[] = [];
     const api = {
-      saveFile: async ({ isBinary }: { isBinary?: boolean }) => {
-        if (staleAt === (isBinary ? 'midi' : 'json')) current = false;
-        return { canceled: false, filePath: isBinary ? '/music/B.mid' : '/music/A.json' };
+      saveFile: async () => {
+        if (staleAt === 'midi') current = false;
+        return { canceled: false, filePath: '/music/B.mid' };
       },
       saveFileHandle: async ({ filePath }: { filePath: string }) => {
         rewrites.push(filePath);
@@ -324,13 +278,8 @@ test('native save follow-ups discard stale dialog bindings and metadata rewrites
         return { success: true };
       },
     };
-    if (staleAt === 'quick-json') {
-      await quickSaveNativeProject(api, { generation: 1, name: 'A', midiFileName: 'A.mid', jsonHandle: '/music/A.json', requestMidiDestination: true }, '{}', new Uint8Array(), file => bindings.push(file), () => current);
-      assert.deepEqual(rewrites, ['/music/A.json']);
-    } else {
-      await saveNativeProjectAs(api, 'A', '{}', new Uint8Array(), 1, file => bindings.push(file), () => current);
-      assert.deepEqual(rewrites, []);
-    }
+    await quickSaveNativeProject(api, { generation: 1, name: 'A', midiFileName: 'A.mid', jsonHandle: '/music/A.json', requestMidiDestination: true }, '{}', new Uint8Array(), file => bindings.push(file), () => current);
+    assert.deepEqual(rewrites, ['/music/A.json']);
     assert.equal(bindings.length, staleAt === 'midi' ? 1 : 0);
   }
 });

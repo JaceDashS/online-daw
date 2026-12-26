@@ -40,9 +40,9 @@
 ## Companion Destination
 
 - Input: A.json, 기존 A.mid, 별도로 선택할 B.mid
-- Steps: B.mid를 같은 폴더 또는 다른 폴더에 저장하거나 MIDI 대화상자를 취소한다. JSON을 다시 열어 빠른 저장을 시도한다.
+- Steps: JSON을 다시 열어 빠른 저장을 하고 B.mid를 고르거나 MIDI 대화상자를 취소한다.
 - Result: 직접 선택하기 전에는 A.mid를 덮어쓰지 않는다. 같은 폴더에 저장한 경우에만 B.mid가 기록된다. 취소하면 JSON만 저장하고 문서 교체 전 대화상자의 결과는 무시한다.
-- Test: [project-file-tests.ts](../../../../scripts/unit-tests/project-file-tests.ts) — native Save As records actual sibling MIDI basename only after both saves succeed · first native quick save after reopen requests a safe sibling location and cancel retains JSON-only saving · native save follow-ups discard stale dialog bindings and metadata rewrites
+- Test: [project-file-tests.ts](../../../../scripts/unit-tests/project-file-tests.ts) — first native quick save after reopen requests a safe sibling location and cancel retains JSON-only saving · native save follow-ups discard stale dialog bindings and metadata rewrites
 
 ## Legacy And Trimmed Parts
 
@@ -76,9 +76,9 @@
 
 ## Desktop Save Destinations
 
-- Input: 대화상자에서 고르지 않은 JSON 경로, 열기·Save As·MIDI 대상 대화상자에서 고른 경로
+- Input: 대화상자에서 고르지 않은 JSON 경로, 열기·MIDI 대상 대화상자에서 고른 경로
 - Steps: `save-file-handle`로 각 경로에 저장한다.
-- Result: 고르지 않은 파일은 그대로이고 고른 파일만 바뀐다.
+- Result: 고르지 않은 파일은 그대로이고 고른 파일만 바뀐다. `save-file`은 MIDI가 아닌 대상을 거절한다.
 - Test: [electron-tests.ts](../../../../scripts/sync-tests/electron-tests.ts) — only paths chosen in a dialog can be overwritten
 
 ## Composition Keys In The Save Dialog
@@ -164,3 +164,105 @@
 - Test — [loop-playback-tests.ts](../../../../scripts/unit-tests/loop-playback-tests.ts) — loading ignores locator seconds and the old automatic range
 
 [Specification](../../../specs/app/30-project-save-load-specification.md#midi-export-range) · [Design](../../../design/app/30-project-save-load-specification.md#song-range-and-midi-export)
+
+## Song Folder Storage
+
+### First Save And Save Again
+- Input — 저장한 적 없는 곡
+- Steps — Ctrl+S로 자리를 고르고, 편집한 뒤 다시 Ctrl+S를 누르고, 새 곡을 만든 다음 그 폴더를 연다.
+- Result — 첫 저장만 묻는다. 연 곡은 그 폴더에 저장된다.
+- Test — [project-folder.spec.ts](../../../../e2e/project-folder.spec.ts) — the first save makes a folder, later saves write to it without asking, and it loads back
+
+### Name Collision And Cancel
+- Input — 내용이 있는 같은 이름의 폴더
+- Steps — 선택창을 닫아 보고, 다시 골라 저장한다.
+- Result — 닫으면 아무것도 쓰지 않는다. 저장하면 `이름 (2)`를 만들고 원래 폴더는 그대로다. 같은 이름의 파일도 건너뛴다.
+- Test — [project-folder.spec.ts](../../../../e2e/project-folder.spec.ts) — a taken folder name gets a free one, and closing the picker saves nothing
+- Test — [song-storage-tests.ts](../../../../scripts/unit-tests/song-storage-tests.ts) — a new web song folder never reuses a folder with content or a file of that name
+
+### Save As Copies Sounds
+- Input — 소리가 있는 곡
+- Steps — 저장한 뒤 Save As를 한다.
+- Result — 두 폴더에 소리가 모두 있고 곡은 새 폴더에 연결된다.
+- Test — [project-folder.spec.ts](../../../../e2e/project-folder.spec.ts) — Save As makes a new folder with a full copy of the sounds and continues there
+
+### Write Order And Failure
+- Input — 소리 `a`를 담은 폴더와 소리 `b`를 쓰는 곡
+- Steps — 소리 또는 `project.json` 쓰기를 실패시킨다.
+- Result — 앞 `project.json`과 `a`가 남는다. 성공하면 소리, JSON, MIDI 순서로 쓰고 있던 소리는 다시 쓰지 않는다.
+- Test — [song-storage-tests.ts](../../../../scripts/unit-tests/song-storage-tests.ts) — a save writes new sounds first, then the project, and never rewrites a sound · a failed write leaves the old project readable and removes nothing
+
+### Unused Sounds
+- Input — 앞 저장에 적힌 소리와 사용자가 넣은 파일
+- Steps — 소리를 빼고 저장한다. 한 번은 MIDI 쓰기를 실패시킨다.
+- Result — 성공한 저장에서만 앞 `project.json`에 있던 소리를 지운다. 다른 파일은 남는다.
+- Test — [song-storage-tests.ts](../../../../scripts/unit-tests/song-storage-tests.ts) — only unused sounds listed by the previous project are removed, after a successful save
+
+### Refused Permission
+- Input — 저장한 폴더와 거절되는 쓰기 권한
+- Steps — 편집하고 Ctrl+S를 누른다.
+- Result — 저장하지 않았다고 알리고 파일은 그대로다.
+- Test — [project-folder.spec.ts](../../../../e2e/project-folder.spec.ts) — a refused write permission saves nothing and says so
+
+### Removed Folder
+- Input — 저장한 뒤 지워지거나 이름이 바뀐 폴더
+- Steps — Ctrl+S를 누른다.
+- Result — 아무것도 쓰지 않고 알린 뒤 저장 창을 연다. 새로 저장하면 소리도 함께 쓴다.
+- Test — [project-folder.spec.ts](../../../../e2e/project-folder.spec.ts) — a removed folder is reported and Save asks for a place again
+- Test — [song-storage-tests.ts](../../../../scripts/unit-tests/song-storage-tests.ts) — a folder that lost its project is reported and nothing is written
+
+### Old Single Json
+- Input — 소리가 없는 `.json` 파일
+- Steps — Save를 하고, 소리를 더한 뒤 다시 Save를 한다.
+- Result — 처음에는 전처럼 파일을 저장하고, 다음에는 이유를 알리고 폴더를 만든다.
+- Test — [project-folder.spec.ts](../../../../e2e/project-folder.spec.ts) — an old json file is saved as before until it holds sound
+
+## Sound Assets
+
+### Store And Missing Sounds
+- Input — 생성한 WAV 바이트
+- Steps — 더하고, 저장하고, 다른 곡으로 바꾸고, ZIP과 목록만 있는 JSON을 연다.
+- Result — ID로 같은 바이트를 돌려받는다. 데이터가 없는 곡은 열리고 빠진 소리로 표시된다. 열 수 없는 곡은 아무것도 바꾸지 않는다.
+- Test — [song-storage-tests.ts](../../../../scripts/unit-tests/song-storage-tests.ts) — the sound store adds, returns, lists and saves generated WAV sounds · missing sounds are left out of the writes but stay listed
+
+### Unsaved Sound Warning
+- Input — 저장하지 않은 소리가 있는 곡
+- Steps — 새 곡을 고르고, 파일을 열고, 창을 닫으려 한다. 저장한 뒤 다시 연다.
+- Result — 저장 전에는 먼저 묻고 취소하면 남는다. 저장 뒤에는 묻지 않는다.
+- Test — [project-folder.spec.ts](../../../../e2e/project-folder.spec.ts) — unsaved sound is warned about before the project is replaced or the page closed
+
+### Recovered Without Sounds
+- Input — 저장하지 않은 소리가 있는 곡의 복구 사본
+- Steps — 새로고침하고 Recover를 누른다.
+- Result — 곡이 열리고 빠진 소리를 한 번 알리며 File 메뉴에 표시한다.
+- Test — [project-folder.spec.ts](../../../../e2e/project-folder.spec.ts) — a recovered project opens with its sounds marked as missing
+
+### Project Without Sounds
+- Input — 소리가 없는 곡
+- Steps — 저장 내용을 만든다.
+- Result — `audioFiles` 필드가 없다.
+- Test — [song-storage-tests.ts](../../../../scripts/unit-tests/song-storage-tests.ts) — a project without sounds is written as before
+
+## Zip Archive
+
+### Download And Reload
+- Input — 폴더를 고를 수 없는 브라우저와 소리가 있는 곡
+- Steps — Save로 받은 ZIP을 다시 연다.
+- Result — 저장 창이 폴더에 저장할 수 없다고 알리고, 곡과 소리가 돌아온다.
+- Test — [project-folder.spec.ts](../../../../e2e/project-folder.spec.ts) — a browser without folder access downloads a zip and opens it again
+
+### Repacked And Broken Input
+- Input — deflate로 다시 압축한 ZIP, 잘리거나 값이 바뀐 ZIP, 암호화·다른 압축 방식·`..` 경로·상한 초과 ZIP
+- Steps — 각각 연다.
+- Result — 다시 압축한 것은 열리고 나머지는 메시지와 함께 거절한다.
+- Test — [song-storage-tests.ts](../../../../scripts/unit-tests/song-storage-tests.ts) — zip files written here read back, and the data is not compressed · a song zipped again by an operating system opens · broken, unsupported and oversized zip input is rejected with a message
+
+## Desktop Folder Access
+
+- Input — 대화상자에서 고른 폴더, 고르지 않은 ID, 밖을 가리키는 이름과 링크, 지워진 폴더
+- Steps — 메인 프로세스의 폴더 처리기로 읽고 쓰고 지운다.
+- Result — 고른 폴더의 정해진 이름만 다루고 나머지는 거절한다.
+- Test — [song-storage-tests.ts](../../../../scripts/unit-tests/song-storage-tests.ts) — names allow only the three song paths and make folder names safe · the desktop process reads and writes only inside folders it granted, with fixed names
+- Test — [project-folder.spec.ts](../../../../e2e/project-folder.spec.ts) — the desktop app saves through the folder calls of the main process
+
+[Specification](../../../specs/app/30-project-save-load-specification.md#song-folder) · [Design](../../../design/app/30-project-save-load-specification.md#song-folder-storage)

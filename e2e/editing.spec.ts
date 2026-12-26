@@ -5,7 +5,7 @@ import { importQaProject, qaProject, test, trackHeader } from './fixtures/sequen
 // Format 0, one quarter note on a track named "Duet".
 const duetMidi = '4d546864000000060000000101e04d54726b0000001500ff03044475657400903c608360803c0000ff2f00';
 const midiInput = 'input[type=file][accept=".mid,.midi"]';
-const jsonInput = 'input[type=file][accept=".json"]';
+const jsonInput = 'input[type=file][accept=".json,.zip"]';
 
 const note = (page: Page, pitch: number) => page.locator(`[data-note-pitch="${pitch}"]`);
 const clip = (page: Page, id: string) => page.locator(`[data-part-id="${id}"]`);

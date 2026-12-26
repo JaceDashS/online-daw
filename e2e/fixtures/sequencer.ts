@@ -36,7 +36,7 @@ export async function importQaProject(page: Page): Promise<void> {
   await page.goto('/');
   // Wait for initial demo loading before replacing it through the normal project importer.
   await expect(page.locator('[data-part-id]').first()).toBeVisible();
-  await page.locator('input[type=file][accept=".json"]').setInputFiles(qaProject);
+  await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles(qaProject);
   await expect(page.locator('[data-part-id="qa-short-1"]')).toBeVisible();
 }
 

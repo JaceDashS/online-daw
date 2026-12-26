@@ -49,6 +49,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveFileHandle: (options: { filePath: string; content: string | ArrayBuffer; isBinary?: boolean }) =>
     ipcRenderer.invoke('save-file-handle', options),
   
+  songFolder: {
+    create: (name: string) => ipcRenderer.invoke('song-folder-create', { name }),
+    open: () => ipcRenderer.invoke('song-folder-open'),
+    size: (id: string, file: string) => ipcRenderer.invoke('song-folder-size', { id, file }),
+    read: (id: string, file: string) => ipcRenderer.invoke('song-folder-read', { id, file }),
+    write: (id: string, file: string, data: ArrayBuffer) => ipcRenderer.invoke('song-folder-write', { id, file, data }),
+    remove: (id: string, file: string) => ipcRenderer.invoke('song-folder-remove', { id, file }),
+  },
+
   // HTTP 요청
   httpRequest: async (options: {
     requestId: string;

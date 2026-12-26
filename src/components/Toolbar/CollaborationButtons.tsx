@@ -1,4 +1,5 @@
 import { useHoverMenu } from '../../hooks/useHoverMenu';
+import { confirmSoundLoss } from '../../core/sounds/soundLoss';
 import React, { useState, useRef, useEffect } from 'react';
 import styles from './CollaborationButtons.module.css';
 import { CollaborationManager } from '../../core/sync/CollaborationManager';
@@ -285,6 +286,9 @@ const CollaborationButtons: React.FC = () => {
       showError('Collaboration manager not initialized');
       return;
     }
+
+    // 방에 들어가면 호스트의 프로젝트로 바뀝니다.
+    if (!(await confirmSoundLoss())) return;
 
     const roomCodeToJoin = joinRoomCode.trim();
 
