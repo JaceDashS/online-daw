@@ -24,7 +24,7 @@
 - Input: 새 악기마다 예약한 음, 2 ms 음, 음 중간에서 시작한 음, 건반 떼기, 정지, 반복 끝
 - Steps: 끊는 구간의 최대 표본 차이를 끊지 않은 같은 음과 비교한다.
 - Result: 비율이 1.3 미만이고 릴리스 뒤에는 소리가 없다. 시작은 0에서 올라간다.
-- Test: `e2e/instrument-sound.spec.ts` → "notes start, release and are cut without sample jumps"
+- Test: `e2e/instrument-sound.spec.ts` → "notes start, release and are cut without sample jumps" (악기를 셋으로 나눔)
 
 ## Releasing Older Instruments
 

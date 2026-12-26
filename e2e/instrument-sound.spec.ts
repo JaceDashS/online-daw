@@ -57,25 +57,28 @@ test('new instruments are as loud as Lead or Pad and a six note chord does not c
   }
 });
 
-test('notes start, release and are cut without sample jumps', async ({ page }) => {
-  await open(page);
-  for (const id of NEW_IDS) {
-    const result = await call(page, 'edges', id, 60);
-    for (const onset of result.onsets) {
-      expect(onset.before, `${id} before onset`).toBe(0);
-      expect(onset.first, `${id} first samples`).toBeLessThan(0.005);
-      expect(onset.step, `${id} onset step`).toBeLessThan(0.04);
+// 렌더링이 많아 부하가 큰 컴퓨터에서 제한 시간을 넘기므로 악기를 나눕니다.
+for (const ids of [NEW_IDS.slice(0, 4), NEW_IDS.slice(4, 8), NEW_IDS.slice(8)]) {
+  test(`notes start, release and are cut without sample jumps: ${ids.join(', ')}`, async ({ page }) => {
+    await open(page);
+    for (const id of ids) {
+      const result = await call(page, 'edges', id, 60);
+      for (const onset of result.onsets) {
+        expect(onset.before, `${id} before onset`).toBe(0);
+        expect(onset.first, `${id} first samples`).toBeLessThan(0.005);
+        expect(onset.step, `${id} onset step`).toBeLessThan(0.04);
+      }
+      for (const name of ['end', 'release', 'stop', 'loopEnd'] as const) {
+        expect(result[name].ratio, `${id} ${name}`).toBeLessThan(1.3);
+        expect(result[name].after, `${id} ${name} silence`).toBeLessThan(0.001);
+      }
+      expect(result.shortAfter, `${id} short note`).toBeLessThan(0.001);
+      expect(result.middleRms, `${id} started inside a note`).toBeGreaterThan(0.002);
+      // 감쇠 악기는 중간에서 시작하면 처음부터 친 소리보다 작아야 합니다.
+      if (PLUCKED.includes(id)) expect(result.middleRms, `${id} decayed`).toBeLessThan(result.startRms);
     }
-    for (const name of ['end', 'release', 'stop', 'loopEnd'] as const) {
-      expect(result[name].ratio, `${id} ${name}`).toBeLessThan(1.3);
-      expect(result[name].after, `${id} ${name} silence`).toBeLessThan(0.001);
-    }
-    expect(result.shortAfter, `${id} short note`).toBeLessThan(0.001);
-    expect(result.middleRms, `${id} started inside a note`).toBeGreaterThan(0.002);
-    // 감쇠 악기는 중간에서 시작하면 처음부터 친 소리보다 작아야 합니다.
-    if (PLUCKED.includes(id)) expect(result.middleRms, `${id} decayed`).toBeLessThan(result.startRms);
-  }
-});
+  });
+}
 
 // 떼는 시각은 어택 중, 감쇠 중, 지속 중입니다. 샘플은 어택(5 ms) 뒤로는 녹음이 감쇠합니다.
 const OLDER: [id: string, midi: number, times: number[]][] = [
