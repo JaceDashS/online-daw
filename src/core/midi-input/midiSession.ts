@@ -7,6 +7,7 @@ import { LivePlayer, resolveLiveTrack } from './livePlayer';
 import { MidiRecorder } from '../recording/midiRecorder';
 import { RecordingSession } from '../recording/recordingSession';
 import { playbackController } from '../audio/PlaybackController';
+import { showBufferSizeHintOnce } from '../audio/bufferSizeHint';
 import { getProject } from '../../store/projectState';
 import { subscribeToProjectChanges, subscribeToTrackChanges } from '../../store/projectEvents';
 import { isCollaborationSessionActive } from '../sync/collaborationSession';
@@ -74,6 +75,7 @@ midiInput.onMessage((message, timeStamp, inputId) => {
   const project = getProject();
   livePlayer.handle(message, inputId, getLiveTrack(), project.tracks.some(track => track.solo));
   midiRecorder.handle(message, timeStamp, inputId);
+  if (message.type === 'noteOn') showBufferSizeHintOnce();
 });
 midiInput.onDeviceLost(() => {
   livePlayer.releaseAll(true);

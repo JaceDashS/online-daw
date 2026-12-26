@@ -19,6 +19,7 @@ import { showWarning } from '../../utils/toastStore';
 import { beginRecoverySave, nameRecoveryDocument } from '../../core/recovery/projectRecovery';
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import styles from './SaveLoadButtons.module.css';
+import { setAudioSettingsOpen } from '../../utils/audioSettingsWindow';
 import { getProject, setProject, subscribeToProjectChanges } from '../../store/projectStore';
 import type { Project } from '../../types/project';
 import { exportProjectToMidiFile } from '../../core/midi/MidiExporter';
@@ -1002,6 +1003,25 @@ const SaveLoadButtons: React.FC<SaveLoadButtonsProps> = ({
                   <path d="M12 15V3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
                 </svg>
                 <span>Load MIDI</span>
+              </button>
+            </div>
+            <div className={styles.dropdownDivider}></div>
+            <div className={styles.dropdownSection}>
+              <button
+                className={styles.dropdownItem}
+                onClick={event => {
+                  // 키보드로 눌렀으면 창을 닫은 뒤 File 버튼으로 돌아온다.
+                  if (event.detail === 0) fileMenu.containerProps.ref.current?.querySelector('button')?.focus();
+                  fileMenu.close();
+                  setAudioSettingsOpen(true);
+                }}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+                  <circle cx="15" cy="7" r="2" />
+                  <circle cx="9" cy="17" r="2" />
+                </svg>
+                <span>Audio settings</span>
               </button>
             </div>
           </div>

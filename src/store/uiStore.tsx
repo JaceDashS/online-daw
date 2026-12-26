@@ -2,7 +2,7 @@ import { createContext, useContext, useCallback, useReducer, useEffect, useState
 import type { ReactNode } from 'react';
 import { setDebugLogBufferSize as setDebugLogBufferSizeInLogger } from '../utils/debugLogger';
 import { audioLevelStore } from '../utils/audioLevelStore';
-import { AUDIO_BUFFER_CONSTANTS, UI_CONSTANTS } from '../constants/ui';
+import { UI_CONSTANTS } from '../constants/ui';
 import { setPlaybackDriftLoggingEnabled, setPlaybackDriftThresholdMs, setPlaybackTime } from '../utils/playbackTimeStore';
 import { setLongTaskLogEnabled, setScheduleLogEnabled } from '../utils/debugLogToggles';
 
@@ -51,7 +51,6 @@ export interface UIState {
 
   // 디버그 로그 버퍼 사이즈
   debugLogBufferSize: number;
-  audioBufferSize: number;
   playbackDriftMs: number;
   playbackDriftLoggingEnabled: boolean;
   scheduleLogEnabled: boolean;
@@ -128,7 +127,6 @@ export interface UIActions {
   setTimelineOverscanMultiplier: (value: number) => void;
 
   setDebugLogBufferSize: (size: number) => void;
-  setAudioBufferSize: (size: number) => void;
   setPlaybackDriftMs: (value: number) => void;
   setPlaybackDriftLoggingEnabled: (enabled: boolean) => void;
   setScheduleLogEnabled: (enabled: boolean) => void;
@@ -202,7 +200,6 @@ export type UIAction =
   
   // 디버그 및 설정
   | { type: 'SET_DEBUG_LOG_BUFFER_SIZE'; payload: number }
-  | { type: 'SET_AUDIO_BUFFER_SIZE'; payload: number }
   | { type: 'SET_PLAYBACK_DRIFT_MS'; payload: number }
   | { type: 'SET_PLAYBACK_DRIFT_LOGGING_ENABLED'; payload: boolean }
   | { type: 'SET_SCHEDULE_LOG_ENABLED'; payload: boolean }
@@ -242,12 +239,6 @@ const UIActionsContext = createContext<UIActions | undefined>(undefined);
 
 // 하위 호환성을 위한 기존 Context (deprecated, Step 11에서 제거 예정)
 const UIContext = createContext<UIContextType | undefined>(undefined);
-
-type AudioBufferSize = (typeof AUDIO_BUFFER_CONSTANTS.BUFFER_SIZES)[number];
-
-const isAudioBufferSize = (value: number): value is AudioBufferSize => {
-  return AUDIO_BUFFER_CONSTANTS.BUFFER_SIZES.includes(value as AudioBufferSize);
-};
 
 // Helper 함수: cursorMode가 split 모드인지 확인
 export const isSplitMode = (cursorMode: UIState['cursorMode']): boolean => {
@@ -324,7 +315,6 @@ const initialState: UIState = {
   timelineProjectSubscriptionEnabled: false,
   timelineOverscanMultiplier: 0.5,
   debugLogBufferSize: 0,
-  audioBufferSize: AUDIO_BUFFER_CONSTANTS.DEFAULT_BUFFER_SIZE,
   playbackDriftMs: 10,
   playbackDriftLoggingEnabled: false,
   scheduleLogEnabled: false,
@@ -450,12 +440,6 @@ const uiReducer = (state: UIState, action: UIAction): UIState => {
         : initialState.debugLogBufferSize;
       setDebugLogBufferSizeInLogger(nextSize); // 부작용: debugLogger 업데이트
       return { ...state, debugLogBufferSize: nextSize };
-    }
-    case 'SET_AUDIO_BUFFER_SIZE': {
-      const nextSize = Number.isFinite(action.payload) && isAudioBufferSize(action.payload)
-        ? action.payload
-        : initialState.audioBufferSize;
-      return { ...state, audioBufferSize: nextSize };
     }
     case 'SET_PLAYBACK_DRIFT_MS': {
       const nextValue = Number.isFinite(action.payload) 
@@ -689,9 +673,6 @@ export const UIProvider: React.FC<UIProviderProps> = ({ children }) => {
     // 디버그 및 설정
     setDebugLogBufferSize: useCallback((size: number) => {
       dispatch({ type: 'SET_DEBUG_LOG_BUFFER_SIZE', payload: size });
-    }, []),
-    setAudioBufferSize: useCallback((size: number) => {
-      dispatch({ type: 'SET_AUDIO_BUFFER_SIZE', payload: size });
     }, []),
     setPlaybackDriftMs: useCallback((value: number) => {
       dispatch({ type: 'SET_PLAYBACK_DRIFT_MS', payload: value });

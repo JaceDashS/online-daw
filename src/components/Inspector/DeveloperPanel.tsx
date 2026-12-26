@@ -14,6 +14,8 @@ import {
 import { DEVELOPER_PANEL_PERMISSION } from '../../utils/adminPreviewPermissions';
 import { isDevBuild } from '../../utils/apiConfig';
 import { showError } from '../../utils/toastStore';
+import { useAudioBufferSize } from '../../hooks/useAudioBufferSize';
+import { setAudioBufferSize } from '../../store/actions/settingsActions';
 
 /**
  * 개발자 패널 표시 조건
@@ -38,6 +40,7 @@ async function approveDeveloperAction(): Promise<boolean> {
 
 const DeveloperPanel: React.FC = () => {
   const ui = useUIState();
+  const audioBufferSize = useAudioBufferSize();
   const [session, setSession] = useState<JaceSessionState>(() => getJaceSession());
   const [pendingAction, setPendingAction] = useState(false);
   useEffect(() => subscribeJaceSession(setSession), []);
@@ -191,7 +194,8 @@ const DeveloperPanel: React.FC = () => {
   const handleBufferChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
     const nextValue = Number.parseInt(event.target.value, 10);
     if (Number.isFinite(nextValue)) {
-      void runApproved(() => ui.setAudioBufferSize(nextValue));
+      // 곡의 설정이라 누구나 설정 창에서 바꿀 수 있으므로 서버 승인을 받지 않는다.
+      setAudioBufferSize(nextValue);
     }
   };
 
@@ -202,7 +206,7 @@ const DeveloperPanel: React.FC = () => {
     }
   };
 
-  // BUF(이전 명칭): 실제 렌더링 버퍼가 아니라 UI 틱 간격과 latencyHint 선호값을 함께 정하는 값
+  // BUF(이전 명칭): 실제 렌더링 버퍼가 아니라 latencyHint 선호값을 정하는 값
   const bufferOptions = AUDIO_BUFFER_CONSTANTS.BUFFER_SIZES.map((size) => ({
     label: `${size} · ${Math.round((size / AUDIO_BUFFER_CONSTANTS.SAMPLE_RATE) * AUDIO_BUFFER_CONSTANTS.PERIODS * 1000)}ms`,
     value: size,
@@ -294,11 +298,11 @@ const DeveloperPanel: React.FC = () => {
           </div>
         </div>
         <div className={styles.row}>
-          <span className={styles.label} title="UI tick interval and AudioContext latencyHint preference. Not the Web Audio render buffer (fixed 128 frames).">LATENCY HINT</span>
+          <span className={styles.label} title="AudioContext latencyHint preference, saved with the project. Not the Web Audio render buffer (fixed 128 frames).">LATENCY HINT</span>
           <div className={styles.field}>
             <select
               className={`${styles.select} ${styles.selectWide}`}
-              value={ui.audioBufferSize}
+              value={audioBufferSize}
               onChange={handleBufferChange}
             >
               {bufferOptions.map((option) => (

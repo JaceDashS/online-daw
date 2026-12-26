@@ -1,32 +1,11 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import styles from './MidiInputControl.module.css';
 import { midiInput, prepareLiveTrack, setLiveSelection } from '../../core/midi-input/midiSession';
-import type { MidiInputState } from '../../core/midi-input/midiInput';
+import { describeMidiState } from './describeMidiState';
+import { setAudioSettingsOpen, subscribeMidiMenuRequest } from '../../utils/audioSettingsWindow';
 import { useUIState } from '../../store/uiStore';
 
 const FLASH_MS = 120;
-
-function describeMidiState({ status, devices, selectedId }: MidiInputState): { label: string; text: string } {
-  if (status === 'unsupported') {
-    return { label: 'MIDI input not supported', text: 'This browser has no MIDI input. Use Chrome, Edge, Firefox or the desktop app.' };
-  }
-  if (status === 'idle') return { label: 'MIDI input not connected', text: 'Connect a MIDI keyboard to play and record.' };
-  if (status === 'requesting') return { label: 'Waiting for MIDI permission', text: 'Allow MIDI access in the browser prompt.' };
-  if (status === 'denied') {
-    return { label: 'MIDI access not allowed', text: 'Allow MIDI devices in the site settings of your browser, then reload or try again.' };
-  }
-  if (status === 'no-device') {
-    return {
-      label: 'No MIDI device',
-      text: selectedId === null
-        ? 'Plug in a MIDI keyboard. It connects by itself.'
-        : 'The chosen device is not connected. Plug it in or choose All inputs.',
-    };
-  }
-  const active = devices.filter(device => selectedId === null || device.id === selectedId);
-  const name = active.map(device => device.name).join(', ');
-  return { label: `MIDI connected: ${name}`, text: `Connected: ${name}. Play to hear the selected track.` };
-}
 
 /** 녹음 버튼 옆의 MIDI 입력 상태와 장치 선택. 메뉴를 열 때 처음으로 권한을 묻습니다. */
 const MidiInputControl: React.FC = () => {
@@ -72,6 +51,15 @@ const MidiInputControl: React.FC = () => {
     };
   }, [open]);
 
+  // 설정 창에서 넘어오면 메뉴를 열고 포커스를 옮긴다. 창이 닫히며 포커스를 되돌린 다음이어야 한다.
+  useEffect(() => subscribeMidiMenuRequest(() => {
+    setOpen(true);
+    const { status } = midiInput.getState();
+    if (status === 'idle' || status === 'denied') void midiInput.connect();
+    else void prepareLiveTrack();
+    setTimeout(() => rootRef.current?.querySelector('button')?.focus());
+  }), []);
+
   const toggle = () => {
     setOpen(!open);
     if (open) return;
@@ -114,6 +102,17 @@ const MidiInputControl: React.FC = () => {
           {state.status === 'denied' && (
             <button className={styles.retry} onClick={() => void midiInput.connect()}>Try again</button>
           )}
+          <button
+            className={styles.retry}
+            onClick={event => {
+              // 키보드로 눌렀으면 창을 닫은 뒤 MIDI 버튼으로 돌아온다.
+              if (event.detail === 0) rootRef.current?.querySelector('button')?.focus();
+              setOpen(false);
+              setAudioSettingsOpen(true);
+            }}
+          >
+            Audio settings
+          </button>
         </div>
       )}
     </div>

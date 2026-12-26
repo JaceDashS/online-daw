@@ -12,7 +12,7 @@ function readTimingKey(): string {
 }
 
 const subscribeTiming = (onChange: () => void) => subscribeToProjectChanges((event) => {
-  if (event.type !== 'locator' && event.type !== 'master' && event.type !== 'todos') onChange();
+  if (event.type !== 'locator' && event.type !== 'master' && event.type !== 'todos' && event.type !== 'settings') onChange();
 });
 
 /** 템포맵을 따르는 격자와 마지막 클립이 끝나는 시각을 구독합니다. */

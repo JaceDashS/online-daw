@@ -18,7 +18,7 @@
 
 - 메인 스레드와 시간 생성 로직 분리
 - 독립적인 시간 틱 생성으로 메인 스레드 부하 감소
-- 버퍼 사이즈(BUF) 설정에 따른 UI 틱 간격 조절
+- 버퍼 사이즈와 무관한 일정한 UI 틱 간격
 
 ---
 
@@ -36,7 +36,7 @@
 - `src/utils/playbackClock.ts`: 워커 래퍼 및 메인 스레드 통신
 - `src/utils/sharedClock.ts`: 메인 스레드와 워커가 주고받는 시각의 변환
 - `src/utils/playbackTimeStore.ts`: 틱의 측정 시각에서 표시 위치를 예측
-- `src/components/Toolbar/TransportControls.tsx`: 버퍼 사이즈 기반 interval 계산
+- `src/components/Toolbar/TransportControls.tsx`: 고정 틱 간격 설정과 들리는 위치 맞춤
 - `src/constants/ui.ts`: `AUDIO_BUFFER_CONSTANTS` 정의
 
 ---
@@ -79,8 +79,8 @@ graph TB
 
 `playbackClock.worker.ts`가 독립적인 시간 생성 모듈로 동작합니다.
 
-### 버퍼 사이즈 연동
-버퍼 사이즈(BUF)에 따라 UI 틱 간격을 조절합니다. 기본 간격은 33ms이며, 메인 스레드가 계산한 `intervalMs`로 덮어씁니다.
+### 틱 간격
+UI 틱 간격은 `PLAYBACK_CLOCK_INTERVAL_MS`(21ms) 고정값이며 [버퍼 사이즈](90-audio-buffer-size.md)와 무관합니다.
 
 ### 명령
 
@@ -102,7 +102,7 @@ graph TB
 표시 위치만 보면 이 기준과 rAF 예측으로 충분해서 워커 틱 없이도 계산할 수 있습니다. 워커는 그대로 두었습니다.
 
 ### 오디오와의 시작 동기화
-재생 시작과 seek 시 `TransportControls`는 오디오 앵커까지 남은 시간(`getAnchorStartDelaySeconds`, 기본 lead 75ms)을 `delayMs`로 전달합니다. 앵커를 만든 뒤 메인 스레드가 지체되면 음수가 되어, 화면 클럭이 지난 만큼을 따라잡습니다. 이로써 UI 재생헤드가 첫 음보다 먼저 진행하지 않습니다. 재생 중의 seek도 `start` 명령으로 클럭을 다시 맞춥니다. 재생 준비 중에 seek하면 클럭이 아직 서 있기 때문입니다. 클럭이 멈춰 있는 동안 도착한 틱은 `playbackTimeStore`가 무시합니다([Transport Position](../audio/40-playback-lifecycle.md#transport-position)).
+재생 시작과 seek 시 `TransportControls`는 오디오 앵커가 들리기까지의 시간([Heard Position](../audio/80-audio-settings.md#heard-position): 기본 lead 75ms와 출력 지연)을 `delayMs`로 전달합니다. 앵커를 만든 뒤 메인 스레드가 지체되면 음수가 되어, 화면 클럭이 지난 만큼을 따라잡습니다. 이로써 UI 재생헤드가 첫 음보다 먼저 진행하지 않습니다. 재생 중의 seek도 `start` 명령으로 클럭을 다시 맞춥니다. 재생 준비 중에 seek하면 클럭이 아직 서 있기 때문입니다. 클럭이 멈춰 있는 동안 도착한 틱은 `playbackTimeStore`가 무시합니다([Transport Position](../audio/40-playback-lifecycle.md#transport-position)).
 
 ---
 
@@ -125,8 +125,7 @@ sequenceDiagram
     
     Main->>Wrapper: 워커 초기화 요청
     Wrapper->>Worker: Worker 생성
-    Main->>Wrapper: 버퍼 사이즈 설정
-    Note over Main: 틱 간격 계산<br/>intervalMs = round((bufferSize / 48000) * 2 * 1000)
+    Main->>Wrapper: 틱 간격 설정 (21ms)
     Main->>Wrapper: setInterval(intervalMs) 명령
     Wrapper->>Worker: setInterval 명령 전달<br/>(intervalMs만 전달)
     
@@ -146,41 +145,8 @@ sequenceDiagram
 ### 2. 시간 틱 생성
 워커 내부에서 `setInterval`을 사용하여 설정된 간격으로 시간 틱을 생성합니다.
 
-### 3. 틱 간격 계산
-
-```mermaid
-graph LR
-    A[버퍼 사이즈<br/>64-2048] --> B[메인 스레드<br/>계산]
-    C[샘플 레이트<br/>48000 Hz] --> B
-    D[주기 수<br/>2] --> B
-    B --> E[intervalMs =<br/>round((bufferSize / 48000) * 2 * 1000)]
-    E --> F[setInterval 명령<br/>intervalMs 전달]
-    F --> G[워커<br/>setInterval 적용]
-    
-    style A fill:#e1f5ff
-    style B fill:#c8e6c9
-    style E fill:#fff9c4
-    style F fill:#ffebee
-    style G fill:#f3e5f5
-```
-
-틱 간격 계산은 메인 스레드에서 수행되며, 계산된 `intervalMs`만 워커로 전달됩니다:
-
-**메인 스레드 (TransportControls.tsx)**:
-```typescript
-const intervalMs = Math.round(
-  (bufferSize / AUDIO_BUFFER_CONSTANTS.SAMPLE_RATE) * 
-  AUDIO_BUFFER_CONSTANTS.PERIODS * 1000
-);
-setPlaybackClockInterval(intervalMs);
-```
-
-**워커 (playbackClock.worker.ts)**:
-워커는 메인 스레드로부터 받은 `intervalMs`를 그대로 사용하여 `setInterval`을 설정합니다.
-
-- `bufferSize`: 오디오 버퍼 크기 (64, 128, 256, 512, 1024, 2048)
-- `SAMPLE_RATE`: 샘플 레이트 (48000 Hz, `AUDIO_BUFFER_CONSTANTS`에서 정의)
-- `PERIODS`: 주기 수 (2, `AUDIO_BUFFER_CONSTANTS`에서 정의)
+### 3. 틱 간격
+메인 스레드가 마운트할 때 `setPlaybackClockInterval(PLAYBACK_CLOCK_INTERVAL_MS)`를 한 번 부르고, 워커는 받은 값으로 `setInterval`을 설정합니다.
 
 ### 4. 메인 스레드로 전달
 `postMessage`를 통해 시간 틱을 메인 스레드로 전달합니다.
@@ -192,7 +158,7 @@ setPlaybackClockInterval(intervalMs);
 ### 성능 개선
 - 메인 스레드 CPU 사용량 감소
 - 시간 생성 로직의 독립성 확보
-- 버퍼 사이즈 조절에 따른 UI 틱 간격 조절
+- 버퍼 크기와 무관하게 부드러운 재생 헤드
 
 ### 사용자 경험
 - 메인 스레드가 다른 작업(UI 업데이트 등)에 집중 가능

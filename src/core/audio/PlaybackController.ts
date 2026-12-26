@@ -171,6 +171,11 @@ export class PlaybackController {
     return anchor;
   }
   
+  /** 재생 중인 오디오 기준점. 멈춰 있으면 null */
+  getPlaybackAnchor(): PlaybackAnchor | null {
+    return this.playbackAnchor;
+  }
+
   /**
    * 메트로놈 활성화 여부를 설정합니다
    */
@@ -269,8 +274,8 @@ export class PlaybackController {
 
     // 프로젝트 변경을 구독하여 BPM/time signature 변경 시 타이밍 업데이트
     subscribeToProjectChanges((event) => {
-      // Todo는 소리에 영향이 없다.
-      if (event.type === 'todos') return;
+      // Todo와 곡 설정은 예약한 소리에 영향이 없다.
+      if (event.type === 'todos' || event.type === 'settings') return;
       bumpProjectRevision();
       const project = getProject();
       this.syncProjectTracks(project);
@@ -489,6 +494,11 @@ export class PlaybackController {
     const prebuiltEvents = this.buildEvents(prefetchProject);
     const prebuiltRevision = this.projectRevision;
     await this.engine.prefetchSamplesForEvents(prebuiltEvents);
+    if (!this.isPlaying || token !== this.startToken) {
+      return null;
+    }
+    // 화면 클럭이 들리는 위치를 따르려면 출력 시각을 읽을 수 있어야 한다. 컨텍스트를 방금 만든 때만 기다린다.
+    await this.engine.waitForOutputClock();
     if (!this.isPlaying || token !== this.startToken) {
       return null;
     }

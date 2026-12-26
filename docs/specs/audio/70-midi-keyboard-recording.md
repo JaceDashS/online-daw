@@ -43,3 +43,7 @@ MIDI 건반으로 트랙의 악기를 연주하고, 친 것을 녹음한다. 마
 - Result: 첫 마디의 새 파트에 그 음이 생기고 Ctrl+Z 한 번으로 사라진다.
 
 [Design](../../design/audio/70-midi-keyboard-recording.md) · [Test cases](../../testing/test-cases/audio/70-midi-keyboard-recording.md)
+
+## Related Settings
+
+MIDI 메뉴에는 [Audio Settings](80-audio-settings.md) 창을 여는 버튼이 있다. 버퍼가 크면 처음 연주하거나 녹음할 때 한 번 알린다.

@@ -14,8 +14,11 @@ type Handler = (event: { sender: FakeContents }, args?: unknown) => Promise<unkn
 
 type PermissionHandler = (contents: unknown, permission: string, callback: (granted: boolean) => void,
   details: { requestingUrl: string }) => void;
+type PermissionCheck = (contents: FakeContents, permission: string, origin: string,
+  details: { requestingUrl: string; isMainFrame: boolean }) => boolean;
 
 class FakeContents extends EventEmitter {
+  getURL() { return 'http://localhost:5173/'; }
   destroyed = false;
   sent: string[] = [];
   isDestroyed() { return this.destroyed; }
@@ -25,7 +28,11 @@ class FakeContents extends EventEmitter {
   }
   openDevTools() {}
   permissionHandler: PermissionHandler | null = null;
-  session = { setPermissionRequestHandler: (handler: PermissionHandler) => { this.permissionHandler = handler; } };
+  checkPermission: PermissionCheck | null = null;
+  session = {
+    setPermissionRequestHandler: (handler: PermissionHandler) => { this.permissionHandler = handler; },
+    setPermissionCheckHandler: (handler: PermissionCheck) => { this.checkPermission = handler; },
+  };
 }
 
 const handlers = new Map<string, Handler>();
@@ -87,6 +94,13 @@ const closes = (peer: ServerSocket) => Promise.race([
   new Promise<boolean>(resolve => peer.once('close', () => resolve(true))),
   new Promise<boolean>(resolve => setTimeout(() => resolve(false), 1000)),
 ]);
+
+test('the microphone is allowed for the app page only', () => {
+  const check = (requestingUrl: string) => contents.checkPermission!(contents, 'media', requestingUrl,
+    { requestingUrl, isMainFrame: true });
+  assert.equal(check('http://localhost:5173/'), true);
+  assert.equal(check('https://example.com/'), false);
+});
 
 test('sockets of a reloaded renderer are closed, including ones still connecting', async () => {
   for (const moment of ['open', 'connecting']) {
@@ -204,7 +218,8 @@ test('grants MIDI to the app page only and leaves other permissions at the defau
   // Electron은 SysEx 없는 요청도 midiSysex로 묻는다.
   assert.equal(decide('midiSysex', 'http://localhost:5173/'), true);
   assert.equal(decide('midiSysex', 'https://example.com/'), false);
-  for (const other of ['media', 'clipboard-read', 'notifications']) assert.equal(decide(other, 'https://example.com/'), true);
+  assert.equal(decide('media', 'https://example.com/'), false);
+  for (const other of ['clipboard-read', 'notifications']) assert.equal(decide(other, 'https://example.com/'), true);
   const packaged = 'file:///C:/app/resources/app.asar/dist/index.html';
   assert.equal(decidePermission('midi', `${packaged}#/qa`, packaged), true);
   assert.equal(decidePermission('midi', 'file:///C:/Users/other.html', packaged), false);

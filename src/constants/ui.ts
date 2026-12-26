@@ -36,12 +36,15 @@ export const AUDIO_CONSTANTS = {
   WHEEL_DELTA: 1,
 } as const;
 
-// Audio buffer sizing (playback clock + AudioContext latency hint)
+/** 재생 위치를 보고하는 Worker의 틱 간격. 버퍼 크기와 무관합니다. */
+export const PLAYBACK_CLOCK_INTERVAL_MS = 21;
+
+// Audio buffer sizing (AudioContext latency hint)
 export const AUDIO_BUFFER_CONSTANTS = {
   SAMPLE_RATE: 48000,
   PERIODS: 2,
   BUFFER_SIZES: [64, 128, 256, 512, 1024, 2048],
-  DEFAULT_BUFFER_SIZE: 512,
+  DEFAULT_BUFFER_SIZE: 2048,
 } as const;
 
 // BPM 관련 상수

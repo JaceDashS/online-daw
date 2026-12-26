@@ -86,7 +86,7 @@ graph TB
 - [Drift 보정 시스템](91-drift-correction.md)
   - 워커 틱과 UI 표시 시간 간의 오차를 부드럽게 보정 (오디오 예약에는 사용하지 않음)
 - [조절 가능한 오디오 버퍼 사이즈 (BUF)](90-audio-buffer-size.md)
-  - 재생 클록 tick 간격과 `AudioContext` `latencyHint` 선호값 설정 (실제 렌더링 버퍼 크기 아님)
+  - `AudioContext` `latencyHint` 선호값 설정 (실제 렌더링 버퍼 크기 아님, 워커 틱 간격과 분리)
 #### UI 최적화
 - [MIDI 에디터 스크롤 동기화](92-scroll-synchronization.md)
   - 레인 영역과 벨로시티 영역의 가로 스크롤을 즉시 동기화

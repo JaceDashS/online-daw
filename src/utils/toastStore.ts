@@ -9,6 +9,12 @@ export interface Toast {
   message: string;
   type: ToastType;
   duration?: number;
+  action?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
 }
 
 type ToastCallback = (toasts: Toast[]) => void;
@@ -20,13 +26,14 @@ class ToastStore {
   /**
    * 토스트 추가
    */
-  addToast(message: string, type: ToastType = 'info', duration: number = 5000): string {
+  addToast(message: string, type: ToastType = 'info', duration: number = 5000, action?: ToastAction): string {
     const id = `toast-${Date.now()}-${Math.random()}`;
     const toast: Toast = {
       id,
       message,
       type,
-      duration
+      duration,
+      action
     };
 
     this.toasts.push(toast);
@@ -88,8 +95,8 @@ export const toastStore = new ToastStore();
 /**
  * 헬퍼 함수들
  */
-export const showToast = (message: string, type: ToastType = 'info', duration?: number) => {
-  return toastStore.addToast(message, type, duration);
+export const showToast = (message: string, type: ToastType = 'info', duration?: number, action?: ToastAction) => {
+  return toastStore.addToast(message, type, duration, action);
 };
 
 export const showError = (message: string, duration?: number) => {

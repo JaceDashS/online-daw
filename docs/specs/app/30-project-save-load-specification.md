@@ -156,6 +156,7 @@ interface Track {
 #### 5. 프로젝트 Todo
 ```typescript
 {
+  settings?: { audioBufferSize?: number }; // 선택 필드. [Audio Settings](../audio/80-audio-settings.md)
   todos?: ProjectTodo[];   // 선택 필드. 없으면 빈 목록
 }
 ```

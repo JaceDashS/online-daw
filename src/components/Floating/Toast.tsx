@@ -38,6 +38,19 @@ export const ToastContainer: React.FC = () => {
         >
           <div className={styles.toastContent}>
             <span className={styles.toastMessage}>{toast.message}</span>
+            {toast.action && (
+              <button
+                type="button"
+                className={styles.toastAction}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleClose(toast.id);
+                  toast.action?.onClick();
+                }}
+              >
+                {toast.action.label}
+              </button>
+            )}
             <button
               className={styles.toastClose}
               onClick={(e) => {

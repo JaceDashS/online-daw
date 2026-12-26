@@ -41,7 +41,7 @@ flowchart LR
 
 브라우저의 `permissions.query`가 `granted`면 켤 때 조용히 연결한다. Electron은 묻지 않고도 `granted`이므로 한 번 연결한 적이 있을 때만 그렇게 한다.
 
-Electron 39는 `sysex: false`로 요청해도 권한을 `midiSysex`로 묻는다. 그래서 핸들러는 `midi`와 `midiSysex`를 앱의 페이지에만 허용하고, 다른 권한은 핸들러가 없을 때처럼 허용한다. 앱 코드는 SysEx를 요청하지 않는다. 웹 배포의 CSP는 Web MIDI에 영향이 없고 저장소에 Permissions-Policy 설정은 없다.
+Electron 39는 `sysex: false`로 요청해도 권한을 `midiSysex`로 묻는다. 그래서 핸들러는 `midi`와 `midiSysex`를 앱의 페이지에만 허용하고, 다른 권한은 핸들러가 없을 때처럼 허용한다. 앱 코드는 SysEx를 요청하지 않는다. 처리기는 마이크·출력 장치 판정([Audio Settings](80-audio-settings.md#desktop-permissions))과 함께 `restrictPermissions`에서 연결한다. 웹 배포의 CSP는 Web MIDI에 영향이 없고 저장소에 Permissions-Policy 설정은 없다.
 
 ## Scenario
 

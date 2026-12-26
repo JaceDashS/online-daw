@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { mock as clock } from 'node:test';
 
 import { mergeNotes, splitNote, undoMidiPart, redoMidiPart } from '../../src/store/projectStore';
+import { setAudioBufferSize } from '../../src/store/actions/settingsActions';
 import { SyncManager } from '../../src/core/sync/SyncManager';
 import { buildPlaybackEvents } from '../../src/core/audio/buildPlaybackEvents';
 import { playbackController } from '../../src/core/audio/PlaybackController';
@@ -325,6 +326,38 @@ test('SyncManager: the song range stays local to each participant', () => {
   assert.deepEqual([getProject().exportRangeMeasureStart, getProject().exportRangeMeasureEnd], [1, 2]);
   assert.equal(guest.sentToHost.length, 0);
   receiver.disconnect();
+});
+
+test('SyncManager: the buffer size stays with each participant', () => {
+  const hostProject = createTestProject();
+  hostProject.settings = { audioBufferSize: 256, later: 1 };
+  setProject(hostProject, true);
+  const host = createMockCollaborationManager({ clientId: 'host', isHost: true });
+  const sender = new SyncManager(host.manager);
+  setAudioBufferSize(512);
+  assert.equal(host.broadcasts.length, 0, 'a setting change sends nothing ');
+  sender.onGuestConnected('guest');
+  const state = (host.sentToGuest[0].message.data as { projectState: { settings?: Record<string, unknown> } }).projectState;
+  assert.deepEqual(state.settings, { later: 1 });
+  assert.equal(getProject().settings?.audioBufferSize, 512, 'sending does not change the host song');
+  sender.disconnect();
+
+  const guest = createMockCollaborationManager({ clientId: 'guest', isHost: false });
+  const fromOldHost = () => ({ ...createTestProject(), settings: { audioBufferSize: 64 } });
+  const own = createTestProject();
+  own.settings = { audioBufferSize: 1024 };
+  setProject(own, true);
+  const receiver = new SyncManager(guest.manager);
+  receiver.applyProjectState(fromOldHost());
+  assert.equal(getProject().settings?.audioBufferSize, 1024, 'the guest keeps its own size');
+  assert.equal(guest.sentToHost.length, 0);
+  receiver.disconnect();
+
+  setProject(createTestProject(), true);
+  const next = new SyncManager(createMockCollaborationManager({ clientId: 'guest', isHost: false }).manager);
+  next.applyProjectState(fromOldHost());
+  assert.equal(getProject().settings?.audioBufferSize, undefined, 'a guest without a choice stays on the default');
+  next.disconnect();
 });
 
 test('SyncManager: distinct message IDs survive timestamp collisions', () => {

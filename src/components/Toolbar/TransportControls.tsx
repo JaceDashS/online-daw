@@ -3,8 +3,10 @@ import styles from './TransportControls.module.css';
 import { handleTransportKey } from './transportKey';
 import { useUIState } from '../../store/uiStore';
 import { pausePlaybackClock, setPlaybackClockInterval, startPlaybackClock, stopPlaybackClock } from '../../utils/playbackClock';
-import { AUDIO_BUFFER_CONSTANTS } from '../../constants/ui';
-import { getPlaybackTime, setPlaybackLoop, setPlaybackRunning, setPlaybackTime, subscribePlaybackTime } from '../../utils/playbackTimeStore';
+import { PLAYBACK_CLOCK_INTERVAL_MS } from '../../constants/ui';
+import { getLatencyHintSeconds } from '../../domain/projectSettings';
+import { useAudioBufferSize } from '../../hooks/useAudioBufferSize';
+import { getPlaybackRunning, getPlaybackTime, setPlaybackLoop, setPlaybackRunning, setPlaybackTime, subscribePlaybackTime } from '../../utils/playbackTimeStore';
 import { getProject, subscribeToProjectChanges } from '../../store/projectStore';
 import { readSongRange } from '../../domain/songRange';
 import { toggleLoop } from '../../store/loopActions';
@@ -15,27 +17,55 @@ import type { P2PMessage, TransportMessage } from '../../core/sync/types/p2p';
 import { subscribeCollaborationManager } from '../../core/sync/collaborationSession';
 import { isPartyTimeEnabled, subscribePartyTime } from '../../utils/partyTime';
 import { generateUUID } from '../../core/sync/utils/uuid';
-import { getAnchorStartDelaySeconds, type PlaybackAnchor } from '../../core/audio/playbackTimeline';
+import { getAnchorHeardDelaySeconds, getAnchorStartDelaySeconds, type PlaybackAnchor } from '../../core/audio/playbackTimeline';
 import MidiInputControl from './MidiInputControl';
-import { getLiveTrack, recordingSession, setRecordingQuantize } from '../../core/midi-input/midiSession';
+import { getLiveTrack, prepareLiveTrack, recordingSession, releaseAllKeys, setRecordingQuantize } from '../../core/midi-input/midiSession';
 import { getCompiledTempoMap } from '../../domain/timing/timingCache';
 import { getPpqn, getTimeSignature } from '../../domain/timing/timingUtils';
 import { getMeasureTicks } from '../../domain/songRange';
 import { isModalOpen, ownsKeyboard } from '../../utils/keyboardScope';
 import { showWarning } from '../../utils/toastStore';
+import { showBufferSizeHintOnce } from '../../core/audio/bufferSizeHint';
 import type { Project } from '../../types/project';
 
+/** 출력 지연이 이보다 달라지면 화면 클럭을 다시 맞춘다 (ms) */
+const CLOCK_RESYNC_MS = 50;
+const CLOCK_RESYNC_CHECK_MS = 500;
+
+function readHeardDelay(anchor: PlaybackAnchor): { seconds: number; measured: boolean } {
+  const clock = playbackController.getEngine().getOutputClock();
+  return clock ? getAnchorHeardDelaySeconds(anchor, clock, performance.now()) : { seconds: 0, measured: false };
+}
+
+/** 지금의 화면 클럭이 기준점이 들린다고 본 `performance.now()` 시각 */
+let clockHeardAt = 0;
+
 /**
- * 오디오 기준점에 맞춰 화면 클럭을 돌린다. 재생 준비 중의 시킹은 처음의 시작 요청을 취소하므로,
- * 시킹 뒤에도 클럭이 서 있으면 여기서 시작한다.
+ * 오디오 기준점에 맞춰 화면 클럭을 돌린다. 재생 헤드는 들리는 위치를 보여 주므로 출력 지연만큼 늦게 간다.
+ * 재생 준비 중의 시킹은 처음의 시작 요청을 취소하므로, 시킹 뒤에도 클럭이 서 있으면 여기서 시작한다.
  */
 function runClockFrom(time: number, anchor: PlaybackAnchor): void {
-  const delaySeconds = getAnchorStartDelaySeconds(anchor, playbackController.getEngine().getCurrentTime());
+  let { seconds: delaySeconds } = readHeardDelay(anchor);
+  clockHeardAt = performance.now() + delaySeconds * 1000;
+  // 재생 중에 옮긴 기준점은 지금 들리는 위치가 출력 지연만큼 앞이다. 앞으로 튀었다가 기다리지 않게 한다.
+  const scheduled = getAnchorStartDelaySeconds(anchor, playbackController.getEngine().getCurrentTime());
+  if (scheduled <= 0 && delaySeconds > 0 && getPlaybackRunning()) {
+    const heard = Math.max(0, time - delaySeconds);
+    delaySeconds -= time - heard;
+    time = heard;
+    setPlaybackTime(time);
+  }
   const loop = playbackController.getActiveLoop();
   setPlaybackLoop(loop);
   // 시작 명령이 알리는 기준점을 저장소가 받도록 먼저 재생 상태로 둔다.
   setPlaybackRunning(true);
   startPlaybackClock(time, delaySeconds, loop);
+}
+
+/** 컨텍스트를 새로 만들면 울리던 건반과 읽어 둔 샘플이 사라지므로, 건반을 놓고 다시 준비한다. */
+function recreateAudioContext(): void {
+  releaseAllKeys();
+  void playbackController.getEngine().recreateContextForLatencyHint().then(() => prepareLiveTrack());
 }
 
 /** 시작 위치의 템포로 센 한 마디의 예비 박 */
@@ -53,6 +83,16 @@ function beginRecordingNow(): void {
   const { outputLatency, baseLatency } = engine.getLatencyInfo();
   const position = playbackController.locateAudioTime(engine.getCurrentTime() - (outputLatency || baseLatency || 0));
   if (position) recordingSession.begin(position.time);
+}
+
+/** 출력 장치가 바뀌거나 끊김이 생기면 출력 지연이 달라진다. 측정한 값이 크게 어긋날 때만 다시 맞춘다. */
+function resyncClock(): void {
+  const anchor = playbackController.getPlaybackAnchor();
+  if (!anchor || !getPlaybackRunning()) return;
+  const { seconds, measured } = readHeardDelay(anchor);
+  if (measured && Math.abs(performance.now() + seconds * 1000 - clockHeardAt) > CLOCK_RESYNC_MS) {
+    runClockFrom(anchor.timelineTime, anchor);
+  }
 }
 
 /** Playback transport. Space toggles playback except in text-entry controls. */
@@ -116,27 +156,27 @@ const TransportControls: React.FC = () => {
   }, [isPlaying, ui]);
 
   useEffect(() => {
-    const bufferSize = Number.isFinite(ui.audioBufferSize)
-      ? ui.audioBufferSize
-      : AUDIO_BUFFER_CONSTANTS.DEFAULT_BUFFER_SIZE;
-    const intervalMs = Math.max(
-      1,
-      Math.round((bufferSize / AUDIO_BUFFER_CONSTANTS.SAMPLE_RATE) * AUDIO_BUFFER_CONSTANTS.PERIODS * 1000)
-    );
-    setPlaybackClockInterval(intervalMs);
-    const latencySeconds = Math.max(
-      0.001,
-      (bufferSize / AUDIO_BUFFER_CONSTANTS.SAMPLE_RATE) * AUDIO_BUFFER_CONSTANTS.PERIODS
-    );
+    setPlaybackClockInterval(PLAYBACK_CLOCK_INTERVAL_MS);
+  }, []);
+
+  const audioBufferSize = useAudioBufferSize();
+  useEffect(() => {
+    const latencySeconds = getLatencyHintSeconds(audioBufferSize);
     const needsRecreate = playbackController.getEngine().setOutputLatencyHintSeconds(latencySeconds);
     if (isPlayingRef.current) {
       pendingLatencyHintRef.current = latencySeconds;
       return;
     }
     if (needsRecreate) {
-      void playbackController.getEngine().recreateContextForLatencyHint();
+      recreateAudioContext();
     }
-  }, [ui.audioBufferSize]);
+  }, [audioBufferSize]);
+
+  useEffect(() => {
+    if (!isPlaying) return;
+    const timer = window.setInterval(resyncClock, CLOCK_RESYNC_CHECK_MS);
+    return () => window.clearInterval(timer);
+  }, [isPlaying]);
 
   useEffect(() => {
     if (isPlaying) {
@@ -149,7 +189,7 @@ const TransportControls: React.FC = () => {
     pendingLatencyHintRef.current = null;
     const needsRecreate = playbackController.getEngine().setOutputLatencyHintSeconds(latencySeconds);
     if (needsRecreate) {
-      void playbackController.getEngine().recreateContextForLatencyHint();
+      recreateAudioContext();
     }
   }, [isPlaying]);
 
@@ -447,6 +487,7 @@ const TransportControls: React.FC = () => {
       return;
     }
     recordingSession.arm(track.id);
+    showBufferSizeHintOnce();
     if (isPlayingRef.current) {
       beginRecordingNow();
       return;

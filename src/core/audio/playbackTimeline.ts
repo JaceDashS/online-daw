@@ -52,6 +52,39 @@ export function getAnchorStartDelaySeconds(
   return anchor.audioTime - audioCurrentTime;
 }
 
+/** 이보다 큰 출력 지연은 멈춘 컨텍스트 등의 잘못된 측정으로 본다 (초) */
+const MAX_OUTPUT_DELAY_SECONDS = 1;
+
+export type OutputClock = {
+  currentTime: number;
+  /** `getOutputTimestamp()`의 값. `contextTime`의 소리는 `performanceTime`(ms)에 장치에서 나온다 */
+  contextTime?: number;
+  performanceTime?: number;
+  outputLatency?: number;
+};
+
+/**
+ * 기준점의 소리가 들릴 때까지 남은 시간 (초). 이미 들렸으면 음수다.
+ * 출력 시각이 쓸 만하면 그것으로 정하고(`measured`), 아니면 보고된 `outputLatency`를 더한다.
+ */
+export function getAnchorHeardDelaySeconds(
+  anchor: PlaybackAnchor,
+  clock: OutputClock,
+  performanceNow: number
+): { seconds: number; measured: boolean } {
+  const { currentTime, contextTime = 0, performanceTime = 0, outputLatency = 0 } = clock;
+  const scheduled = getAnchorStartDelaySeconds(anchor, currentTime);
+  if (contextTime > 0 && performanceTime > 0) {
+    const heardTime = contextTime + (performanceNow - performanceTime) / 1000;
+    const outputDelay = currentTime - heardTime;
+    if (outputDelay >= 0 && outputDelay <= MAX_OUTPUT_DELAY_SECONDS) {
+      return { seconds: anchor.audioTime - heardTime, measured: true };
+    }
+  }
+  const reported = outputLatency > 0 && outputLatency <= MAX_OUTPUT_DELAY_SECONDS ? outputLatency : 0;
+  return { seconds: scheduled + reported, measured: false };
+}
+
 export function getBoundedPitchOffsetSeconds(
   overlappingNoteCount: number,
   maxOffsetMs: number

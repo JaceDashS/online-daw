@@ -1,8 +1,9 @@
+import { allowPermission } from './mediaPermissions.js';
 import { decodeSelectedFile } from './loadedFile.js';
 import { atomicWriteFile } from './atomicWrite.js';
 import { createSongFolders } from './songFolders.js';
 import { decidePermission } from './midiPermission.js';
-import { app, BrowserWindow, ipcMain, dialog, Menu } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, Menu, type WebContents } from 'electron';
 import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
 import { join, dirname } from 'path';
@@ -94,10 +95,7 @@ function createWindow() {
     Menu.setApplicationMenu(null);
   }
 
-  const appUrl = isDev ? 'http://localhost:5173' : pathToFileURL(join(app.getAppPath(), 'dist', 'index.html')).href;
-  mainWindow.webContents.session.setPermissionRequestHandler((_contents, permission, callback, details) => {
-    callback(decidePermission(permission, details.requestingUrl, appUrl));
-  });
+  restrictPermissions(mainWindow, isDev ? 'http://localhost:5173' : pathToFileURL(join(app.getAppPath(), 'dist', 'index.html')).href);
 
   // 개발 모드에서는 Vite dev server 사용 (HMR 지원)
   if (isDev) {
@@ -143,6 +141,31 @@ function createWindow() {
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
      
     console.error('[main] render-process-gone', details);
+  });
+}
+
+/** MIDI, 마이크, 출력 장치는 앱의 페이지에만 허용합니다. 한 세션에는 처리기를 하나만 둘 수 있습니다. */
+function restrictPermissions(window: BrowserWindow, appUrl: string) {
+  const isMain = (contents: WebContents | null) => contents !== null && contents === window.webContents;
+  const { session } = window.webContents;
+  session.setPermissionRequestHandler((contents, permission, callback, details) => {
+    callback(decidePermission(permission, details.requestingUrl, appUrl) && allowPermission({
+      permission,
+      url: details.requestingUrl,
+      isMainWindow: isMain(contents),
+      isMainFrame: details.isMainFrame,
+      mediaTypes: 'mediaTypes' in details ? details.mediaTypes : undefined,
+    }, appUrl));
+  });
+  session.setPermissionCheckHandler((contents, permission, _origin, details) => {
+    const url = details.requestingUrl ?? contents?.getURL() ?? '';
+    return decidePermission(permission, url, appUrl) && allowPermission({
+      permission,
+      url,
+      isMainWindow: isMain(contents),
+      isMainFrame: details.isMainFrame,
+      mediaTypes: details.mediaType === 'video' ? ['video'] : undefined,
+    }, appUrl);
   });
 }
 

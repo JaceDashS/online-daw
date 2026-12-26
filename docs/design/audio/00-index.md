@@ -7,3 +7,4 @@
 - [Playback Lifecycle](40-playback-lifecycle.md) — Active note scheduling and sample offsets.
 - [Loop Playback](60-loop-playback.md) — Unrolled time scheduling over a fixed anchor.
 - [MIDI Keyboard and Recording](70-midi-keyboard-recording.md) — Message path, time conversion and take storage.
+- [Audio Settings](80-audio-settings.md) — Storage, device handling, heard position and desktop permissions.

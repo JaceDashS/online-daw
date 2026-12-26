@@ -14,6 +14,7 @@ import { useUIState } from '../../store/uiStore';
 import { useIsHoveringPart } from '../../store/partHoverStore';
 import { setDrawTool, useNoteTool } from '../../store/noteToolStore';
 import ShortcutsHelp from '../Help/ShortcutsHelp';
+import AudioSettingsHost from '../AudioSettings/AudioSettingsHost';
 import { usePartClipboard } from '../../hooks/usePartClipboard';
 
 /**
@@ -129,6 +130,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
             max={200}
             onChange={onPixelsPerSecondChange}
           />
+          <AudioSettingsHost />
           <ShortcutsHelp />
           <AccountButton />
           <ThemeToggle />

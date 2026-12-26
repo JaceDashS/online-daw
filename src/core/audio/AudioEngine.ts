@@ -100,6 +100,7 @@ const LATE_SAMPLE_MARGIN_SECONDS = 0.005;
 
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
 const MIXER_TIME_CONSTANT = 0.01;
+const OUTPUT_CLOCK_SETTLE_SECONDS = 0.1;
 
 import type { Effect, Project } from '../../types/project';
 import { EffectChain } from '../effects/EffectChain';
@@ -113,7 +114,9 @@ import { interruptVoice, releaseVoiceAt, trackVoice, type AudioVoice } from './v
 import {
   getBoundedPitchOffsetSeconds,
   resolveScheduledPlaybackWindow,
+  type OutputClock,
 } from './playbackTimeline';
+import { attachOutputDevice, detachOutputDevice } from './outputDevice';
 
 // Playback and editor previews use separate engines on the same page.
 let sampleDecodeWarningShown = false;
@@ -207,6 +210,37 @@ export class AudioEngine {
     };
   }
 
+  /** 고른 `latencyHint`가 아직 컨텍스트에 적용되지 않았으면 true */
+  isLatencyHintPending(): boolean {
+    const desired = this.desiredLatencyHintSeconds;
+    if (!this.context || desired === null) return false;
+    return this.appliedLatencyHintSeconds === null || Math.abs(this.appliedLatencyHintSeconds - desired) > 0.0001;
+  }
+
+  /** 출력 시각을 읽는 데 필요한 값들. 컨텍스트가 없으면 null */
+  getOutputClock(): OutputClock | null {
+    const context = this.context;
+    if (!context) return null;
+    const timestamp = context.getOutputTimestamp?.();
+    return {
+      currentTime: context.currentTime,
+      contextTime: timestamp?.contextTime,
+      performanceTime: timestamp?.performanceTime,
+      outputLatency: context.outputLatency,
+    };
+  }
+
+  /** 새 컨텍스트의 출력 시각은 잠시 0이거나 흔들립니다. 안정될 때까지 정해진 시간만 기다립니다. */
+  async waitForOutputClock(timeoutMs: number = 500): Promise<void> {
+    const context = this.context;
+    if (!context?.getOutputTimestamp) return;
+    const deadline = performance.now() + timeoutMs;
+    while (context.state === 'running' && (context.getOutputTimestamp().contextTime ?? 0) < OUTPUT_CLOCK_SETTLE_SECONDS
+      && performance.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
   /**
    * AudioContext 인스턴스를 가져옵니다 (메트로놈 등에서 사용)
    */
@@ -229,13 +263,7 @@ export class AudioEngine {
     if (!Number.isFinite(seconds)) return false;
     const next = Math.max(0.001, seconds);
     this.desiredLatencyHintSeconds = next;
-    if (!this.context) {
-      return false;
-    }
-    if (this.appliedLatencyHintSeconds === null) {
-      return true;
-    }
-    return Math.abs(this.appliedLatencyHintSeconds - next) > 0.0001;
+    return this.isLatencyHintPending();
   }
 
   async recreateContextForLatencyHint(): Promise<void> {
@@ -355,6 +383,7 @@ export class AudioEngine {
             latencyHint ? { latencyHint } : undefined
           );
           this.appliedLatencyHintSeconds = latencyHint ?? null;
+          attachOutputDevice(this.context);
           this.masterGain = this.context.createGain();
           this.masterGain.gain.value = this.masterVolume;
           
@@ -1428,6 +1457,7 @@ export class AudioEngine {
 
     // 4. AudioContext 종료
     if (this.context) {
+      detachOutputDevice(this.context);
       try {
         // AudioContext 상태 확인 후 종료
         if (this.context.state !== 'closed') {

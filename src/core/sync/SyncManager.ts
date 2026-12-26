@@ -5,6 +5,7 @@
  */
 
 import { applyNotePatch, type NoteSplice } from '../../store/history/replayNotes';
+import { readSettings } from '../../domain/projectSettings';
 import { showWarning } from '../../utils/toastStore';
 import { CollaborationManager } from './CollaborationManager';
 import { ConflictResolver } from './ConflictResolver';
@@ -334,6 +335,11 @@ export class SyncManager {
       const localTodos = this.hasHostBaseline ? getProject().todos : undefined;
       delete project.todos;
       if (localTodos) project.todos = localTodos;
+      const ownBufferSize = readSettings(getProject()).audioBufferSize;
+      const settings = { ...readSettings(project) };
+      delete settings.audioBufferSize;
+      if (ownBufferSize !== undefined) settings.audioBufferSize = ownBufferSize;
+      project.settings = settings;
       setProject(project);
       this.hasHostBaseline = true;
       return true;
@@ -967,6 +973,7 @@ export class SyncManager {
       }
 
       case 'todos':
+      case 'settings':
         // 공유하지 않으므로 메시지도 '공유할 수 없었다'는 경고도 만들지 않는다.
         return null;
 
@@ -1131,6 +1138,8 @@ export class SyncManager {
     delete serialized.todos;
     delete serialized.exportRangeMeasureStart;
     delete serialized.exportRangeMeasureEnd;
+    // 버퍼 크기는 각자의 것이다.
+    if (this.isSerializableRecord(serialized.settings)) delete serialized.settings.audioBufferSize;
     if (Array.isArray(serialized.tracks)) {
       for (const track of serialized.tracks) {
         if (!this.isSerializableRecord(track)) continue;

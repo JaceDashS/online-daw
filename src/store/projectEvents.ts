@@ -52,6 +52,8 @@ export type ProjectChangeEvent =
   | { type: 'todos' }
   /** 소리 파일 목록이 늘었다. 음악 데이터는 그대로다. */
   | { type: 'sounds' }
+  /** 곡의 설정이 바뀌었다. 음악 데이터는 그대로다. */
+  | { type: 'settings' }
   /** 프로젝트 전체가 바뀌었다. 파트에 의존하는 구독자는 모두 다시 읽는다. */
   | { type: 'replace' };
 

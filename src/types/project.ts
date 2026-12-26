@@ -72,6 +72,14 @@ export interface Project {
   todos?: ProjectTodo[];
   /** 곡에 딸린 소리 파일의 목록입니다. 소리 데이터는 담지 않습니다. 소리가 없으면 필드가 없습니다. */
   audioFiles?: ProjectAudioFile[];
+  /** 곡과 함께 저장하는 설정. 필드가 없거나 값이 잘못되면 기본값을 씁니다. */
+  settings?: ProjectSettings;
+}
+
+export interface ProjectSettings {
+  /** 협업에서 공유하지 않습니다. */
+  audioBufferSize?: number;
+  [key: string]: unknown;
 }
 
 /** 노래 폴더의 audio/ 에 있는 소리 파일 하나. 파일은 한 번 쓰면 고치지 않습니다. */

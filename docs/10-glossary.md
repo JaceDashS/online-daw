@@ -204,3 +204,22 @@ One ordered transport message carrying a byte slice of a logical collaboration m
 
 - Definition: What a recording captures, behind the start and finish steps shared by every kind of recording. MIDI notes are the only source today.
 - Code: `RecordingSource`, `MidiRecorder`.
+
+## Buffer Size
+
+- Definition: The latency preference given to the audio context, chosen in samples and stored in the song. It is not the render block size.
+- Code: `ProjectSettings.audioBufferSize`, `getLatencyHintSeconds`.
+- Avoid: "BUF".
+- Related documentation: [Audio Settings](specs/audio/80-audio-settings.md).
+
+## Heard Position
+
+- Definition: The song position that is coming out of the speakers now. The playhead shows it, later than the scheduled position by the output delay.
+- Code: `getAnchorHeardDelaySeconds`.
+- Related documentation: [Audio Settings](design/audio/80-audio-settings.md).
+
+## Recording Offset
+
+- Definition: The time by which a sound recording is moved to line up with what the player heard, made of an automatic value and a manual correction.
+- Code: `getRecordingOffsetSeconds`.
+- Related documentation: [Audio Settings](specs/audio/80-audio-settings.md).

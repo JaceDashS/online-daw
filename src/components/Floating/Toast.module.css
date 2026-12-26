@@ -56,6 +56,21 @@
   word-wrap: break-word;
 }
 
+.toastAction {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--control-bg);
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.toastAction:hover {
+  background: var(--control-bg-hover);
+}
+
 .toastClose {
   flex-shrink: 0;
   width: 20px;

@@ -7,3 +7,4 @@
 - [Playback Lifecycle](40-playback-lifecycle.md) — Mid-note start, resume and seek.
 - [Loop Playback](60-loop-playback.md) — Song range controls and seamless repeat.
 - [MIDI Keyboard and Recording](70-midi-keyboard-recording.md) — Live play and note recording from a MIDI keyboard.
+- [Audio Settings](80-audio-settings.md) — Settings window, song buffer size, local devices and the heard playhead.
